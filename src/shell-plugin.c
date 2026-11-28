@@ -339,6 +339,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
 
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/win_panel_size", shell->win_panel_size);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/mac_panel_size", shell->mac_panel_size);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/panel_length", shell->panel_length);
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_font", shell->ui_font ? shell->ui_font : "");
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ui_radius", shell->ui_radius);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ui_border_w", shell->ui_border_w);
@@ -532,6 +533,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
 
     shell->win_panel_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win_panel_size", 42) : 42;
     shell->mac_panel_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/mac_panel_size", 28) : 28;
+    shell->panel_length = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/panel_length", 100) : 100, 10, 100);
 #define UI_S(k) (shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/" k, "") : g_strdup(""))
 #define UI_I(k, d) (shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/" k, d) : d)
     g_free(shell->ui_font);         shell->ui_font = UI_S("ui_font");
@@ -706,7 +708,17 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->tray_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_icon_size", 18) : 18;
     shell->tray_icon_spacing = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_icon_spacing", 4) : 4;
     shell->audio_vol_step = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/audio_vol_step", 5) : 5;
-    shell->audio_max_vol = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/audio_max_vol", 100) : 100;
+    gint audio_max_vol = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/audio_max_vol", 150) : 150;
+    /* 100% was the old default. Upgrade that default once so existing installs get
+       the newly requested 150% range, while preserving other user-selected limits. */
+    if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/audio_max_vol_150_migrated", FALSE)) {
+        if (xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/audio_max_vol") && audio_max_vol == 100) {
+            audio_max_vol = 150;
+            xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/audio_max_vol", audio_max_vol);
+        }
+        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/audio_max_vol_150_migrated", TRUE);
+    }
+    shell->audio_max_vol = CLAMP(audio_max_vol, 100, 200);
     /* Sound page: all of these are saved by the page, so read them back (they used to reset every start) */
 #define US_B(k, d) (shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/" k, d) : d)
 #define US_I(k, d) (shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/" k, d) : d)
@@ -1264,10 +1276,12 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
     shell->size_guard_until = MAX(shell->size_guard_until, g_get_monotonic_time() + 3 * G_USEC_PER_SEC);
     const gchar *panels[] = { "/panels/panel-1", "/panels/panel-0" };
     for (gsize i = 0; i < G_N_ELEMENTS(panels); i++) {
-        gchar prop_pos[64], prop_sz[64], prop_lock[64];
+        gchar prop_pos[64], prop_sz[64], prop_lock[64], prop_la[64], prop_len[64];
         g_snprintf(prop_pos, sizeof(prop_pos), "%s/position", panels[i]);
         g_snprintf(prop_sz, sizeof(prop_sz), "%s/size", panels[i]);
         g_snprintf(prop_lock, sizeof(prop_lock), "%s/position-locked", panels[i]);
+        g_snprintf(prop_la, sizeof(prop_la), "%s/length-adjust", panels[i]);
+        g_snprintf(prop_len, sizeof(prop_len), "%s/length", panels[i]);
         if (xfconf_channel_has_property(shell->channel, prop_pos) || i == 0) {
             gchar *cur_pos = xfconf_channel_get_string(shell->channel, prop_pos, "");
             guint  cur_sz  = xfconf_channel_get_uint(shell->channel, prop_sz, 0);
@@ -1281,6 +1295,14 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
             }
             if (!cur_lock) {
                 xfconf_channel_set_bool(shell->channel, prop_lock, TRUE);
+            }
+            /* Use a fixed percentage so XFCE doesn't auto-size the panel to its contents.
+               xfce4-panel stores length as a double, even though the UI uses whole percent. */
+            if (xfconf_channel_get_bool(shell->channel, prop_la, TRUE)) {
+                xfconf_channel_set_bool(shell->channel, prop_la, FALSE);
+            }
+            if (fabs(xfconf_channel_get_double(shell->channel, prop_len, 0.0) - shell->panel_length) > 0.01) {
+                xfconf_channel_set_double(shell->channel, prop_len, shell->panel_length);
             }
             g_free(cur_pos);
         }
@@ -3938,6 +3960,25 @@ static void on_taskbar_height_spin(GtkSpinButton *s, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
     if (shell->mode != LAYOUT_MACOS) sync_xfce_panel_edge_and_size(shell, FALSE);
 }
+static gchar *on_panel_length_format(GtkScale *scale, gdouble value, gpointer user_data) {
+    return g_strdup_printf("%.0f%%", value);
+}
+static void on_panel_length_changed(GtkRange *range, UltimateShell *shell) {
+    shell->panel_length = CLAMP((gint)gtk_range_get_value(range), 10, 100);
+    save_settings_to_xfconf(shell);
+
+    if (!shell->channel) return;
+    const gchar *panels[] = { "/panels/panel-1", "/panels/panel-0" };
+    for (gsize i = 0; i < G_N_ELEMENTS(panels); i++) {
+        gchar prop_pos[64], prop_la[64], prop_len[64];
+        g_snprintf(prop_pos, sizeof(prop_pos), "%s/position", panels[i]);
+        if (!xfconf_channel_has_property(shell->channel, prop_pos) && i != 0) continue;
+        g_snprintf(prop_la, sizeof(prop_la), "%s/length-adjust", panels[i]);
+        g_snprintf(prop_len, sizeof(prop_len), "%s/length", panels[i]);
+        xfconf_channel_set_bool(shell->channel, prop_la, FALSE);
+        xfconf_channel_set_double(shell->channel, prop_len, shell->panel_length);
+    }
+}
 
 /* ---- Shell themes: a key file with the look settings + GTK / icon theme ----
    Saved in ~/.local/share/xfce4-ultimate-shell/themes/<name>.theme */
@@ -4547,6 +4588,23 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
                          shell->mac_panel_size, G_CALLBACK(on_topbar_height_spin), shell);
     add_spin_setting_row(vbox, "Taskbar height, Windows layout (32 – 64 px):", 32, 64, 1,
                          shell->win_panel_size, G_CALLBACK(on_taskbar_height_spin), shell);
+    GtkWidget *length_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *length_label = gtk_label_new("Panel length (%):");
+    gtk_widget_set_halign(length_label, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(length_row), length_label, TRUE, TRUE, 0);
+    GtkWidget *length_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 10, 100, 1);
+    gtk_scale_set_digits(GTK_SCALE(length_scale), 0);
+    gtk_scale_set_draw_value(GTK_SCALE(length_scale), TRUE);
+    g_signal_connect(length_scale, "format-value", G_CALLBACK(on_panel_length_format), NULL);
+    gtk_scale_add_mark(GTK_SCALE(length_scale), 10, GTK_POS_BOTTOM, NULL);
+    gtk_scale_add_mark(GTK_SCALE(length_scale), 50, GTK_POS_BOTTOM, NULL);
+    gtk_scale_add_mark(GTK_SCALE(length_scale), 100, GTK_POS_BOTTOM, NULL);
+    gtk_range_set_value(GTK_RANGE(length_scale), CLAMP(shell->panel_length, 10, 100));
+    gtk_widget_set_size_request(length_scale, 200, -1);
+    gtk_widget_set_tooltip_text(length_scale, "Set the panel length as a percentage of the screen width. The panel remains centered.");
+    g_signal_connect(length_scale, "value-changed", G_CALLBACK(on_panel_length_changed), shell);
+    gtk_box_pack_end(GTK_BOX(length_row), length_scale, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox), length_row, FALSE, FALSE, 0);
 
 }
 
@@ -4673,7 +4731,7 @@ static void on_notif_timeout_spin(GtkSpinButton *spin, UltimateShell *shell) {
 }
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
-static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "dock_opacity", NULL };
+static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "dock_opacity", "panel_length", NULL };
 static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", NULL };
 static const gchar *const RESET_DOCK[]    = { "dock_", NULL };
 static const gchar *const RESET_IND[]     = { "ind_", "tb_show_inactive_ind", "dock_ind_", NULL };
@@ -5302,7 +5360,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_box_pack_end(GTK_BOX(wrow), wcb, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(vbox_sm), wrow, FALSE, FALSE, 0);
 
-        GtkWidget *rec_chk = gtk_check_button_new_with_label("Show Recent & Recommended (most used apps; new apps are always shown)");
+        GtkWidget *rec_chk = gtk_check_button_new_with_label("Show Recent & Recommended (most used and newly installed apps)");
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rec_chk), shell->start_show_recommended);
         GtkWidget *files_chk = gtk_check_button_new_with_label("Include recent files");
         gtk_widget_set_margin_start(files_chk, 24);

@@ -411,15 +411,15 @@ static gchar *rec_age_text(gint64 then) {
 static GtkWidget *build_recommended_section(StartMenuUI *ui, gint columns) {
     UltimateShell *sh = ui->shell;
     if (!sh) return NULL;
-    /* "Recently added" is always on; Most used + recent files only when Recommended is enabled */
-    gboolean full = sh->start_show_recommended;
+    /* Off means off: no "Recommended", no "Recently added" fallback, no recent files. */
+    if (!sh->start_show_recommended) return NULL;
     GKeyFile *kf = usage_kf();
     gboolean use_gen = sh->start_generic_names;
 
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_style_context_add_class(gtk_widget_get_style_context(box), "start-rec-section");
     GtkWidget *hdr = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hdr), full ? "<b>Recommended</b>" : "<b>Recently added</b>");
+    gtk_label_set_markup(GTK_LABEL(hdr), "<b>Recommended</b>");
     gtk_label_set_xalign(GTK_LABEL(hdr), 0.0);
     gtk_widget_set_margin_start(hdr, 8);
     gtk_box_pack_start(GTK_BOX(box), hdr, FALSE, FALSE, 0);
@@ -447,7 +447,7 @@ static GtkWidget *build_recommended_section(StartMenuUI *ui, gint columns) {
         if (e.count > 0) g_array_append_val(arr, e);
     }
     g_array_sort(arr, usage_cmp);
-    gint most_cap = full ? MAX(2, max_items - 2) : 0;
+    gint most_cap = MAX(2, max_items - 2);
     for (guint i = 0; i < arr->len && added < most_cap; i++) {
         UsageEntry *e = &g_array_index(arr, UsageEntry, i);
         GDesktopAppInfo *di = g_desktop_app_info_new(e->id);
@@ -472,7 +472,7 @@ static GtkWidget *build_recommended_section(StartMenuUI *ui, gint columns) {
     for (gsize i = 0; keys && i < n && added < max_items; i++) {
         gint64 t = g_key_file_get_int64(kf, "seen", keys[i], NULL);
         if (t <= week_ago || g_hash_table_contains(used, keys[i])) continue;
-        if (g_key_file_get_integer(kf, "count", keys[i], NULL) > 0 && !full) continue;   /* already opened */
+        if (g_key_file_get_integer(kf, "count", keys[i], NULL) > 0) continue;   /* already opened */
         GDesktopAppInfo *di = g_desktop_app_info_new(keys[i]);
         if (!di) continue;
         if (!g_app_info_should_show(G_APP_INFO(di))) { g_object_unref(di); continue; }
@@ -489,7 +489,7 @@ static GtkWidget *build_recommended_section(StartMenuUI *ui, gint columns) {
     g_strfreev(keys);
 
     /* 3. Recent files */
-    if (full && sh->start_recommend_files) {
+    if (sh->start_recommend_files) {
         GList *items = gtk_recent_manager_get_items(gtk_recent_manager_get_default());
         items = g_list_sort(items, recent_info_cmp);
         gint files = 0;
@@ -512,10 +512,6 @@ static GtkWidget *build_recommended_section(StartMenuUI *ui, gint columns) {
     }
     g_hash_table_destroy(used);
 
-    if (added == 0 && !full) {            /* nothing new: no section at all */
-        gtk_widget_destroy(box);
-        return NULL;
-    }
     if (added == 0) {
         GtkWidget *e = gtk_label_new("Apps you open often and newly installed apps will show up here.");
         gtk_label_set_line_wrap(GTK_LABEL(e), TRUE);
@@ -5570,6 +5566,13 @@ static void on_start_btn_toggled(GtkToggleButton *btn, StartMenuUI *ui) {
         }
     }
     if (gtk_toggle_button_get_active(btn)) win11_reset_to_pinned(ui);
+    /* Windows mode: hang the Start menu centred on its button, the way the macOS
+       Launchpad does, instead of snapping the menu's left edge to the button (on a
+       centred taskbar that pushed the whole menu half its width to the right).
+       A Start button at the far left still clamps to the screen edge, so the Win7 /
+       Win10 styles keep their old spot. */
+    if (ui->popup_win && ui->shell->mode == LAYOUT_WINDOWS)
+        g_object_set_data(G_OBJECT(ui->popup_win), "center-on-button", GINT_TO_POINTER(1));
     shell_toggle_popup_window(btn, ui->popup_win);
     if (gtk_toggle_button_get_active(btn) && ui->search_entry && gtk_widget_get_visible(ui->search_entry)) {
         gtk_entry_set_text(GTK_ENTRY(ui->search_entry), "");

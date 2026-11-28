@@ -1,18 +1,31 @@
 #!/bin/sh
-# Build a .deb of Ultimate Shell for the machine you run this on.
-#   sh packaging/build-deb.sh
+# Build a .deb of Ultimate Shell, stamped for the distro you run this on.
+#   sh packaging/build-deb.sh             -> xfce4-ultimate-shell_0.4.2-1~noble_amd64.deb
+#   sh packaging/build-deb.sh forky       -> xfce4-ultimate-shell_0.4.2-1~forky_amd64.deb
 # Needs the build dependencies from README.md plus:  sudo apt install dpkg-dev
+#
+# Build it on the distro it is meant for. The panel ABI (4.18 vs 4.20) and the
+# libx11 / libxtst / libwnck sonames differ, so a .deb built on 24.04 must not be
+# installed on 26.04 - that is what the ~suite in the version is for.
 set -e
 
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 VER=$(sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" "$SRC/meson.build" | head -n1)
 ARCH=$(dpkg --print-architecture)
 PKG=xfce4-ultimate-shell
-OUT="$SRC/${PKG}_${VER}_${ARCH}.deb"
 
-for tool in meson ninja dpkg-deb dpkg-shlibdeps; do
+if [ -n "$1" ]; then
+    SUITE=$1
+else
+    SUITE=$(. /etc/os-release 2>/dev/null && echo "${VERSION_CODENAME:-${ID}${VERSION_ID}}")
+fi
+[ -n "$SUITE" ] || SUITE=local
+FULLVER="${VER}-1~${SUITE}"
+OUT="$SRC/${PKG}_${FULLVER}_${ARCH}.deb"
+
+for tool in meson ninja dpkg-deb dpkg-shlibdeps strip; do
     command -v "$tool" >/dev/null 2>&1 || {
-        echo "Missing '$tool'. Install it first:  sudo apt install meson ninja-build dpkg-dev"; exit 1; }
+        echo "Missing '$tool'. Install it first:  sudo apt install meson ninja-build dpkg-dev binutils"; exit 1; }
 done
 
 # Build outside the source folder (VirtualBox shared folders cause clock-skew errors)
@@ -21,7 +34,7 @@ trap 'rm -rf "$WORK"' EXIT
 BUILD="$WORK/build"
 STAGE="$WORK/stage"
 
-echo "==> Building $PKG $VER ($ARCH)"
+echo "==> Building $PKG $FULLVER ($ARCH, suite $SUITE)"
 meson setup "$BUILD" "$SRC" --prefix=/usr --buildtype=release >/dev/null
 ninja -C "$BUILD"
 DESTDIR="$STAGE" meson install -C "$BUILD" --no-rebuild >/dev/null
@@ -54,7 +67,7 @@ SIZE=$(du -sk "$STAGE/usr" | cut -f1)
 install -d "$STAGE/DEBIAN"
 cat > "$STAGE/DEBIAN/control" <<CTRL
 Package: $PKG
-Version: $VER
+Version: $FULLVER
 Architecture: $ARCH
 Maintainer: Ultimate Shell <noreply@localhost>
 Installed-Size: $SIZE

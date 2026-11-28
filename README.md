@@ -11,7 +11,7 @@ desktop shell, in three styles you can switch between at any time:
 - **GNOME style** — top bar with the workspace pill and the focused app's name, the clock
   in the centre and Quick Settings on the right, with a macOS or Ubuntu-style dock.
 
-> **Status: beta (0.4.1).** It is used daily and tested on XFCE 4.20 / Debian, but expect
+> **Status: beta (0.4.2).** It is used daily and tested on XFCE 4.20 / Debian, but expect
 > rough edges. X11 only — Wayland is not supported.
 >
 > **How this is made:** I started the project and wrote the first code; it's since been
@@ -125,7 +125,7 @@ sudo pacman -S --needed base-devel meson ninja gtk3 xfce4-panel libxfce4ui libxf
 ```sh
 git clone https://github.com/eixert23/xfce4-ultimate-shell.git
 cd xfce4-ultimate-shell
-meson setup build
+meson setup build --prefix=/usr
 ninja -C build
 sudo ninja -C build install
 xfce4-panel -r
@@ -136,16 +136,42 @@ xfce4-panel -r
 
 Then: right-click the panel ▸ **Panel ▸ Add New Items…** ▸ **Ultimate Shell**.
 
-### Debian / Ubuntu package (.deb)
+### Debian / Ubuntu packages (.deb)
+
+Every release carries one package per distro. Install the one that matches your system:
+
+| System | Package |
+|---|---|
+| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.4.2-1~noble_amd64.deb` |
+| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.4.2-1~resolute_amd64.deb` |
+| Debian 13 (trixie) | `xfce4-ultimate-shell_0.4.2-1~trixie_amd64.deb` |
+| Debian testing (forky) | `xfce4-ultimate-shell_0.4.2-1~forky_amd64.deb` |
+
+```sh
+sudo apt install ./xfce4-ultimate-shell_0.4.2-1~noble_amd64.deb
+xfce4-panel -r
+```
+
+Use `apt install ./file.deb`, never `dpkg -i`: apt also resolves the library dependencies.
+
+**Why one package per distro.** The plugin links against the panel of the distro it was built
+on (`libxfce4panel-2.0` 4.18 on noble, newer on trixie, forky and resolute) and against
+that distro's `libx11`, `libxtst` and `libwnck`. A package built elsewhere can then refuse to
+install over a version it cannot satisfy - that is the `libxtst6 (>= 2:1.2.6)` failure you get
+from installing the noble package on trixie.
+
+To build the package yourself, on the machine you are going to install it on:
 
 ```sh
 sudo apt install dpkg-dev          # once, in addition to the build dependencies
 sh packaging/build-deb.sh
 sudo apt install ./xfce4-ultimate-shell_*.deb
-xfce4-panel -r
 ```
-The package installs into `/usr`, works out its library dependencies automatically and can
-be removed with `sudo apt remove xfce4-ultimate-shell`.
+
+The suite in the version and the file name comes from `/etc/os-release`; pass it yourself if
+you build somewhere unusual (`sh packaging/build-deb.sh trixie`). The package installs into
+`/usr`, works out its library dependencies automatically and can be removed with
+`sudo apt remove xfce4-ultimate-shell`.
 Open its settings with right-click ▸ **Properties** (or *Ultimate Shell Settings* in the
 Start / Launchpad right-click menu).
 

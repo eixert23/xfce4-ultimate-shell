@@ -4,6 +4,6 @@ Name=Ultimate Shell
 Comment=Morphing macOS & Windows Shell (Start, Dock, Taskbar, Global Menu, Tray, Clock)
 Icon=xfce4-panel
 X-XFCE-Module=ultimateshell
-X-XFCE-Internal=false
+X-XFCE-Internal=true
 X-XFCE-Unique=true
 X-XFCE-API=2.0
