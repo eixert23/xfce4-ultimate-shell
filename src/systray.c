@@ -12,9 +12,37 @@
 #include <gio/gdesktopappinfo.h>
 #include <libdbusmenu-gtk/menu.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* ULTIMATE_TRAY_TRACE=1 xfce4-panel  ->  every tray icon that registers or docks
+ * is logged to stderr as "[tray] ...". Off (one getenv) unless asked for. */
+static void tray_trace(const gchar *fmt, ...) G_GNUC_PRINTF(1, 2);
+static void tray_trace(const gchar *fmt, ...) {
+    static gint on = -1;
+    va_list ap;
+    if (on < 0) on = g_getenv("ULTIMATE_TRAY_TRACE") ? 1 : 0;
+    if (on <= 0) return;
+    gchar stamp[16] = "--:--:--.---";
+    GDateTime *now = g_date_time_new_now_local();
+    if (now) {
+        gchar *full = g_date_time_format(now, "%H:%M:%S.%f");
+        if (full) {
+            g_strlcpy(stamp, full, sizeof stamp);
+            stamp[12] = '\0';
+            g_free(full);
+        }
+        g_date_time_unref(now);
+    }
+    fprintf(stderr, "[tray %s] ", stamp);
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    fflush(stderr);
+    va_end(ap);
+}
 
 typedef struct _SystrayWidget SystrayWidget;
 
@@ -59,6 +87,11 @@ struct _SystrayWidget {
     GtkWidget       *visible_box;
     GtkWidget       *xembed_box;
     GtkWidget       *xembed_Owner_win;
+    gulong           xembed_owner_xid;    /* X window that owns _NET_SYSTEM_TRAY_S0 */
+    gboolean         xembed_filters_on;   /* the XEmbed event filter is installed */
+    guint            xembed_watch_id;     /* re-takes the tray selection if it is lost */
+    GList           *pending_docks;       /* dock requests that arrived while the UI was being built */
+    gboolean         xembed_ready;        /* the widgets exist: dock requests can be embedded now */
     GtkWidget       *qs_btn, *qs_icons;   /* Quick Settings group button (one button, several icons) */
 
     /* Overflow */
@@ -248,6 +281,8 @@ static void on_sni_getall_done(GObject *src, GAsyncResult *res, gpointer user_da
 static void on_systray_root_destroy(GtkWidget *w, gpointer user_data) {
     SystrayWidget *tray = (SystrayWidget *)user_data;
     if (tray && tray->hw_timer_id) { g_source_remove(tray->hw_timer_id); tray->hw_timer_id = 0; }
+    if (tray && tray->xembed_watch_id) { g_source_remove(tray->xembed_watch_id); tray->xembed_watch_id = 0; }
+    if (tray && tray->pending_docks) { g_list_free(tray->pending_docks); tray->pending_docks = NULL; }
 }
 
 /* -------------------------------------------------------------------------
@@ -508,7 +543,9 @@ static GtkWidget *create_upstream_scale_menu_item(SystrayWidget *tray, const gch
     gtk_image_menu_item_set_always_show_image(GTK_IMAGE_MENU_ITEM(item), TRUE);
 
     GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0.0, 150.0, 1.0);
+    gdouble max_volume = (tray && tray->shell && tray->shell->audio_max_vol > 0)
+        ? CLAMP(tray->shell->audio_max_vol, 100, 200) : 150.0;
+    GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0.0, max_volume, 1.0);
     gtk_scale_set_draw_value(GTK_SCALE(scale), FALSE);
     gtk_widget_set_size_request(scale, 320, -1);
     gtk_widget_set_hexpand(scale, TRUE);
@@ -2549,7 +2586,8 @@ static void pa_set_source_mute(gboolean mute) {
 }
 
 static gint pa_max_volume(SystrayWidget *tray) {
-    return (tray->shell && tray->shell->audio_max_vol > 0) ? tray->shell->audio_max_vol : 150;
+    return (tray->shell && tray->shell->audio_max_vol > 0)
+        ? CLAMP(tray->shell->audio_max_vol, 100, 200) : 150;
 }
 static gint pa_step(SystrayWidget *tray) {
     return (tray->shell && tray->shell->audio_vol_step > 0) ? tray->shell->audio_vol_step : 5;
@@ -3378,14 +3416,16 @@ static void on_pa_step_changed(GtkSpinButton *spin, UltimateShell *sh) {
     save_audio_props_to_xfconf(sh);
 }
 
+static void ap_set_max_volume(gint max_volume);
 static void on_pa_max_vol_changed(GtkSpinButton *spin, UltimateShell *sh) {
-    sh->audio_max_vol = gtk_spin_button_get_value_as_int(spin);
+    sh->audio_max_vol = CLAMP(gtk_spin_button_get_value_as_int(spin), 100, 200);
     if (g_systray && g_systray->vol_scale) {
         gtk_range_set_range(GTK_RANGE(g_systray->vol_scale), 0.0, (gdouble)sh->audio_max_vol);
     }
     if (g_systray && g_systray->mic_scale) {
         gtk_range_set_range(GTK_RANGE(g_systray->mic_scale), 0.0, (gdouble)sh->audio_max_vol);
     }
+    ap_set_max_volume(sh->audio_max_vol);
     save_audio_props_to_xfconf(sh);
 }
 
@@ -3809,6 +3849,23 @@ struct _ApPlayer {
 
 static AudioPopup *g_ap = NULL;
 static gboolean    g_ap_in_qs = FALSE;          /* its pages are in Quick Settings right now */
+static void ap_set_max_volume(gint max_volume) {
+    if (!g_ap) return;
+    if (g_ap->out_scale) gtk_range_set_range(GTK_RANGE(g_ap->out_scale), 0.0, max_volume);
+    if (g_ap->in_scale) gtk_range_set_range(GTK_RANGE(g_ap->in_scale), 0.0, max_volume);
+
+    if (g_ap->app_scales) {
+        GHashTableIter iter;
+        gpointer value;
+        g_hash_table_iter_init(&iter, g_ap->app_scales);
+        while (g_hash_table_iter_next(&iter, NULL, &value))
+            if (GTK_IS_RANGE(value)) gtk_range_set_range(GTK_RANGE(value), 0.0, max_volume);
+    }
+    for (GList *l = g_ap->players; l; l = l->next) {
+        ApPlayer *player = l->data;
+        if (player->vol) gtk_range_set_range(GTK_RANGE(player->vol), 0.0, max_volume);
+    }
+}
 static void qs_show_sound_devices(void);
 static void qs_back_to_main(void);
 static void ap_stack_show(AudioPopup *ap, const gchar *name) {
@@ -6097,6 +6154,7 @@ static void register_sni_item(SystrayWidget *tray, const gchar *sender, const gc
         g_free(key); g_free(bus_name); g_free(obj_path);
         return;
     }
+    tray_trace("sni register: %s (%s)", service_or_path, bus_name);
 
     TrayItem *item = g_new0(TrayItem, 1);
     item->tray = tray;
@@ -6352,6 +6410,7 @@ static gboolean xembed_raise_shield_later(gpointer wrap) {
     return G_SOURCE_REMOVE;
 }
 static void on_xembed_plug_added(GtkSocket *sock, GtkWidget *wrap) {
+    tray_trace("plug-added: socket %p wrapped in %p", (void *)sock, (void *)wrap);
     xembed_raise_shield(wrap);
     g_timeout_add(300, xembed_raise_shield_later, g_object_ref(wrap));   /* once the app has mapped it */
 }
@@ -6468,6 +6527,10 @@ static void xembed_place(TrayItem *item, gboolean in_popup, gint col, gint row, 
         gtk_socket_add_id(GTK_SOCKET(target), (Window)item->plug_xid);
         gdk_x11_display_error_trap_pop_ignored(gd);
         item->plug_in = target;
+        GdkWindow *pw = gtk_socket_get_plug_window(GTK_SOCKET(target));
+        tray_trace("embed %s: plug 0x%lx into %s socket%s%s", item->id, item->plug_xid,
+                   in_popup ? "popup" : "panel", pw ? " (plug window accepted)" : " (socket still empty)",
+                   item->migrating ? " [moved]" : "");
     }
     gtk_widget_set_visible(item->button, !in_popup);
     if (item->ov_wrap) gtk_widget_set_visible(item->ov_wrap, in_popup);
@@ -6476,6 +6539,8 @@ static void xembed_place(TrayItem *item, gboolean in_popup, gint col, gint row, 
 static gboolean on_xembed_plug_removed(GtkSocket *socket, gpointer user_data) {
     TrayItem *item = (TrayItem *)user_data;
     /* moved to the other slot: not gone */
+    tray_trace("plug-removed: socket %p item %s%s", (void *)socket,
+               item && item->id ? item->id : "?", (item && item->migrating) ? " (moving)" : "");
     if (item && item->migrating) { item->migrating = FALSE; return TRUE; }
     if (item && GTK_WIDGET(socket) != item->plug_in) return TRUE;   /* a slot it already left */
     SystrayWidget *tray = item ? item->tray : NULL;
@@ -6487,82 +6552,141 @@ static gboolean on_xembed_plug_removed(GtkSocket *socket, gpointer user_data) {
     return TRUE;
 }
 
+/* A dock request from an app's legacy tray icon: wrap it in a socket and hand it to the layout. */
+static void xembed_handle_dock_request(SystrayWidget *tray, Window plug_xid) {
+    GdkDisplay *gdk_dpy = gdk_display_get_default();
+    if (!GDK_IS_X11_DISPLAY(gdk_dpy)) return;
+    Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_dpy);
+    gint icon_px = tray->shell ? CLAMP(tray->shell->tray_icon_size, 14, 28) : 16;   /* same as the others */
+    gint plug_pid = 0;
+    gchar *plug_name = NULL;
+    {
+        Atom pid_atom = XInternAtom(dpy, "_NET_WM_PID", False);
+        Atom type_ret; int fmt_ret; unsigned long n_items = 0, bytes_after = 0;
+        unsigned char *prop = NULL;
+        gdk_x11_display_error_trap_push(gdk_dpy);
+        if (XGetWindowProperty(dpy, plug_xid, pid_atom, 0, 1, False, XA_CARDINAL,
+                &type_ret, &fmt_ret, &n_items, &bytes_after, &prop) == Success && prop) {
+            if (n_items == 1 && fmt_ret == 32) plug_pid = (gint)(*(unsigned long *)prop);
+            XFree(prop);
+        }
+        XClassHint hint = { NULL, NULL };
+        if (XGetClassHint(dpy, plug_xid, &hint)) {
+            plug_name = g_strdup(hint.res_name);
+            if (hint.res_name) XFree(hint.res_name);
+            if (hint.res_class) XFree(hint.res_class);
+        }
+        gdk_x11_display_error_trap_pop_ignored(gdk_dpy);
+    }
+    gchar *comm = get_comm_for_pid(plug_pid);
+    const gchar *app = (plug_name && *plug_name) ? plug_name : (comm && *comm ? comm : "unknown");
+    tray_trace("dock request: plug 0x%lx pid %d class \"%s\" -> id xembed:%s",
+               (gulong)plug_xid, plug_pid, plug_name ? plug_name : "", app);
+
+    /* Stable id so the user's drag order is remembered between sessions */
+    gchar *base_id = g_strdup_printf("xembed:%s", app);
+    gchar *item_id = g_strdup(base_id);
+    for (gint n = 2; find_tray_item_by_id(tray, item_id); n++) {
+        g_free(item_id);
+        item_id = g_strdup_printf("%s#%d", base_id, n);
+    }
+    g_free(base_id);
+
+    TrayItem *item = g_new0(TrayItem, 1);
+    item->tray = tray;
+    item->id = item_id;
+    item->display_name = g_strdup(app);
+    item->is_xembed = TRUE;
+    item->is_builtin = FALSE;
+    item->is_hidden = load_hidden_state_for_id(tray, item_id, FALSE);   /* remembered like any icon */
+    item->pid = plug_pid;
+    item->plug_xid = (gulong)plug_xid;
+    item->is_network_applet = is_network_applet_name(comm) || is_network_applet_name(plug_name);
+    g_free(comm);
+    g_free(plug_name);
+
+    GtkWidget *wrap = xembed_make_slot(item, icon_px, &item->socket);
+    item->button = wrap;
+    setup_tray_item_dnd(item);
+    item->plug_in = NULL;                                  /* relayout embeds it where it belongs */
+
+    tray->all_items = g_list_append(tray->all_items, item);
+    tray->all_items = g_list_sort(tray->all_items, compare_tray_items_by_saved_order);
+    relayout_tray_containers(tray);
+    xembed_refresh_visibility(tray);
+    tray_hide_empty_boxes(tray);
+    rebuild_settings_list_ui(tray);
+}
+
 static GdkFilterReturn xembed_root_event_filter(GdkXEvent *xevent, GdkEvent *event, gpointer data) {
     SystrayWidget *tray = (SystrayWidget *)data;
     XEvent *xev = (XEvent *)xevent;
-    if (!tray || !tray->xembed_box || xev->type != ClientMessage) {
-        return GDK_FILTER_CONTINUE;
-    }
+    if (!tray || xev->type != ClientMessage) return GDK_FILTER_CONTINUE;
 
     GdkDisplay *gdk_dpy = gdk_display_get_default();
     if (!GDK_IS_X11_DISPLAY(gdk_dpy)) return GDK_FILTER_CONTINUE;
     Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_dpy);
 
     Atom opcode_atom = XInternAtom(dpy, "_NET_SYSTEM_TRAY_OPCODE", False);
-    if (xev->xclient.message_type == opcode_atom && xev->xclient.data.l[1] == SYSTEM_TRAY_REQUEST_DOCK) {
-        Window plug_xid = (Window)xev->xclient.data.l[2];
-        if (plug_xid != None) {
-            gint icon_px = tray->shell ? CLAMP(tray->shell->tray_icon_size, 14, 28) : 16;   /* same as the others */
-            gint plug_pid = 0;
-            gchar *plug_name = NULL;
-            {
-                Atom pid_atom = XInternAtom(dpy, "_NET_WM_PID", False);
-                Atom type_ret; int fmt_ret; unsigned long n_items = 0, bytes_after = 0;
-                unsigned char *prop = NULL;
-                gdk_x11_display_error_trap_push(gdk_dpy);
-                if (XGetWindowProperty(dpy, plug_xid, pid_atom, 0, 1, False, XA_CARDINAL,
-                        &type_ret, &fmt_ret, &n_items, &bytes_after, &prop) == Success && prop) {
-                    if (n_items == 1 && fmt_ret == 32) plug_pid = (gint)(*(unsigned long *)prop);
-                    XFree(prop);
-                }
-                XClassHint hint = { NULL, NULL };
-                if (XGetClassHint(dpy, plug_xid, &hint)) {
-                    plug_name = g_strdup(hint.res_name);
-                    if (hint.res_name) XFree(hint.res_name);
-                    if (hint.res_class) XFree(hint.res_class);
-                }
-                gdk_x11_display_error_trap_pop_ignored(gdk_dpy);
-            }
-            gchar *comm = get_comm_for_pid(plug_pid);
-            const gchar *app = (plug_name && *plug_name) ? plug_name : (comm && *comm ? comm : "unknown");
+    if (xev->xclient.message_type != opcode_atom || xev->xclient.data.l[1] != SYSTEM_TRAY_REQUEST_DOCK)
+        return GDK_FILTER_CONTINUE;
+    Window plug_xid = (Window)xev->xclient.data.l[2];
+    if (plug_xid == None) return GDK_FILTER_CONTINUE;
 
-            /* Stable id so the user's drag order is remembered between sessions */
-            gchar *base_id = g_strdup_printf("xembed:%s", app);
-            gchar *item_id = g_strdup(base_id);
-            for (gint n = 2; find_tray_item_by_id(tray, item_id); n++) {
-                g_free(item_id);
-                item_id = g_strdup_printf("%s#%d", base_id, n);
-            }
-            g_free(base_id);
-
-            TrayItem *item = g_new0(TrayItem, 1);
-            item->tray = tray;
-            item->id = item_id;
-            item->display_name = g_strdup(app);
-            item->is_xembed = TRUE;
-            item->is_builtin = FALSE;
-            item->is_hidden = load_hidden_state_for_id(tray, item_id, FALSE);   /* remembered like any icon */
-            item->pid = plug_pid;
-            item->plug_xid = (gulong)plug_xid;
-            item->is_network_applet = is_network_applet_name(comm) || is_network_applet_name(plug_name);
-            g_free(comm);
-            g_free(plug_name);
-
-            GtkWidget *wrap = xembed_make_slot(item, icon_px, &item->socket);
-            item->button = wrap;
-            setup_tray_item_dnd(item);
-            item->plug_in = NULL;                                  /* relayout embeds it where it belongs */
-
-            tray->all_items = g_list_append(tray->all_items, item);
-            tray->all_items = g_list_sort(tray->all_items, compare_tray_items_by_saved_order);
-            relayout_tray_containers(tray);
-            xembed_refresh_visibility(tray);
-            tray_hide_empty_boxes(tray);
-            rebuild_settings_list_ui(tray);
-            return GDK_FILTER_REMOVE;
-        }
+    if (!tray->xembed_ready) {
+        /* The panel is still building its widgets: remember the window, embed it once they exist. */
+        tray->pending_docks = g_list_append(tray->pending_docks, GSIZE_TO_POINTER((gsize)plug_xid));
+        tray_trace("dock request: plug 0x%lx queued, tray UI not built yet", (gulong)plug_xid);
+        return GDK_FILTER_REMOVE;
     }
-    return GDK_FILTER_CONTINUE;
+    xembed_handle_dock_request(tray, plug_xid);
+    return GDK_FILTER_REMOVE;
+}
+
+/* The tray selection normally stays ours for the whole session. If another client takes it
+   over later, every new legacy icon docks into that client instead of our panel: take it back. */
+static gboolean xembed_ownership_watch(gpointer data) {
+    SystrayWidget *tray = (SystrayWidget *)data;
+    static gint retakes = 0;
+    if (!tray || !GTK_IS_WIDGET(tray->xembed_Owner_win)) return G_SOURCE_REMOVE;
+    GdkDisplay *gdk_dpy = gdk_display_get_default();
+    if (!GDK_IS_X11_DISPLAY(gdk_dpy)) return G_SOURCE_CONTINUE;
+    GdkWindow *own = gtk_widget_get_window(tray->xembed_Owner_win);
+    if (!own) return G_SOURCE_CONTINUE;
+    Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_dpy);
+    int screen_num = DefaultScreen(dpy);
+    gchar *nm = g_strdup_printf("_NET_SYSTEM_TRAY_S%d", screen_num);
+    Atom sel = XInternAtom(dpy, nm, False);
+    g_free(nm);
+    Window me = GDK_WINDOW_XID(own), cur = XGetSelectionOwner(dpy, sel);
+    if (cur == me) return G_SOURCE_CONTINUE;
+    if ((gulong)me != tray->xembed_owner_xid || retakes >= 5) {
+        tray_trace("xembed manager: selection owned by 0x%lx, not us - not fighting for it", (gulong)cur);
+        return G_SOURCE_CONTINUE;
+    }
+    retakes++;
+    tray_trace("xembed manager: selection 0x%lx taken by another client, taking it back (retake %d)",
+               (gulong)cur, retakes);
+    XSetSelectionOwner(dpy, sel, me, CurrentTime);
+    if (!tray->xembed_filters_on) {
+        gdk_window_add_filter(own, xembed_root_event_filter, tray);
+        gdk_window_add_filter(NULL, xembed_root_event_filter, tray);
+        tray->xembed_filters_on = TRUE;
+    }
+    if (XGetSelectionOwner(dpy, sel) == me) {
+        XClientMessageEvent ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = ClientMessage;
+        ev.window = RootWindow(dpy, screen_num);
+        ev.message_type = XInternAtom(dpy, "MANAGER", False);
+        ev.format = 32;
+        ev.data.l[0] = CurrentTime;
+        ev.data.l[1] = sel;
+        ev.data.l[2] = me;
+        XSendEvent(dpy, RootWindow(dpy, screen_num), False, StructureNotifyMask, (XEvent *)&ev);
+        XFlush(dpy);
+    }
+    return G_SOURCE_CONTINUE;
 }
 
 static void init_x11_xembed_tray_manager(SystrayWidget *tray) {
@@ -6598,9 +6722,13 @@ static void init_x11_xembed_tray_manager(SystrayWidget *tray) {
     }
 
     XSetSelectionOwner(dpy, tray_sel_atom, xid_owner, CurrentTime);
+    tray->xembed_owner_xid = (gulong)xid_owner;
     if (XGetSelectionOwner(dpy, tray_sel_atom) == xid_owner) {
         gdk_window_add_filter(gdk_owner, xembed_root_event_filter, tray);
         gdk_window_add_filter(NULL, xembed_root_event_filter, tray);
+        tray->xembed_filters_on = TRUE;
+        tray_trace("xembed manager: owner window 0x%lx, we own _NET_SYSTEM_TRAY_S%d, MANAGER sent",
+                   (gulong)xid_owner, screen_num);
 
         XClientMessageEvent ev;
         memset(&ev, 0, sizeof(ev));
@@ -6615,6 +6743,10 @@ static void init_x11_xembed_tray_manager(SystrayWidget *tray) {
         ev.data.l[4] = 0;
         XSendEvent(dpy, root_win, False, StructureNotifyMask, (XEvent *)&ev);
         XFlush(dpy);
+        tray->xembed_watch_id = g_timeout_add_seconds(5, xembed_ownership_watch, tray);
+    } else {
+        tray_trace("xembed manager: FAILED, _NET_SYSTEM_TRAY_S%d is owned by another client "
+                   "(a second tray manager is running)", screen_num);
     }
 }
 
@@ -8379,6 +8511,10 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->shell = shell;
     tray->session_bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
 
+    /* Own the legacy tray selection right away: apps that start during the panel's own startup
+       look for it exactly once and never retry, so it must exist before the heavy widget building. */
+    init_x11_xembed_tray_manager(tray);
+
     tray->root_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     tray->visible_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
 
@@ -8835,7 +8971,15 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     qs_group_create(tray);
     relayout_tray_containers(tray);
 
-    init_x11_xembed_tray_manager(tray);
+    /* Everything the dock handler touches now exists: take the windows that arrived meanwhile. */
+    tray->xembed_ready = TRUE;
+    if (tray->pending_docks) {
+        GList *pending = tray->pending_docks;
+        tray->pending_docks = NULL;
+        for (GList *l = pending; l != NULL; l = l->next)
+            xembed_handle_dock_request(tray, (Window)GPOINTER_TO_SIZE(l->data));
+        g_list_free(pending);
+    }
 
     tray->kde_owner_id = g_bus_own_name(G_BUS_TYPE_SESSION, "org.kde.StatusNotifierWatcher",
         G_BUS_NAME_OWNER_FLAGS_ALLOW_REPLACEMENT | G_BUS_NAME_OWNER_FLAGS_REPLACE,

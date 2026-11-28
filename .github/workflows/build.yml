@@ -1,25 +1,44 @@
-name: build
+name: packages
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  debian:
+  # One .deb per distro: the panel ABI and the libx11/libxtst/libwnck versions
+  # differ, so a package built on one suite must not be installed on another.
+  deb:
+    name: deb ${{ matrix.name }}
     runs-on: ubuntu-latest
-    container: debian:testing
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ubuntu-24.04-noble, image: "ubuntu:24.04" }
+          - { name: ubuntu-26.04, image: "ubuntu:26.04" }
+          - { name: debian-13-trixie, image: "debian:trixie" }
+          - { name: debian-forky, image: "debian:forky" }
     steps:
       - uses: actions/checkout@v4
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential meson ninja-build pkg-config \
-            libgtk-3-dev libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
-            libwnck-3-dev libx11-dev libxtst-dev libdbusmenu-gtk3-dev
-      - name: Build
+          apt-get install -y --no-install-recommends \
+            build-essential meson ninja-build pkg-config dpkg-dev binutils \
+            libgtk-3-dev libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev \
+            libxfconf-0-dev libwnck-3-dev libx11-dev libxtst-dev libdbusmenu-gtk3-dev
+      - name: Build the package
         run: |
-          meson setup build -Dwerror=false
-          ninja -C build
+          sh packaging/build-deb.sh
+          echo '--- control ---'
+          dpkg-deb -f *.deb Package Version Architecture Depends
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ matrix.name }}
+          path: '*.deb'
+          if-no-files-found: error
 
   fedora:
     runs-on: ubuntu-latest
@@ -33,5 +52,40 @@ jobs:
             libXtst-devel libdbusmenu-gtk3-devel
       - name: Build
         run: |
-          meson setup build
+          meson setup build -Dwerror=false
           ninja -C build
+
+  # Tag v0.4.2 (or any v*) and every .deb from above is attached to the release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: deb
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: deb-*
+          merge-multiple: true
+      - name: List packages
+        run: ls -l dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb
+          generate_release_notes: true
+          body: |
+            One package per distro - install the one that matches your system. The
+            codename after the `~` in the file name is the one to look for:
+
+            | System | File name contains |
+            |---|---|
+            | Ubuntu 24.04 / Xubuntu 24.04 | `~noble_` |
+            | Ubuntu 26.04 / Xubuntu 26.04 | `~resolute_` |
+            | Debian 13 | `~trixie_` |
+            | Debian testing (forky) | `~forky_` |
+
+            ```
+            sudo apt install ./xfce4-ultimate-shell_<version>_amd64.deb
+            xfce4-panel -r
+            ```

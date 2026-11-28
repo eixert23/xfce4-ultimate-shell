@@ -120,6 +120,7 @@ typedef struct {
     /* Per-Mode Panel Row Size Persistence */
     gint                   win_panel_size;
     gint                   mac_panel_size;
+    gint                   panel_length;      /* XFCE panel length in percent (10..100) */
     gboolean               applying_layout_size;
     gint64                 size_guard_until;   /* ignore panel size reports until then (startup, layout switch) */
 

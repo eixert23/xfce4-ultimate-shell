@@ -6,6 +6,7 @@
 #include <X11/Xatom.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
 
 /* =========================================================================
  * ULTIMATE SHELL GLOBAL MENU — BUILT FROM SCRATCH
@@ -30,7 +31,12 @@ typedef struct {
     GtkWidget             *holder_box;
     GtkWidget             *app_name_eb;
     GtkWidget             *app_name_lbl;
-    GtkWidget             *menubar;
+    GtkWidget             *app_icon;         /* the active app's icon, before its name */
+    GtkWidget             *menubar;          /* hidden data holder; never drawn */
+    GtkWidget             *strip_box;        /* the visible titles */
+    GtkWidget             *open_menu;        /* menu currently popped from the strip */
+    GtkWidget             *open_title;       /* its title button */
+    guint                  hover_timer_id;   /* follows the pointer while a menu is open */
     WnckWindow            *tracked_active;
     gulong                 name_sig_id;
 
@@ -90,6 +96,24 @@ static void gm_debug_log_item(const gchar *engine, GVariant *dict) {
 }
 
 
+/* ---- Runtime trace: ULTIMATE_GM_TRACE=1 makes the engine log every step it takes for
+        the active window to stderr. Start the panel from a terminal to read it:
+        ULTIMATE_GM_TRACE=1 xfce4-panel ---- */
+static void gm_trace(const gchar *fmt, ...) G_GNUC_PRINTF(1, 2);
+
+static void gm_trace(const gchar *fmt, ...) {
+    static gint on = -1;
+    va_list ap;
+    if (on < 0) on = g_getenv("ULTIMATE_GM_TRACE") ? 1 : 0;
+    if (!on) return;
+    va_start(ap, fmt);
+    fputs("[gm] ", stderr);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    fflush(stderr);
+    va_end(ap);
+}
+
 static GlobalMenuWidget *g_gm = NULL;
 
 /* =========================================================================
@@ -99,12 +123,15 @@ static GlobalMenuWidget *g_gm = NULL;
  * ========================================================================= */
 static guint gm_fit_idle_id = 0;
 
-/* Space the menu bar may use: up to the first thing on its right in the top bar */
+/* Space the menu bar may use: from where it sits to where the right-hand cluster starts */
 static gint gm_available_width(GlobalMenuWidget *gm) {
     GtkWidget *root = gm->holder_box;
     while (root && g_strcmp0(gtk_widget_get_name(root), "ultimate-root-box") != 0)
         root = gtk_widget_get_parent(root);
     if (!root || !GTK_IS_CONTAINER(root) || !gtk_widget_get_realized(gm->menubar)) return -1;
+    /* Before the panel has laid the top bar out, every allocation is still GTK's default
+       1x1: measuring would report 0px of room and push every menu into the "»" submenu. */
+    if (gtk_widget_get_allocated_width(gm->holder_box) <= 1) return -1;
 
     gint mx = 0, my = 0;
     if (!gtk_widget_translate_coordinates(gm->menubar, root, 0, 0, &mx, &my)) return -1;
@@ -112,7 +139,13 @@ static gint gm_available_width(GlobalMenuWidget *gm) {
     gtk_widget_get_allocation(root, &ra);
     gint limit = ra.width;
 
+    /* How much room the menus get: up to the right-hand cluster, which is packed to the
+       end of the panel and therefore keeps its place whatever the left side does. Taking
+       the *first* box to the right instead used the centre box, whose position follows the
+       left side's width - so every menu that appeared made the space look smaller again,
+       and once one fit pass pushed the menus into "»", the bar shrank and never recovered. */
     GList *kids = gtk_container_get_children(GTK_CONTAINER(root));
+    gint best = -1;
     for (GList *l = kids; l; l = l->next) {
         GtkWidget *k = l->data;
         if (!gtk_widget_get_visible(k) || gtk_widget_is_ancestor(gm->menubar, k)) continue;
@@ -121,9 +154,10 @@ static gint gm_available_width(GlobalMenuWidget *gm) {
         if (ka.width <= 1) continue;
         gint kx = 0, ky = 0;
         if (!gtk_widget_translate_coordinates(k, root, 0, 0, &kx, &ky)) continue;
-        if (kx > mx && kx < limit) limit = kx;        /* first widget to the right */
+        if (kx > mx && kx > best) best = kx;          /* rightmost zone, not nearest */
     }
     g_list_free(kids);
+    if (best > 0) limit = best;
     return MAX(0, limit - mx - 12);
 }
 
@@ -148,9 +182,11 @@ static GtkWidget *gm_overflow_item(GtkWidget *bar, gboolean create) {
 }
 
 static void gm_fit_menubar(GlobalMenuWidget *gm) {
-    GtkWidget *bar = gm ? gm->menubar : NULL;
+    if (!gm || !gm->holder_box) return;      /* panel shutting down: widgets already gone */
+    GtkWidget *bar = gm->menubar;
     if (!GTK_IS_MENU_SHELL(bar) || gm->open_menus_count > 0) return;   /* never while a menu is open */
     gint avail = gm_available_width(gm);
+    gm_trace("fit: avail=%dpx%s", avail, avail < 0 ? " (not measurable)" : "");
     if (avail < 0) return;
 
     /* 1. everything back on the bar, in order, overflow item out */
@@ -176,6 +212,7 @@ static void gm_fit_menubar(GlobalMenuWidget *gm) {
     GList *items = gtk_container_get_children(GTK_CONTAINER(bar));
     gint total = 0, n = 0;
     for (GList *l = items; l; l = l->next) if (gtk_widget_get_visible(l->data)) { total += gm_item_width(l->data); n++; }
+    gm_trace("fit: %d visible items need %dpx", n, total);
 
     if (total <= avail || n == 0) {                  /* all fit: no » */
         if (ovf) g_object_unref(ovf);
@@ -205,8 +242,27 @@ static void gm_fit_menubar(GlobalMenuWidget *gm) {
     (void)was_hidden;
 }
 
+/* The pending fit runs 60 ms later and must never touch torn-down widgets */
+static void on_gm_holder_destroyed(GtkWidget *w, GlobalMenuWidget *gm) {
+    if (gm->hover_timer_id) { g_source_remove(gm->hover_timer_id); gm->hover_timer_id = 0; }
+    if (gm->holder_box == w) {
+        gm->holder_box = NULL;
+        gm->menubar = NULL;
+        gm->strip_box = NULL;
+        gm->open_menu = NULL;
+        gm->open_title = NULL;
+    }
+}
+
 static gboolean gm_fit_idle(gpointer d) {
+    GlobalMenuWidget *gmi = d;
     gm_fit_idle_id = 0;
+    if (gmi && gmi->holder_box && gmi->menubar) {
+        GtkAllocation ma = {0}, ha = {0};
+        gtk_widget_get_allocation(gmi->menubar, &ma);
+        gtk_widget_get_allocation(gmi->holder_box, &ha);
+        gm_trace("fit: menubar %dx%d, holder %dx%d", ma.width, ma.height, ha.width, ha.height);
+    }
     gm_fit_menubar(d);
     return G_SOURCE_REMOVE;
 }
@@ -403,9 +459,52 @@ static WnckWindow *get_valid_active_win(GlobalMenuWidget *gm) {
     return resolve_to_main_app_window(gm->tracker->screen, win);
 }
 
+/* The badge before the app name: the icon of the focused window, straight from libwnck's
+   cached _NET_WM_ICON (no theme lookup needed). Without a window the desktop icon is used,
+   matching the "Finder" name the bar shows when nothing is focused. */
+static void gm_set_app_icon(GlobalMenuWidget *gm, WnckWindow *win) {
+    if (!gm || !GTK_IS_IMAGE(gm->app_icon)) return;
+    const gint size = 16;
+
+    GdkPixbuf *pb = win ? wnck_window_get_icon(win) : NULL;   /* owned by wnck */
+    if (pb) {
+        GdkPixbuf *sc = gdk_pixbuf_scale_simple(pb, size, size, GDK_INTERP_BILINEAR);
+        if (sc) {
+            gtk_image_set_from_pixbuf(GTK_IMAGE(gm->app_icon), sc);
+            g_object_unref(sc);
+            return;
+        }
+    }
+
+    /* No window icon: try the app's class name ("xfce4-terminal" -> that icon), then
+       the generic ones. The desktop has no window, so it gets the desktop badge. */
+    const gchar *cands[4] = { NULL, "application-x-executable", NULL, NULL };
+    if (win) {
+        const gchar *cls = wnck_window_get_class_group_name(win);
+        if (cls && cls[0]) cands[0] = cls;
+    } else {
+        cands[0] = "user-desktop";
+        cands[1] = "system-file-manager";
+        cands[2] = "application-x-executable";
+    }
+    GtkIconTheme *theme = gtk_icon_theme_get_default();
+    for (int i = 0; i < 4 && cands[i]; i++) {
+        gchar *lower = g_ascii_strdown(cands[i], -1);
+        GdkPixbuf *ip = gtk_icon_theme_load_icon(theme, lower, size, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
+        g_free(lower);
+        if (ip) {
+            gtk_image_set_from_pixbuf(GTK_IMAGE(gm->app_icon), ip);
+            g_object_unref(ip);
+            return;
+        }
+    }
+    gtk_image_set_from_icon_name(GTK_IMAGE(gm->app_icon), "application-x-executable", GTK_ICON_SIZE_MENU);
+}
+
 static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
     if (!gm || !GTK_IS_LABEL(gm->app_name_lbl)) return;
     WnckWindow *win = get_valid_active_win(gm);
+    gm_set_app_icon(gm, win);
     if (!win) {
         gtk_label_set_markup(GTK_LABEL(gm->app_name_lbl), "<b>Finder</b>");
         gtk_widget_set_tooltip_text(gm->app_name_eb, "Finder (Desktop)");
@@ -498,6 +597,28 @@ static void apply_clean_menubar_css(GtkWidget *menubar) {
             "  color: @theme_fg_color;"
             "  border-radius: 4px;"
             "}"
+            "button.ultimate-gm-title {"
+            "  background: transparent;"
+            "  background-image: none;"
+            "  border: none;"
+            "  box-shadow: none;"
+            "  padding: 0px 7px;"
+            "  margin: 0px;"
+            "  min-width: 0px;"
+            "  min-height: 0px;"
+            "  color: @theme_fg_color;"
+            "  font-weight: normal;"
+            "  text-shadow: none;"
+            "}"
+            "button.ultimate-gm-title:hover {"
+            "  background-color: alpha(@theme_fg_color, 0.16);"
+            "  border-radius: 4px;"
+            "  color: @theme_fg_color;"
+            "}"
+            "button.ultimate-gm-title label {"
+            "  color: @theme_fg_color;"
+            "  padding: 0px;"
+            "}"
             "window.popup, .popup.csd, decoration {"
             "  background-color: transparent;"
             "  background: transparent;"
@@ -575,6 +696,14 @@ static void clear_current_menubar(GlobalMenuWidget *gm) {
     }
     gm->active_is_gtk_menus = FALSE;
 
+    if (gm->hover_timer_id) { g_source_remove(gm->hover_timer_id); gm->hover_timer_id = 0; }
+    gm->open_menu = NULL;
+    gm->open_title = NULL;
+    if (gm->strip_box) {
+        GList *kids = gtk_container_get_children(GTK_CONTAINER(gm->strip_box));
+        for (GList *l = kids; l; l = l->next) gtk_widget_destroy(l->data);
+        g_list_free(kids);
+    }
     if (gm->menubar) {
         gtk_widget_destroy(gm->menubar);
         gm->menubar = NULL;
@@ -1017,6 +1146,177 @@ static void gm_decorate_menubar(GlobalMenuWidget *gm) {
     gtk_widget_show_all(gm->menubar);
 }
 
+/* The visible titles are plain buttons. A GtkMenuBar nested in the panel's box kept its
+   items laid out but painted none of them (the app-name label right next to it was always
+   drawn), so the bar stays hidden and only supplies the menus; each title is a button that
+   pops the very same GtkMenu, with the same items, accelerators and "»" overflow. */
+static void gm_popup_title(GlobalMenuWidget *gm, GtkWidget *btn);
+static void on_gm_menu_hide(GtkWidget *menu, GlobalMenuWidget *gm);
+static gboolean on_gm_menu_motion(GtkWidget *menu, GdkEventMotion *ev, GlobalMenuWidget *gm);
+
+static void gm_hover_stop(GlobalMenuWidget *gm) {
+    if (gm && gm->hover_timer_id) { g_source_remove(gm->hover_timer_id); gm->hover_timer_id = 0; }
+}
+
+/* The open menu holds the pointer grab, so the titles do not reliably receive motion events
+   (and enter-notify never fires at all). Follow the pointer at root level instead: whatever
+   title it moves over while a menu is open gets opened. */
+static gboolean gm_hover_poll(gpointer data) {
+    GlobalMenuWidget *gm = (GlobalMenuWidget *)data;
+    if (!gm) return G_SOURCE_REMOVE;
+    if (!gm->open_menu || !gm->open_title || !gm->strip_box) { gm->hover_timer_id = 0; return G_SOURCE_REMOVE; }
+
+    GdkSeat *seat = gdk_display_get_default_seat(gtk_widget_get_display(gm->strip_box));
+    GdkDevice *ptr = seat ? gdk_seat_get_pointer(seat) : NULL;
+    if (!ptr) return G_SOURCE_CONTINUE;
+    gint rx = 0, ry = 0;
+    gdk_device_get_position(ptr, NULL, &rx, &ry);
+
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(gm->strip_box));
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *b = l->data;
+        if (b == gm->open_title || !gtk_widget_get_mapped(b)) continue;
+        GtkWidget *top = gtk_widget_get_toplevel(b);
+        GdkWindow *win = top ? gtk_widget_get_window(top) : NULL;
+        if (!win) continue;
+        GtkAllocation a;
+        gint tx = 0, ty = 0, wx = 0, wy = 0;
+        gtk_widget_get_allocation(b, &a);
+        if (!gtk_widget_translate_coordinates(b, top, 0, 0, &tx, &ty)) continue;
+        gdk_window_get_origin(win, &wx, &wy);
+        wx += tx;
+        wy += ty;
+        if (rx >= wx && rx < wx + a.width && ry >= wy && ry < wy + a.height) {
+            g_list_free(kids);
+            gm->hover_timer_id = 0;      /* this source ends here, gm_popup_title starts a new one */
+            gm_popup_title(gm, b);
+            return G_SOURCE_REMOVE;
+        }
+    }
+    g_list_free(kids);
+    return G_SOURCE_CONTINUE;
+}
+
+static void gm_hover_start(GlobalMenuWidget *gm) {
+    if (!gm || gm->hover_timer_id || !gm->open_menu) return;
+    gm->hover_timer_id = g_timeout_add(60, gm_hover_poll, gm);
+}
+
+static void gm_popup_title(GlobalMenuWidget *gm, GtkWidget *btn) {
+    if (!gm || !btn) return;
+    GtkWidget *item = g_object_get_data(G_OBJECT(btn), "gm-menu-item");
+    if (!item || !GTK_IS_MENU_ITEM(item)) return;
+    GtkWidget *menu = gtk_menu_item_get_submenu(GTK_MENU_ITEM(item));
+    if (!menu || gm->open_menu == menu) return;
+
+    /* Close the previous menu first, with the state already cleared, so its "hide" does
+       not wipe the title we are about to open. */
+    GtkWidget *old = gm->open_menu;
+    gm->open_menu = NULL;
+    gm->open_title = NULL;
+    if (old && GTK_IS_MENU(old)) gtk_menu_popdown(GTK_MENU(old));
+
+    if (!g_object_get_data(G_OBJECT(menu), "gm-menu-wired")) {
+        g_object_set_data(G_OBJECT(menu), "gm-menu-wired", GINT_TO_POINTER(1));
+        g_signal_connect(menu, "hide", G_CALLBACK(on_gm_menu_hide), gm);
+        g_signal_connect(menu, "motion-notify-event", G_CALLBACK(on_gm_menu_motion), gm);
+    }
+    gm->open_menu = menu;
+    gm->open_title = btn;
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_widget(GTK_MENU(menu), btn, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
+    gm_hover_start(gm);
+}
+
+static void on_gm_title_clicked(GtkButton *btn, GlobalMenuWidget *gm) {
+    gm_popup_title(gm, GTK_WIDGET(btn));
+}
+
+/* Menu closed from anywhere: forget which title owned it */
+static void on_gm_menu_hide(GtkWidget *menu, GlobalMenuWidget *gm) {
+    if (gm->open_menu != menu) return;
+    gm_hover_stop(gm);
+    gm->open_menu = NULL;
+    gm->open_title = NULL;
+}
+
+/* While a menu is open, moving the pointer onto another title opens that one. The open
+   menu holds the pointer grab, so the titles never see the motion: the events arrive here,
+   with coordinates that may lie outside the menu, and are mapped back to the title row. */
+static gboolean on_gm_menu_motion(GtkWidget *menu, GdkEventMotion *ev, GlobalMenuWidget *gm) {
+    (void)menu;
+    if (!gm->strip_box || !gm->open_title || !ev->window) return FALSE;
+
+    gint ox = 0, oy = 0;
+    gdk_window_get_origin(ev->window, &ox, &oy);
+    gint rx = ox + (gint)ev->x;
+    gint ry = oy + (gint)ev->y;
+
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(gm->strip_box));
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *b = l->data;
+        if (b == gm->open_title || !gtk_widget_get_mapped(b)) continue;
+        GtkWidget *top = gtk_widget_get_toplevel(b);
+        GdkWindow *win = top ? gtk_widget_get_window(top) : NULL;
+        if (!win) continue;
+        GtkAllocation a;
+        gint tx = 0, ty = 0, wx = 0, wy = 0;
+        gtk_widget_get_allocation(b, &a);
+        if (!gtk_widget_translate_coordinates(b, top, 0, 0, &tx, &ty)) continue;
+        gdk_window_get_origin(win, &wx, &wy);
+        wx += tx;
+        wy += ty;
+        if (rx >= wx && rx < wx + a.width && ry >= wy && ry < wy + a.height) {
+            gm_popup_title(gm, b);
+            break;
+        }
+    }
+    g_list_free(kids);
+    return FALSE;
+}
+
+/* Pointer entering a title while a menu is open switches to it (belt and braces for the
+   grabs above) */
+static gboolean on_gm_title_enter(GtkWidget *btn, GdkEventCrossing *ev, GlobalMenuWidget *gm) {
+    (void)ev;
+    if (!gm->open_title || gm->open_title == btn) return FALSE;
+    gm_popup_title(gm, btn);
+    return FALSE;
+}
+
+static void gm_sync_strip(GlobalMenuWidget *gm) {
+    if (!gm || !gm->strip_box || !gm->menubar) return;
+
+    gm->open_menu = NULL;      /* the buttons below are about to be rebuilt */
+    gm->open_title = NULL;
+    GList *old = gtk_container_get_children(GTK_CONTAINER(gm->strip_box));
+    for (GList *l = old; l; l = l->next) gtk_widget_destroy(l->data);
+    g_list_free(old);
+
+    GList *items = gtk_container_get_children(GTK_CONTAINER(gm->menubar));
+    for (GList *l = items; l; l = l->next) {
+        GtkWidget *item = l->data;
+        if (!GTK_IS_MENU_ITEM(item)) continue;
+        if (!gtk_menu_item_get_submenu(GTK_MENU_ITEM(item))) continue;
+
+        const gchar *raw = gtk_menu_item_get_label(GTK_MENU_ITEM(item));
+        gchar *text = g_strdup(raw ? raw : "");
+        g_strdelimit(text, "_", ' ');
+        GtkWidget *btn = gtk_button_new_with_label(text);
+        g_free(text);
+        gtk_style_context_add_class(gtk_widget_get_style_context(btn), "ultimate-gm-title");
+        gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
+        gtk_widget_set_focus_on_click(btn, FALSE);
+        g_object_set_data(G_OBJECT(btn), "gm-menu-item", item);
+        g_signal_connect(btn, "clicked", G_CALLBACK(on_gm_title_clicked), gm);
+        g_signal_connect(btn, "enter-notify-event", G_CALLBACK(on_gm_title_enter), gm);
+        gtk_box_pack_start(GTK_BOX(gm->strip_box), btn, FALSE, FALSE, 0);
+        gtk_widget_show(btn);
+    }
+    g_list_free(items);
+    gtk_widget_show(gm->strip_box);
+}
+
 /* ---- Fallback bar for apps that don't share their menus ---- */
 static void on_fallback_hint_activate(GtkMenuItem *mi, gpointer data) {
     GtkWidget *d = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE,
@@ -1032,6 +1332,7 @@ static void on_fallback_hint_activate(GtkMenuItem *mi, gpointer data) {
 
 static void gm_build_fallback(GlobalMenuWidget *gm, guint xid) {
     if (gm->menubar_is_fallback && gm->fallback_xid == xid && gm->menubar) return;
+    gm_trace("fallback menubar for xid 0x%x (no engine produced menus)", (guint)xid);
     clear_current_menubar(gm);
     gm->menubar = gtk_menu_bar_new();
     gtk_widget_set_name(gm->menubar, "ultimate-global-menubar");
@@ -1043,9 +1344,9 @@ static void gm_build_fallback(GlobalMenuWidget *gm, guint xid) {
     gtk_menu_shell_append(GTK_MENU_SHELL(hsub), hint);
     gm_decorate_menubar(gm);                         /* adds Window + Search */
     gtk_box_pack_start(GTK_BOX(gm->holder_box), gm->menubar, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(gm->holder_box), "gm-refit", GINT_TO_POINTER(1));
-    gm_queue_fit(gm);
-    gtk_widget_show_all(gm->menubar);
+    gtk_widget_set_no_show_all(gm->menubar, TRUE);   /* hidden: the strip draws the titles */
+    gtk_widget_hide(gm->menubar);
+    gm_sync_strip(gm);
     gm->menubar_is_fallback = TRUE;
     gm->fallback_xid = xid;
     gm->active_xid = 0;          /* keep retrying for the real menus */
@@ -1053,15 +1354,15 @@ static void gm_build_fallback(GlobalMenuWidget *gm, guint xid) {
 
 /* ---- Keyboard: Ctrl+Alt+M opens the first menu of the bar ---- */
 static void gm_open_first_menu(GlobalMenuWidget *gm) {
-    if (!gm || !gm->menubar) return;
-    GList *kids = gtk_container_get_children(GTK_CONTAINER(gm->menubar));
-    GtkWidget *first = kids ? GTK_WIDGET(kids->data) : NULL;
-    g_list_free(kids);
-    if (!first || !GTK_IS_MENU_ITEM(first)) return;
-    GtkWidget *sub = gtk_menu_item_get_submenu(GTK_MENU_ITEM(first));
-    if (!sub) return;
-    gtk_menu_popup_at_widget(GTK_MENU(sub), first, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
-    gtk_menu_shell_select_first(GTK_MENU_SHELL(sub), TRUE);
+    if (!gm || !gm->strip_box) return;
+    GList *btns = gtk_container_get_children(GTK_CONTAINER(gm->strip_box));
+    GtkWidget *anchor = btns ? GTK_WIDGET(btns->data) : NULL;
+    g_list_free(btns);
+    if (!anchor) return;
+    gm_popup_title(gm, anchor);
+    GtkWidget *item = g_object_get_data(G_OBJECT(anchor), "gm-menu-item");
+    GtkWidget *sub = item ? gtk_menu_item_get_submenu(GTK_MENU_ITEM(item)) : NULL;
+    if (sub) gtk_menu_shell_select_first(GTK_MENU_SHELL(sub), TRUE);
 }
 
 static GdkFilterReturn gm_key_filter(GdkXEvent *xevent, GdkEvent *event, gpointer data) {
@@ -1354,9 +1655,9 @@ static void load_finder_desktop_menubar(GlobalMenuWidget *gm) {
     gm_decorate_menubar(gm);
 
     gtk_box_pack_start(GTK_BOX(gm->holder_box), gm->menubar, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(gm->holder_box), "gm-refit", GINT_TO_POINTER(1));
-    gm_queue_fit(gm);
-    gtk_widget_show_all(gm->menubar);
+    gtk_widget_set_no_show_all(gm->menubar, TRUE);   /* hidden: the strip draws the titles */
+    gtk_widget_hide(gm->menubar);
+    gm_sync_strip(gm);
 }
 
 /* =========================================================================
@@ -1842,9 +2143,9 @@ static gboolean load_direct_dbusmenu(GlobalMenuWidget *gm, guint xid, const gcha
     gm_decorate_menubar(gm);
 
     gtk_box_pack_start(GTK_BOX(gm->holder_box), gm->menubar, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(gm->holder_box), "gm-refit", GINT_TO_POINTER(1));
-    gm_queue_fit(gm);
-    gtk_widget_show_all(gm->menubar);
+    gtk_widget_set_no_show_all(gm->menubar, TRUE);   /* hidden: the strip draws the titles */
+    gtk_widget_hide(gm->menubar);
+    gm_sync_strip(gm);
 
     /* Subscribe to LayoutUpdated and ItemsPropertiesUpdated when menus are closed */
     gm->dbusmenu_sig_sub_id = g_dbus_connection_signal_subscribe(
@@ -1942,6 +2243,22 @@ static void fetch_gtk_actions_into_table(GDBusConnection *bus, const gchar *bus_
     g_variant_unref(ret);
 }
 
+/* The org.gtk.Menus item dictionary exists in two flavours: appmenu-gtk-module writes
+   ":label"/":action"/":submenu", GTK's own exporter writes the same names without the
+   leading ':'. Reading both keeps the bar filled whichever module the app loaded —
+   matching only one flavour silently drops every item and leaves an empty bar. */
+static gboolean item_str(GVariant *item, const gchar *plain, const gchar *colon, const gchar **out) {
+    if (g_variant_lookup(item, plain, "&s", out)) return TRUE;
+    if (colon && g_variant_lookup(item, colon, "&s", out)) return TRUE;
+    return FALSE;
+}
+
+static GVariant *item_val(GVariant *item, const gchar *plain, const gchar *colon, const GVariantType *type) {
+    GVariant *v = g_variant_lookup_value(item, plain, type);
+    if (!v && colon) v = g_variant_lookup_value(item, colon, type);
+    return v;
+}
+
 static void populate_gtk_menus_group(
     GlobalMenuWidget *gm,
     GtkMenuShell     *shell,
@@ -1972,11 +2289,11 @@ static void populate_gtk_menus_group(
         GVariant *section_tup = NULL;
         GVariant *submenu_tup = NULL;
 
-        g_variant_lookup(item_dict, "label", "&s", &raw_label);
-        g_variant_lookup(item_dict, "action", "&s", &action_str);
-        target_val  = g_variant_lookup_value(item_dict, "target", NULL);
-        section_tup = g_variant_lookup_value(item_dict, ":section", G_VARIANT_TYPE("(uu)"));
-        submenu_tup = g_variant_lookup_value(item_dict, ":submenu", G_VARIANT_TYPE("(uu)"));
+        item_str(item_dict, "label", ":label", &raw_label);
+        item_str(item_dict, "action", ":action", &action_str);
+        target_val  = item_val(item_dict, "target", ":target", NULL);
+        section_tup = item_val(item_dict, "section", ":section", G_VARIANT_TYPE("(uu)"));
+        submenu_tup = item_val(item_dict, "submenu", ":submenu", G_VARIANT_TYPE("(uu)"));
 
         if (section_tup) {
             guint sec_sub = 0, sec_idx = 0;
@@ -2013,8 +2330,8 @@ static void populate_gtk_menus_group(
                 /* GTK's own GMenuModel uses "accel"; appmenu-gtk-module / unity-gtk-module (how GTK apps
                    like Thunar export their menus) uses Canonical's "x-canonical-accel" */
                 if (GTK_IS_MENU(shell) &&
-                    ((g_variant_lookup(item_dict, "accel", "&s", &accel) && accel && accel[0]) ||
-                     (g_variant_lookup(item_dict, "x-canonical-accel", "&s", &accel) && accel && accel[0]))) {
+                    ((item_str(item_dict, "accel", ":accel", &accel) && accel && accel[0]) ||
+                     (item_str(item_dict, "x-canonical-accel", ":x-canonical-accel", &accel) && accel && accel[0]))) {
                     guint k = 0;
                     GdkModifierType m = 0;
                     gtk_accelerator_parse(accel, &k, &m);
@@ -2100,7 +2417,13 @@ static gboolean load_direct_gtk_menus(GlobalMenuWidget *gm, Window xid) {
         win_path = g_strdup(menu_obj_path);
     }
 
+    gm_trace("gtk-menus: xid=0x%x bus=%s menubar=%s appmenu=%s app=%s win=%s unity=%s",
+             (guint)xid, bus_name ? bus_name : "-", menubar_p ? menubar_p : "-",
+             appmenu_p ? appmenu_p : "-", app_path ? app_path : "-",
+             win_path ? win_path : "-", unity_path ? unity_path : "-");
+
     if (!bus_name || !menu_obj_path) {
+        gm_trace("gtk-menus: no usable source, giving up on this window");
         g_free(bus_name); g_free(menubar_p); g_free(appmenu_p);
         g_free(app_path); g_free(win_path); g_free(unity_path);
         return FALSE;
@@ -2129,6 +2452,7 @@ static gboolean load_direct_gtk_menus(GlobalMenuWidget *gm, Window xid) {
     );
 
     if (err || !ret) {
+        gm_trace("gtk-menus: Start failed: %s", err ? err->message : "empty reply");
         if (err) g_error_free(err);
         g_free(bus_name); g_free(menubar_p); g_free(appmenu_p);
         g_free(app_path); g_free(win_path); g_free(unity_path);
@@ -2140,6 +2464,7 @@ static gboolean load_direct_gtk_menus(GlobalMenuWidget *gm, Window xid) {
     GHashTable *groups_map = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_variant_unref);
     GVariant *groups_arr = g_variant_get_child_value(ret, 0);
     gsize n_groups = g_variant_n_children(groups_arr);
+    gm_trace("gtk-menus: Start returned %u groups", (guint)n_groups);
     for (gsize i = 0; i < n_groups; i++) {
         GVariant *gtup = g_variant_get_child_value(groups_arr, i);
         guint sub_id = 0, menu_idx = 0;
@@ -2181,9 +2506,14 @@ static gboolean load_direct_gtk_menus(GlobalMenuWidget *gm, Window xid) {
     gm_decorate_menubar(gm);
 
     gtk_box_pack_start(GTK_BOX(gm->holder_box), gm->menubar, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(gm->holder_box), "gm-refit", GINT_TO_POINTER(1));
-    gm_queue_fit(gm);
-    gtk_widget_show_all(gm->menubar);
+    gtk_widget_set_no_show_all(gm->menubar, TRUE);   /* hidden: the strip draws the titles */
+    gtk_widget_hide(gm->menubar);
+    gm_sync_strip(gm);
+    {
+        GList *lk = gtk_container_get_children(GTK_CONTAINER(gm->menubar));
+        gm_trace("gtk-menus: built %u top-level menus", g_list_length(lk));
+        g_list_free(lk);
+    }
 
     g_hash_table_destroy(enabled_table);
     g_hash_table_destroy(groups_map);
@@ -2271,7 +2601,9 @@ static void stop_cold_start_menu_retry(GlobalMenuWidget *gm) {
 }
 
 static void update_menu_for_active_window(GlobalMenuWidget *gm, gboolean force) {
-    if (!gm || !gm->registrar_enabled) {
+    if (!gm) return;
+    if (!gm->registrar_enabled) {
+        gm_trace("menu engine disabled for this layout");
         stop_cold_start_menu_retry(gm);
         clear_current_menubar(gm);
         return;
@@ -2294,6 +2626,8 @@ static void update_menu_for_active_window(GlobalMenuWidget *gm, gboolean force) 
     }
 
     guint xid = (guint)wnck_window_get_xid(active);
+    gm_trace("active window 0x%x \"%s\"", (guint)xid,
+             wnck_window_get_name(active) ? wnck_window_get_name(active) : "");
     if (!force && gm->active_xid == xid && gm->menubar != NULL) {
         return;
     }
@@ -2301,14 +2635,20 @@ static void update_menu_for_active_window(GlobalMenuWidget *gm, gboolean force) 
     /* 1. Try local Registrar table (com.canonical.dbusmenu) */
     RegisteredMenu *rm = g_hash_table_lookup(gm->registry, GUINT_TO_POINTER(xid));
     if (rm && rm->bus_name && rm->object_path) {
-        if (load_direct_dbusmenu(gm, xid, rm->bus_name, rm->object_path)) {
+        gboolean ok = load_direct_dbusmenu(gm, xid, rm->bus_name, rm->object_path);
+        gm_trace("engine 1 registry dbusmenu: %s (%s %s)", ok ? "ok" : "no", rm->bus_name, rm->object_path);
+        if (ok) {
             stop_cold_start_menu_retry(gm);
             return;
         }
+    } else {
+        gm_trace("engine 1 registry dbusmenu: no cached entry");
     }
 
     /* 2. Try external com.canonical.AppMenu.Registrar daemon if running */
-    if (query_external_registrar(gm, xid)) {
+    gboolean reg_ok = query_external_registrar(gm, xid);
+    gm_trace("engine 2 external registrar: %s", reg_ok ? "ok" : "no");
+    if (reg_ok) {
         stop_cold_start_menu_retry(gm);
         return;
     }
@@ -2322,17 +2662,22 @@ static void update_menu_for_active_window(GlobalMenuWidget *gm, gboolean force) 
         new_rm->object_path = kde_path;
         g_hash_table_replace(gm->registry, GUINT_TO_POINTER(xid), new_rm);
         save_registry_cache(gm);
-        if (load_direct_dbusmenu(gm, xid, new_rm->bus_name, new_rm->object_path)) {
+        gboolean kde_ok = load_direct_dbusmenu(gm, xid, new_rm->bus_name, new_rm->object_path);
+        gm_trace("engine 3 KDE dbusmenu: %s", kde_ok ? "ok" : "no");
+        if (kde_ok) {
             stop_cold_start_menu_retry(gm);
             return;
         }
     } else {
+        gm_trace("engine 3 KDE dbusmenu: no properties");
         g_free(kde_bus);
         g_free(kde_path);
     }
 
     /* 4. Try Direct GTK3 org.gtk.Menus + org.gtk.Actions */
-    if (load_direct_gtk_menus(gm, xid)) {
+    gboolean gtk_ok = load_direct_gtk_menus(gm, xid);
+    gm_trace("engine 4 gtk org.gtk.Menus: %s", gtk_ok ? "ok" : "no");
+    if (gtk_ok) {
         stop_cold_start_menu_retry(gm);
         return;
     }
@@ -2546,16 +2891,32 @@ GtkWidget *global_menu_widget_new(UltimateWindowTracker *tracker) {
 
     gm->app_name_eb = gtk_event_box_new();
     gtk_event_box_set_visible_window(GTK_EVENT_BOX(gm->app_name_eb), FALSE);
+    gm->app_icon = gtk_image_new();
+    gtk_widget_set_valign(gm->app_icon, GTK_ALIGN_CENTER);
     gm->app_name_lbl = gtk_label_new(NULL);
     gtk_label_set_ellipsize(GTK_LABEL(gm->app_name_lbl), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(gm->app_name_lbl), 24);
     gtk_widget_set_margin_start(gm->app_name_lbl, 4);
     gtk_widget_set_margin_end(gm->app_name_lbl, 4);
-    gtk_container_add(GTK_CONTAINER(gm->app_name_eb), gm->app_name_lbl);
+
+    /* icon + name share one click target: clicking the badge opens the app menu too */
+    GtkWidget *name_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_valign(name_row, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(name_row), gm->app_icon, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(name_row), gm->app_name_lbl, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(gm->app_name_eb), name_row);
     g_signal_connect(gm->app_name_eb, "button-press-event", G_CALLBACK(on_app_name_clicked), gm);
 
     gtk_box_pack_start(GTK_BOX(gm->holder_box), gm->app_name_eb, FALSE, FALSE, 0);
+    gtk_widget_show_all(gm->app_name_eb);
+    refresh_active_app_bold_title(gm);   /* name + badge from the window already focused */
+
+    gm->strip_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    gtk_widget_set_valign(gm->strip_box, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(gm->holder_box), gm->strip_box, FALSE, FALSE, 0);
+
     g_signal_connect(gm->holder_box, "size-allocate", G_CALLBACK(on_gm_holder_allocate), gm);
+    g_signal_connect(gm->holder_box, "destroy", G_CALLBACK(on_gm_holder_destroyed), gm);
 
     gm->registry = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, free_registered_menu);
     load_registry_cache(gm);

@@ -1,5 +1,5 @@
 project('xfce4-ultimate-shell', 'c',
-  version: '0.4.1',
+  version: '0.4.2',
   license: 'GPL-2.0-or-later',
   default_options: ['c_std=gnu11', 'warning_level=2']
 )
@@ -7,7 +7,7 @@ add_project_arguments('-Wno-unused-parameter', language: 'c')
 gtk_dep       = dependency('gtk+-3.0')
 glib_dep      = dependency('glib-2.0')
 gio_unix_dep  = dependency('gio-unix-2.0')
-panel_dep     = dependency('libxfce4panel-2.0')
+panel_dep     = dependency('libxfce4panel-2.0', version: '>=4.18')
 ui_dep        = dependency('libxfce4ui-2')
 util_dep      = dependency('libxfce4util-1.0')
 xfconf_dep    = dependency('libxfconf-0')

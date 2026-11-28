@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.2 — 2026-11-28
+
+### Start menu
+- *Show Recent & Recommended* now really hides the section: with the box unticked there is no
+  "Recently added" fallback, no recent files and no empty-state text. The heading is always
+  "Recommended", and *Include recent files* only controls files.
+
+### Packaging
+- One `.deb` per distro, with the suite in both the version and the file name -
+  `0.4.2-1~noble`, `~trixie`, `~resolute`, `~bookworm`. CI builds all four and attaches them to
+  the release on a `v*` tag; `packaging/build-deb.sh` takes the suite from `/etc/os-release`.
+- `libxfce4panel-2.0 >= 4.18` is now required explicitly.
+
+### System tray
+- The XEmbed manager starts as soon as the plugin is created and queues dock requests that
+  arrive before the tray UI exists, instead of dropping them.
+- `ULTIMATE_TRAY_TRACE=1` logs a timestamp per line; the helper no longer writes out of bounds.
+
 ## 0.4.1 — 2026-11-22
 
 ### GNOME layout
