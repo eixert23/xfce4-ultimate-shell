@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "launcher-entry.h"
 #include <gio/gio.h>
 #include <string.h>

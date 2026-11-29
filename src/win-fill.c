@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "win-fill.h"
 #include <gdk/gdkx.h>
 #include <X11/Xlib.h>
