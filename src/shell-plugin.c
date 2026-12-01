@@ -403,6 +403,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/start_btn_mode", (gint)shell->start_btn_mode);
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/start_btn_label", shell->start_btn_label ? shell->start_btn_label : "Start");
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/start_btn_icon", shell->start_btn_icon ? shell->start_btn_icon : "");
+    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/desktop_label", shell->desktop_label ? shell->desktop_label : "Finder");
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/start_opacity", shell->start_opacity);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", shell->start_hover_effect);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", shell->start_generic_names);
@@ -616,6 +617,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->start_btn_mode = shell->channel ? (StartButtonMode)xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_btn_mode", START_BTN_MODE_ICON_ONLY) : START_BTN_MODE_ICON_ONLY;
     shell->start_btn_label = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/start_btn_label", "Start") : g_strdup("Start");
     shell->start_btn_icon = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/start_btn_icon", "") : g_strdup("");
+    shell->desktop_label = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/desktop_label", "Finder") : g_strdup("Finder");
     shell->start_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_opacity", 95) : 95;
     shell->start_hover_effect = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", TRUE) : TRUE;
     shell->start_generic_names = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", FALSE) : FALSE;
@@ -2009,6 +2011,13 @@ static void on_start_btn_label_changed(GtkEditable *ed, UltimateShell *shell) {
     g_free(shell->start_btn_label);
     shell->start_btn_label = g_strdup(gtk_entry_get_text(GTK_ENTRY(ed)));
     start_menu_update_button_appearance(shell);
+    save_settings_to_xfconf(shell);
+}
+
+static void on_desktop_label_changed(GtkEditable *ed, UltimateShell *shell) {
+    g_free(shell->desktop_label);
+    shell->desktop_label = g_strdup(gtk_entry_get_text(GTK_ENTRY(ed)));
+    global_menu_set_desktop_label(shell->desktop_label);
     save_settings_to_xfconf(shell);
 }
 
@@ -4732,7 +4741,7 @@ static void on_notif_timeout_spin(GtkSpinButton *spin, UltimateShell *shell) {
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
 static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "dock_opacity", "panel_length", NULL };
-static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", NULL };
+static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", "desktop_label", NULL };
 static const gchar *const RESET_DOCK[]    = { "dock_", NULL };
 static const gchar *const RESET_IND[]     = { "ind_", "tb_show_inactive_ind", "dock_ind_", NULL };
 static const gchar *const RESET_TASKBAR[] = { "tb_", "show_thumbnails", "show_desktop_enabled", "ind_style", "win_panel_size", "win_layout", NULL };
@@ -5644,6 +5653,20 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_label_set_selectable(GTK_LABEL(gm_info), TRUE);
         gtk_label_set_xalign(GTK_LABEL(gm_info), 0.0);
         gtk_box_pack_start(GTK_BOX(vbox_top), gm_info, FALSE, FALSE, 0);
+
+        GtkWidget *dl_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        GtkWidget *dl_lbl = gtk_label_new("Desktop name on the menu bar (no window focused):");
+        gtk_widget_set_halign(dl_lbl, GTK_ALIGN_START);
+        gtk_box_pack_start(GTK_BOX(dl_row), dl_lbl, TRUE, TRUE, 0);
+        GtkWidget *dl_entry = gtk_entry_new();
+        gtk_entry_set_placeholder_text(GTK_ENTRY(dl_entry), "Finder");
+        gtk_entry_set_width_chars(GTK_ENTRY(dl_entry), 16);
+        gtk_entry_set_text(GTK_ENTRY(dl_entry), (shell->desktop_label && shell->desktop_label[0]) ? shell->desktop_label : "Finder");
+        gtk_widget_set_tooltip_text(dl_entry,
+            "The app name the menu bar shows when nothing is focused, and the File menu's \"New … Window\" item. Leave it empty for Finder.");
+        g_signal_connect(dl_entry, "changed", G_CALLBACK(on_desktop_label_changed), shell);
+        gtk_box_pack_end(GTK_BOX(dl_row), dl_entry, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_top), dl_row, FALSE, FALSE, 0);
     }
 
     /* ---------- Notifications ---------- */
@@ -5902,6 +5925,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     shell->mac_top_Controls_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     shell->windowck_widget = windowck_widget_new(shell->tracker);
     shell->global_menu_widget = global_menu_widget_new(shell->tracker);
+    global_menu_set_desktop_label(shell->desktop_label);      /* Settings ▸ Top Bar name, "Finder" by default */
     gtk_box_pack_start(GTK_BOX(shell->mac_top_Controls_box), shell->windowck_widget, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(shell->mac_top_Controls_box), shell->global_menu_widget, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(shell->left_box), shell->mac_top_Controls_box, FALSE, FALSE, 0);

@@ -23,9 +23,9 @@ fi
 FULLVER="${VER}-1~${SUITE}"
 OUT="$SRC/${PKG}_${FULLVER}_${ARCH}.deb"
 
-for tool in meson ninja dpkg-deb dpkg-shlibdeps strip; do
+for tool in meson ninja msgfmt dpkg-deb dpkg-shlibdeps strip; do
     command -v "$tool" >/dev/null 2>&1 || {
-        echo "Missing '$tool'. Install it first:  sudo apt install meson ninja-build dpkg-dev binutils"; exit 1; }
+        echo "Missing '$tool'. Install it first:  sudo apt install meson ninja-build gettext dpkg-dev binutils"; exit 1; }
 done
 
 # Build outside the source folder (VirtualBox shared folders cause clock-skew errors)

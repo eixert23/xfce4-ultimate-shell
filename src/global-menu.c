@@ -116,6 +116,13 @@ static void gm_trace(const gchar *fmt, ...) {
 
 static GlobalMenuWidget *g_gm = NULL;
 
+/* The name the menu bar shows when no window is focused ("Finder" unless the
+   user renamed it in Settings ▸ Top Bar). */
+static gchar *g_desktop_label = NULL;
+static const gchar *gm_desktop_label(void) {
+    return (g_desktop_label && g_desktop_label[0]) ? g_desktop_label : "Finder";
+}
+
 /* =========================================================================
  * Overflow: menus that don't fit go into a "»" menu at the end (like macOS)
  * A GtkMenuBar never shrinks, so on a crowded top bar the menus used to push
@@ -506,9 +513,15 @@ static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
     WnckWindow *win = get_valid_active_win(gm);
     gm_set_app_icon(gm, win);
     if (!win) {
-        gtk_label_set_markup(GTK_LABEL(gm->app_name_lbl), "<b>Finder</b>");
-        gtk_widget_set_tooltip_text(gm->app_name_eb, "Finder (Desktop)");
-        gtk_label_set_width_chars(GTK_LABEL(gm->app_name_lbl), 6);
+        const gchar *desk = gm_desktop_label();
+        gchar *markup = g_markup_printf_escaped("<b>%s</b>", desk);
+        gchar *tip = g_strdup_printf("%s (Desktop)", desk);
+        gtk_label_set_markup(GTK_LABEL(gm->app_name_lbl), markup);
+        gtk_widget_set_tooltip_text(gm->app_name_eb, tip);
+        gtk_label_set_width_chars(GTK_LABEL(gm->app_name_lbl),
+                                  (gint)MIN(MAX(6, (gint)g_utf8_strlen(desk, -1) + 1), 25));
+        g_free(markup);
+        g_free(tip);
         return;
     }
 
@@ -1621,7 +1634,9 @@ static void load_finder_desktop_menubar(GlobalMenuWidget *gm) {
     apply_clean_menubar_css(gm->menubar);
 
     GtkWidget *m_file = add_finder_top_menu(gm->menubar, "File");
-    add_finder_sub_item(m_file, "New Finder Window", "exo-open --launch FileManager");
+    gchar *new_win_lbl = g_strdup_printf("New %s Window", gm_desktop_label());
+    add_finder_sub_item(m_file, new_win_lbl, "exo-open --launch FileManager");
+    g_free(new_win_lbl);
     add_finder_sub_item(m_file, "New Folder on Desktop", "sh -c 'mkdir -p \"$HOME/Desktop/New Folder\"'");
     gtk_menu_shell_append(GTK_MENU_SHELL(m_file), gtk_separator_menu_item_new());
     add_finder_sub_item(m_file, "Open Terminal", "exo-open --launch TerminalEmulator");
@@ -1658,6 +1673,22 @@ static void load_finder_desktop_menubar(GlobalMenuWidget *gm) {
     gtk_widget_set_no_show_all(gm->menubar, TRUE);   /* hidden: the strip draws the titles */
     gtk_widget_hide(gm->menubar);
     gm_sync_strip(gm);
+}
+
+/* Settings ▸ Top Bar: rename the desktop entry of the menu bar. Empty restores Finder. */
+void global_menu_set_desktop_label(const gchar *label) {
+    gchar *clean = g_strdup(label ? label : "");
+    g_strstrip(clean);
+    if (g_strcmp0(clean, g_desktop_label) == 0) { g_free(clean); return; }
+    g_free(g_desktop_label);
+    g_desktop_label = clean;
+
+    if (!g_gm) return;
+    refresh_active_app_bold_title(g_gm);      /* the bold name and its tooltip follow at once */
+    if (g_gm->active_xid == 0xFFFFFFFF) {     /* the built-in desktop bar is showing */
+        g_gm->active_xid = 0;
+        load_finder_desktop_menubar(g_gm);    /* rebuild it: "New … Window" carries the new name */
+    }
 }
 
 /* =========================================================================

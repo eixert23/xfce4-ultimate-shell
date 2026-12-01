@@ -682,6 +682,13 @@ static void refresh_group_visuals(AppGroupItem *grp) {
     }
 
     gtk_widget_queue_draw(grp->button);
+
+    /* The dock paints its icons and running dots in the shelf's own draw handler, while this
+       only invalidates the button slab above the dot band: a focus or state change must also
+       repaint the shelf, or an undocked icon keeps a stale dot until the pointer hovers. */
+    UltimateShell *dock_sh = grp->tb ? grp->tb->shell : NULL;
+    if (dock_sh && dock_sh->mode == LAYOUT_MACOS && GTK_IS_WIDGET(dock_sh->dock_inner_box))
+        gtk_widget_queue_draw(dock_sh->dock_inner_box);
 }
 
 /* =========================================================================

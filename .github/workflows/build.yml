@@ -26,7 +26,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential meson ninja-build pkg-config dpkg-dev binutils \
+            build-essential meson ninja-build pkg-config gettext dpkg-dev binutils \
             libgtk-3-dev libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev \
             libxfconf-0-dev libwnck-3-dev libx11-dev libxtst-dev libdbusmenu-gtk3-dev
       - name: Build the package
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
-          dnf install -y gcc meson ninja-build pkgconf-pkg-config gtk3-devel xfce4-panel-devel \
+          dnf install -y gcc meson ninja-build gettext pkgconf-pkg-config gtk3-devel xfce4-panel-devel \
             libxfce4ui-devel libxfce4util-devel xfconf-devel libwnck3-devel libX11-devel \
             libXtst-devel libdbusmenu-gtk3-devel
       - name: Build
