@@ -1,4 +1,5 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#include "i18n.h"
 #include "shell-plugin.h"
 #include "windowck.h"
 #include <gdk/gdkx.h>
@@ -64,7 +65,7 @@ static gboolean is_shell_or_dock_window(WnckWindow *win) {
 
     const gchar *name = wnck_window_get_name(win);
     /* Our own settings window is a normal app window */
-    if (name && g_str_has_prefix(name, "Ultimate Shell")) return FALSE;
+    if (name && g_str_has_prefix(name, _("Ultimate Shell"))) return FALSE;
 
     if (name && (strcmp(name, "ultimate-macos-dock") == 0 || strcmp(name, "xfce4-panel") == 0)) {
         return TRUE;
@@ -277,14 +278,14 @@ static GdkPixbuf *load_xfwm_symbolic_xpm(const gchar *full_path, gboolean is_pre
                 line = g_strdup_printf("%s\tc %s", sym_prefix, hex_buf);
             } else if (strstr(line, "s active_hilight") || strstr(line, "s inactive_hilight")) {
                 g_free(line);
-                line = g_strdup_printf("%s\tc %s", sym_prefix, is_prelight ? "#454545" : (is_pressed ? "#2A2A2A" : "None"));
+                line = g_strdup_printf("%s\tc %s", sym_prefix, is_prelight ? "#454545" : (is_pressed ? "#2A2A2A" : _("None")));
             } else if (strstr(line, "s active_mid") || strstr(line, "s inactive_mid")) {
                 g_free(line);
-                line = g_strdup_printf("%s\tc %s", sym_prefix, is_prelight ? "#3B3B3B" : (is_pressed ? "#252525" : "None"));
+                line = g_strdup_printf("%s\tc %s", sym_prefix, is_prelight ? "#3B3B3B" : (is_pressed ? "#252525" : _("None")));
             } else if (strstr(line, "s active_shadow") || strstr(line, "s inactive_shadow") ||
                        strstr(line, "s active_border") || strstr(line, "s inactive_border")) {
                 g_free(line);
-                line = g_strdup_printf("%s\tc %s", sym_prefix, (is_prelight || is_pressed) ? "#525252" : "None");
+                line = g_strdup_printf("%s\tc %s", sym_prefix, (is_prelight || is_pressed) ? "#525252" : _("None"));
             } else if (strstr(line, "s active_color") || strstr(line, "s inactive_color")) {
                 g_free(line);
                 line = g_strdup_printf("%s\tc None", sym_prefix);
@@ -529,11 +530,11 @@ static void reload_windowck_theme_assets(WindowckWidget *wck) {
     }
     if ((!theme || !theme[0]) && wck->xset_chan) {
         g_free(theme);
-        theme = xfconf_channel_get_string(wck->xset_chan, "/Net/ThemeName", "Default");
+        theme = xfconf_channel_get_string(wck->xset_chan, "/Net/ThemeName", _("Default"));
     }
     if (!theme || !theme[0]) {
         g_free(theme);
-        theme = g_strdup("Default");
+        theme = g_strdup(_("Default"));
     }
 
     clear_xfwm_pixbufs(wck);

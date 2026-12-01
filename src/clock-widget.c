@@ -1,5 +1,6 @@
 /* Panel clock + calendar flyouts (Windows 7 / 10 / 11, GNOME-macOS).
  * Ticks exactly on the second / minute, follows time-zone changes, opens on today. */
+#include "i18n.h"
 #include "clock-widget.h"
 #include "notifications.h"
 #include <cairo.h>
@@ -210,7 +211,7 @@ static gchar *fmt_time(ClockWidget *cw, GDateTime *now, gboolean secs) {
 
 static void set_label_markup(GtkWidget *lbl, gint pt, const gchar *weight, const gchar *text) {
     gchar *esc = g_markup_escape_text(text ? text : "", -1);
-    gchar *mk = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", pt, weight, esc);
+    gchar *mk = g_strdup_printf(_("<span font_desc='%d' weight='%s'>%s</span>"), pt, weight, esc);
     gtk_label_set_markup(GTK_LABEL(lbl), mk);
     g_free(mk); g_free(esc);
 }
@@ -257,11 +258,11 @@ static void update_panel(ClockWidget *cw, GDateTime *now) {
                 gdouble lh = CLAMP(1.0 + 2.0 * sp / line_px, 0.4, 1.0);
                 gchar *et = g_markup_escape_text(t ? t : "", -1);
                 gchar *ed = g_markup_escape_text(d ? d : "", -1);
-                gchar *mt = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", time_pt, tw, et);
-                gchar *md = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", date_pt, dw, ed);
+                gchar *mt = g_strdup_printf(_("<span font_desc='%d' weight='%s'>%s</span>"), time_pt, tw, et);
+                gchar *md = g_strdup_printf(_("<span font_desc='%d' weight='%s'>%s</span>"), date_pt, dw, ed);
                 gchar lhs[G_ASCII_DTOSTR_BUF_SIZE];
                 g_ascii_formatd(lhs, sizeof lhs, "%.2f", lh);
-                gchar *mk = g_strdup_printf("%s\n<span line_height='%s'>%s</span>",
+                gchar *mk = g_strdup_printf(_("%s\n<span line_height='%s'>%s</span>"),
                                             date_top ? md : mt, lhs, date_top ? mt : md);
                 gtk_label_set_markup(GTK_LABEL(cw->panel_time_lbl), mk);
                 g_free(mk); g_free(mt); g_free(md); g_free(et); g_free(ed);
@@ -292,14 +293,14 @@ static void update_flyout(ClockWidget *cw, GDateTime *now) {
     if (GTK_IS_LABEL(cw->header_time_lbl)) {
         gchar *t = fmt_time(cw, now, TRUE);
         gchar *mk = g_markup_printf_escaped(st == CAL_STYLE_WIN10
-            ? "<span font_desc='34' weight='300'>%s</span>" : "<span size='large'>%s</span>", t);
+            ? _("<span font_desc='34' weight='300'>%s</span>") : _("<span size='large'>%s</span>"), t);
         gtk_label_set_markup(GTK_LABEL(cw->header_time_lbl), mk);
         g_free(mk); g_free(t);
     }
     if (GTK_IS_LABEL(cw->header_date_lbl)) {
         const gchar *f = (st == CAL_STYLE_WIN11) ? "%A, %B %-d" : (st == CAL_STYLE_GNOME) ? "%B %-d %Y" : "%A, %B %-d, %Y";
         gchar *d = g_date_time_format(now, f);
-        gchar *mk = g_markup_printf_escaped(st == CAL_STYLE_GNOME ? "<span size='x-large' weight='bold'>%s</span>"
+        gchar *mk = g_markup_printf_escaped(st == CAL_STYLE_GNOME ? _("<span size='x-large' weight='bold'>%s</span>")
                                                                    : "<b>%s</b>", d);
         gtk_label_set_markup(GTK_LABEL(cw->header_date_lbl), mk);
         g_free(mk); g_free(d);
@@ -395,9 +396,9 @@ static gchar *relative_time(GDateTime *t, ClockWidget *cw) {
     GDateTime *now = clock_now(cw);
     GTimeSpan d = g_date_time_difference(now, t) / G_TIME_SPAN_MINUTE;
     g_date_time_unref(now);
-    if (d < 1) return g_strdup("Just now");
-    if (d < 60) return g_strdup_printf("%d min ago", (gint)d);
-    if (d < 1440) return g_strdup_printf("%d h ago", (gint)(d / 60));
+    if (d < 1) return g_strdup(_("Just now"));
+    if (d < 60) return g_strdup_printf(_("%d min ago"), (gint)d);
+    if (d < 1440) return g_strdup_printf(_("%d h ago"), (gint)(d / 60));
     return g_date_time_format(t, "%-d %b");
 }
 
@@ -576,7 +577,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(stackbox), cw->notif_empty, TRUE, TRUE, 0);
         gtk_container_add(GTK_CONTAINER(sc), stackbox);
         GtkWidget *lfoot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(lfoot), gtk_label_new("Do Not Disturb"), FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(lfoot), gtk_label_new(_("Do Not Disturb")), FALSE, FALSE, 0);
         cw->dnd_switch = gtk_switch_new();
         gtk_switch_set_active(GTK_SWITCH(cw->dnd_switch), notifications_get_dnd());
         gtk_widget_set_valign(cw->dnd_switch, GTK_ALIGN_CENTER);   /* a compact switch, not stretched to the footer */
@@ -591,7 +592,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         }
         g_signal_connect(cw->dnd_switch, "notify::active", G_CALLBACK(on_dnd_switch), cw);
         gtk_box_pack_start(GTK_BOX(lfoot), cw->dnd_switch, FALSE, FALSE, 0);
-        GtkWidget *clr = gtk_button_new_with_label("Clear");
+        GtkWidget *clr = gtk_button_new_with_label(_("Clear"));
         g_signal_connect(clr, "clicked", G_CALLBACK(on_clear_notifs), cw);
         gtk_box_pack_end(GTK_BOX(lfoot), clr, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(left), sc, TRUE, TRUE, 0);

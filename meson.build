@@ -3,7 +3,13 @@ project('xfce4-ultimate-shell', 'c',
   license: 'GPL-2.0-or-later',
   default_options: ['c_std=gnu11', 'warning_level=2']
 )
+
+gettext_package = meson.project_name()
+localedir        = get_option('prefix') / get_option('localedir')
+
 add_project_arguments('-Wno-unused-parameter', language: 'c')
+add_project_arguments('-DGETTEXT_PACKAGE="@0@"'.format(gettext_package), language: 'c')
+add_project_arguments('-DULTIMATE_LOCALEDIR="@0@"'.format(localedir), language: 'c')
 gtk_dep       = dependency('gtk+-3.0')
 glib_dep      = dependency('glib-2.0')
 gio_unix_dep  = dependency('gio-unix-2.0')
@@ -62,3 +68,5 @@ shared_module('ultimate-accels-gtk-module',
   install: true,
   install_dir: gtk_module_dir
 )
+
+subdir('po')

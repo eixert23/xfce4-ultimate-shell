@@ -2,6 +2,7 @@
 #define SHELL_PLUGIN_H
 
 #include <gtk/gtk.h>
+#include "i18n.h"
 #include <libxfce4panel/libxfce4panel.h>
 #include <xfconf/xfconf.h>
 #include "window-tracker.h"
