@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "notifications.h"
 #include "shell-plugin.h"
 #include <gio/gio.h>
@@ -336,8 +337,8 @@ static void toast_build(Notif *n) {
 
     GtkWidget *texts = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     GtkWidget *title = gtk_label_new(NULL);
-    gchar *tm = g_markup_printf_escaped("<b>%s</b>  <span size='small' alpha='60%%'>%s</span>",
-        n->summary && n->summary[0] ? n->summary : "Notification",
+    gchar *tm = g_markup_printf_escaped(_("<b>%s</b>  <span size='small' alpha='60%%'>%s</span>"),
+        n->summary && n->summary[0] ? n->summary : _("Notification"),
         n->app_name && n->app_name[0] ? n->app_name : "");
     gtk_label_set_markup(GTK_LABEL(title), tm);
     g_free(tm);
@@ -436,7 +437,7 @@ static gboolean on_row_clicked(GtkWidget *w, GdkEventButton *ev, Notif *n) {
 }
 
 static NotifGroup *get_group(NotificationCenter *nc, const gchar *app) {
-    const gchar *key = (app && app[0]) ? app : "System";
+    const gchar *key = (app && app[0]) ? app : _("System");
     NotifGroup *g = g_hash_table_lookup(nc->groups, key);
     if (g) {
         gtk_box_reorder_child(GTK_BOX(nc->groups_box), g->frame, 0);   /* most recent app on top */
@@ -446,7 +447,7 @@ static NotifGroup *get_group(NotificationCenter *nc, const gchar *app) {
     g->app_name = g_strdup(key);
     g->frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     GtkWidget *hdr = gtk_label_new(NULL);
-    gchar *hm = g_markup_printf_escaped("<span size='small' weight='bold' alpha='70%%'>%s</span>", key);
+    gchar *hm = g_markup_printf_escaped(_("<span size='small' weight='bold' alpha='70%%'>%s</span>"), key);
     gtk_label_set_markup(GTK_LABEL(hdr), hm);
     g_free(hm);
     gtk_label_set_xalign(GTK_LABEL(hdr), 0.0);
@@ -462,7 +463,7 @@ static NotifGroup *get_group(NotificationCenter *nc, const gchar *app) {
 }
 
 static void group_row_removed(NotificationCenter *nc, const gchar *app) {
-    const gchar *key = (app && app[0]) ? app : "System";
+    const gchar *key = (app && app[0]) ? app : _("System");
     NotifGroup *g = g_hash_table_lookup(nc->groups, key);
     if (!g) return;
     if (--g->count <= 0) {
@@ -495,8 +496,8 @@ static GtkWidget *build_history_row(Notif *n) {
     GtkWidget *vb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gchar *ts = g_date_time_format(n->time, "%I:%M %p");
     GtkWidget *hdr = gtk_label_new(NULL);
-    gchar *hm = g_markup_printf_escaped("<b>%s</b>  <span size='small' alpha='60%%'>%s</span>",
-        n->summary && n->summary[0] ? n->summary : "Notification", ts ? ts : "");
+    gchar *hm = g_markup_printf_escaped(_("<b>%s</b>  <span size='small' alpha='60%%'>%s</span>"),
+        n->summary && n->summary[0] ? n->summary : _("Notification"), ts ? ts : "");
     gtk_label_set_markup(GTK_LABEL(hdr), hm);
     g_free(hm); g_free(ts);
     gtk_label_set_xalign(GTK_LABEL(hdr), 0.0);
@@ -598,7 +599,7 @@ static void on_dnd_toggled(GObject *sw, GParamSpec *ps, NotificationCenter *nc) 
     XfconfChannel *ch = xfconf_channel_get("xfce4-panel");
     if (ch && xfconf_channel_get_bool(ch, "/plugins/ultimateshell/notif_dnd", FALSE) != nc->dnd)
         xfconf_channel_set_bool(ch, "/plugins/ultimateshell/notif_dnd", nc->dnd);   /* remembered */
-    gtk_widget_set_tooltip_text(nc->bell_btn, nc->dnd ? "Notifications (Do Not Disturb)" : "Notifications");
+    gtk_widget_set_tooltip_text(nc->bell_btn, nc->dnd ? _("Notifications (Do Not Disturb)") : _("Notifications"));
 }
 
 static void on_dnd_setting_changed(XfconfChannel *ch, const gchar *prop, const GValue *val, NotificationCenter *nc) {
@@ -706,7 +707,7 @@ static void handle_notif_method_call(
         g_dbus_method_invocation_return_value(invocation, g_variant_new("(^as)", caps));
     } else if (g_strcmp0(method_name, "GetServerInformation") == 0) {
         g_dbus_method_invocation_return_value(
-            invocation, g_variant_new("(ssss)", "UltimateShellNotify", "Ultimate Shell", "0.6.0", "1.2"));
+            invocation, g_variant_new("(ssss)", "UltimateShellNotify", _("Ultimate Shell"), "0.6.0", "1.2"));
     } else if (g_strcmp0(method_name, "CloseNotification") == 0) {
         guint32 id = 0;
         g_variant_get(params, "(u)", &id);
@@ -785,7 +786,7 @@ GtkWidget *notifications_widget_new(void) {
     nc->bell_btn = gtk_toggle_button_new();
     gtk_button_set_relief(GTK_BUTTON(nc->bell_btn), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(nc->bell_btn), "ultimate-module-btn");
-    gtk_widget_set_tooltip_text(nc->bell_btn, "Notifications");
+    gtk_widget_set_tooltip_text(nc->bell_btn, _("Notifications"));
 
     GtkWidget *icon = gtk_image_new_from_icon_name("preferences-system-notifications-symbolic", GTK_ICON_SIZE_LARGE_TOOLBAR);
     gtk_image_set_pixel_size(GTK_IMAGE(icon), 18);
@@ -802,13 +803,13 @@ GtkWidget *notifications_widget_new(void) {
     gtk_label_set_markup(GTK_LABEL(hdr), "<b>Notifications</b>");
     gtk_box_pack_start(GTK_BOX(top_bar), hdr, FALSE, FALSE, 0);
 
-    GtkWidget *clear_btn = gtk_button_new_with_label("Clear All");
+    GtkWidget *clear_btn = gtk_button_new_with_label(_("Clear All"));
     g_signal_connect(clear_btn, "clicked", G_CALLBACK(on_clear_history_clicked), nc);
     gtk_box_pack_end(GTK_BOX(top_bar), clear_btn, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(pop_vbox), top_bar, FALSE, FALSE, 0);
 
     GtkWidget *dnd_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *dnd_lbl = gtk_label_new("Do Not Disturb");
+    GtkWidget *dnd_lbl = gtk_label_new(_("Do Not Disturb"));
     gtk_widget_set_tooltip_text(dnd_lbl, "Hide pop-ups (urgent ones still show). Everything is kept in this list.");
     gtk_box_pack_start(GTK_BOX(dnd_row), dnd_lbl, FALSE, FALSE, 0);
     nc->dnd_switch = gtk_switch_new();
@@ -821,7 +822,7 @@ GtkWidget *notifications_widget_new(void) {
     GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     GtkWidget *list_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    nc->empty_lbl = gtk_label_new("No notifications");
+    nc->empty_lbl = gtk_label_new(_("No notifications"));
     gtk_widget_set_opacity(nc->empty_lbl, 0.6);
     gtk_widget_set_margin_top(nc->empty_lbl, 24);
     gtk_widget_set_no_show_all(nc->empty_lbl, TRUE);

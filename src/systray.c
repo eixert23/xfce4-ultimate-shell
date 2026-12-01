@@ -1,6 +1,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#include "i18n.h"
 #include "systray.h"
 #include "notifications.h"
 #include <gtk/gtkx.h>
@@ -709,7 +710,7 @@ static GtkWidget *create_mpris_playlist_submenu_item(SystrayWidget *tray, const 
         return NULL;
     }
 
-    GtkWidget *choose_item = gtk_menu_item_new_with_label("Choose Playlist");
+    GtkWidget *choose_item = gtk_menu_item_new_with_label(_("Choose Playlist"));
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(choose_item), submenu);
     gtk_widget_show_all(choose_item);
     return choose_item;
@@ -811,7 +812,7 @@ static GtkWidget *create_offline_persistent_mpris_item(SystrayWidget *tray, cons
     gtk_label_set_ellipsize(GTK_LABEL(title_lbl), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(title_lbl), 36);
 
-    GtkWidget *status_lbl = gtk_label_new("Not currently playing");
+    GtkWidget *status_lbl = gtk_label_new(_("Not currently playing"));
     gtk_label_set_xalign(GTK_LABEL(status_lbl), 0.0);
     gtk_style_context_add_class(gtk_widget_get_style_context(status_lbl), "dim-label");
 
@@ -918,7 +919,7 @@ static GtkWidget *create_mpris_menu_item_from_bus(SystrayWidget *tray, const gch
     }
 
     gboolean is_playing = (g_strcmp0(playback_status, "Playing") == 0);
-    const gchar *sub_text = "Not currently playing";
+    const gchar *sub_text = _("Not currently playing");
     if (track_title && track_title[0] != '\0' && (is_playing || g_strcmp0(playback_status, "Paused") == 0)) {
         sub_text = track_title;
     } else if (is_playing) {
@@ -1940,7 +1941,7 @@ static void rebuild_clip_history_ui(SystrayWidget *tray) {
     g_list_free(children);
 
     if (!tray->clip_history) {
-        GtkWidget *empty_lbl = gtk_label_new("Clipboard is empty.\nCopy any text to see it here.");
+        GtkWidget *empty_lbl = gtk_label_new(_("Clipboard is empty.\nCopy any text to see it here."));
         gtk_label_set_justify(GTK_LABEL(empty_lbl), GTK_JUSTIFY_CENTER);
         gtk_style_context_add_class(gtk_widget_get_style_context(empty_lbl), "winck-subtitle");
         gtk_widget_set_margin_top(empty_lbl, 28);
@@ -2244,7 +2245,7 @@ static void pwr_notify(SystrayWidget *tray, const gchar *summary, const gchar *b
     g_variant_builder_add(&hints, "{sv}", "urgency", g_variant_new_byte(critical ? 2 : 1));
     g_dbus_connection_call(tray->session_bus, "org.freedesktop.Notifications",
         "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-        g_variant_new("(susssasa{sv}i)", "Ultimate Shell", (guint32)0,
+        g_variant_new("(susssasa{sv}i)", _("Ultimate Shell"), (guint32)0,
                       critical ? "battery-caution-symbolic" : "battery-low-symbolic",
                       summary, body, &actions, &hints, (gint32)(critical ? 0 : 10000)),
         NULL, G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL, NULL);
@@ -2269,14 +2270,14 @@ static void pwr_check_warnings(SystrayWidget *tray) {
     if (pct <= 5 && !g_pwr_warned_crit) {
         g_pwr_warned_crit = g_pwr_warned_low = TRUE;
         if (!pwr_xfpm_running(tray)) {
-            gchar *body = g_strdup_printf("Battery at %d%%. Plug in now or save your work — the computer will shut down soon.", pct);
+            gchar *body = g_strdup_printf(_("Battery at %d%%. Plug in now or save your work — the computer will shut down soon."), pct);
             pwr_notify(tray, "Battery critically low", body, TRUE);
             g_free(body);
         }
     } else if (pct <= 10 && !g_pwr_warned_low) {
         g_pwr_warned_low = TRUE;
         if (!pwr_xfpm_running(tray)) {
-            gchar *body = g_strdup_printf("Battery at %d%%. Plug in your charger soon.", pct);
+            gchar *body = g_strdup_printf(_("Battery at %d%%. Plug in your charger soon."), pct);
             pwr_notify(tray, "Battery low", body, FALSE);
             g_free(body);
         }
@@ -2426,7 +2427,7 @@ static void power_render(SystrayWidget *tray) {
 
     if (!g_pwr.has_battery) {
         icon  = "ac-adapter-symbolic";
-        line1 = g_strdup("Plugged in (no battery)");
+        line1 = g_strdup(_("Plugged in (no battery)"));
     } else {
         const gchar *lvl = pct >= 90 ? "full" : pct >= 50 ? "good" : pct >= 20 ? "low" : "caution";
         gchar *t = NULL;
@@ -2434,26 +2435,26 @@ static void power_render(SystrayWidget *tray) {
             case PWR_STATE_CHARGING:
                 icon  = pct >= 90 ? "battery-full-charging-symbolic" : pct >= 50 ? "battery-good-charging-symbolic"
                       : pct >= 20 ? "battery-low-charging-symbolic" : "battery-caution-charging-symbolic";
-                line1 = g_strdup_printf("%d%%  •  Charging", pct);
+                line1 = g_strdup_printf(_("%d%%  •  Charging"), pct);
                 t = pwr_format_time(g_pwr.secs_to_full);
-                if (t) line2 = g_strdup_printf("%s until full", t);
+                if (t) line2 = g_strdup_printf(_("%s until full"), t);
                 break;
             case PWR_STATE_FULL:
                 icon  = "battery-full-charged-symbolic";
-                line1 = g_strdup_printf("%d%%  •  Fully charged", pct);
+                line1 = g_strdup_printf(_("%d%%  •  Fully charged"), pct);
                 break;
             case PWR_STATE_NOT_CHARGING:
                 icon  = pct >= 90 ? "battery-full-charged-symbolic"
                       : pct >= 50 ? "battery-good-symbolic" : "battery-low-symbolic";
-                line1 = g_strdup_printf("%d%%  •  Plugged in, not charging", pct);
+                line1 = g_strdup_printf(_("%d%%  •  Plugged in, not charging"), pct);
                 break;
             default: {
                 static gchar ibuf[64];
                 g_snprintf(ibuf, sizeof ibuf, "battery-%s-symbolic", lvl);
                 icon  = ibuf;
-                line1 = g_strdup_printf("%d%%  •  On battery", pct);
+                line1 = g_strdup_printf(_("%d%%  •  On battery"), pct);
                 t = pwr_format_time(g_pwr.secs_to_empty);
-                if (t) line2 = g_strdup_printf("%s remaining", t);
+                if (t) line2 = g_strdup_printf(_("%s remaining"), t);
                 break;
             }
         }
@@ -2464,12 +2465,12 @@ static void power_render(SystrayWidget *tray) {
     gtk_image_set_from_icon_name(GTK_IMAGE(tray->bat_item->image), icon, GTK_ICON_SIZE_MENU);
     gtk_image_set_pixel_size(GTK_IMAGE(tray->bat_item->image), icon_px);
 
-    gchar *tip = line2 ? g_strdup_printf("Battery: %s\n%s", line1, line2) : g_strdup_printf("Battery: %s", line1);
+    gchar *tip = line2 ? g_strdup_printf(_("Battery: %s\n%s"), line1, line2) : g_strdup_printf(_("Battery: %s"), line1);
     gtk_widget_set_tooltip_text(tray->bat_item->button, tip);
     g_free(tip);
 
     if (GTK_IS_LABEL(tray->bat_status_lbl)) {
-        gchar *mk = g_markup_printf_escaped("<span size='x-large' weight='bold'>%s</span>", line1);
+        gchar *mk = g_markup_printf_escaped(_("<span size='x-large' weight='bold'>%s</span>"), line1);
         gtk_label_set_markup(GTK_LABEL(tray->bat_status_lbl), mk);
         g_free(mk);
     }
@@ -2614,7 +2615,7 @@ static void pa_show_osd(SystrayWidget *tray, gboolean is_mic) {
         : (mute || pct == 0 ? "audio-volume-muted-symbolic"
            : pct < 35 ? "audio-volume-low-symbolic"
            : pct < 70 ? "audio-volume-medium-symbolic" : "audio-volume-high-symbolic");
-    gchar *summary = mute ? g_strdup(is_mic ? "Microphone muted" : "Muted")
+    gchar *summary = mute ? g_strdup(is_mic ? _("Microphone muted") : _("Muted"))
                           : g_strdup_printf("%s %d%%", is_mic ? "Microphone" : "Volume", pct);
 
     GVariantBuilder actions, hints;
@@ -2625,7 +2626,7 @@ static void pa_show_osd(SystrayWidget *tray, gboolean is_mic) {
     g_variant_builder_add(&hints, "{sv}", "x-canonical-private-synchronous", g_variant_new_string("volume"));
     g_dbus_connection_call(tray->session_bus, "org.freedesktop.Notifications",
         "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-        g_variant_new("(susssasa{sv}i)", "Ultimate Shell", tray->pa_notif_id, icon, summary, "",
+        g_variant_new("(susssasa{sv}i)", _("Ultimate Shell"), tray->pa_notif_id, icon, summary, "",
                       &actions, &hints, (gint32)1500),
         G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 2000, NULL, on_pa_notify_done, tray);
     g_free(summary);
@@ -3080,7 +3081,7 @@ static void pa_rebuild_app_items(SystrayWidget *tray) {
 
     /* Insert right after the input-device submenu's separator (menu index 6) */
     gint pos = 6;
-    GtkWidget *hdr = gtk_menu_item_new_with_label("Applications");
+    GtkWidget *hdr = gtk_menu_item_new_with_label(_("Applications"));
     gtk_widget_set_sensitive(hdr, FALSE);
     gtk_menu_shell_insert(GTK_MENU_SHELL(tray->vol_menu), hdr, pos++);
     tray->pa_app_items = g_list_append(tray->pa_app_items, hdr);
@@ -3178,8 +3179,8 @@ static void update_network_and_audio(SystrayWidget *tray) {
         if (tray->pa_recording) gtk_style_context_add_class(rc, "ult-rec-live");
         else gtk_style_context_remove_class(rc, "ult-rec-live");
         gchar *tip = (tray->pa_recording && tray->pa_rec_apps && tray->pa_rec_apps[0])
-            ? g_strdup_printf("Microphone in use by %s", tray->pa_rec_apps)
-            : g_strdup(tray->pa_recording ? "Microphone in use" : "Microphone not in use");
+            ? g_strdup_printf(_("Microphone in use by %s"), tray->pa_rec_apps)
+            : g_strdup(tray->pa_recording ? _("Microphone in use") : _("Microphone not in use"));
         gtk_widget_set_tooltip_text(tray->mic_item->button, tip);
         g_free(tip);
         if (show_rec != tray->mic_shown) {
@@ -3202,8 +3203,8 @@ static void update_network_and_audio(SystrayWidget *tray) {
     if (tray->vol_row_img) gtk_image_set_from_icon_name(GTK_IMAGE(tray->vol_row_img), vol_icon, GTK_ICON_SIZE_MENU);
     if (tray->mic_row_img) gtk_image_set_from_icon_name(GTK_IMAGE(tray->mic_row_img), mic_icon, GTK_ICON_SIZE_MENU);
 
-    gchar *vtip = g_strdup_printf("Volume: %d%%%s%s", vol, muted ? " (muted)" : "",
-                                  tray->pa_recording ? "\nMicrophone in use" : "");
+    gchar *vtip = g_strdup_printf(_("Volume: %d%%%s%s"), vol, muted ? " (muted)" : "",
+                                  tray->pa_recording ? _("\nMicrophone in use") : "");
     gtk_widget_set_tooltip_text(tray->vol_item->button, vtip);
     g_free(vtip);
 
@@ -3244,14 +3245,14 @@ static void refresh_network_popup_list(SystrayWidget *tray) {
     gchar *act_out = NULL;
     if (g_spawn_command_line_sync("nmcli -t -f NAME,TYPE,DEVICE connection show --active", &act_out, NULL, NULL, NULL) && act_out && act_out[0]) {
         gchar **lines = g_strsplit(act_out, "\n", -1);
-        gchar *first = (lines && lines[0] && lines[0][0]) ? lines[0] : "Connected";
+        gchar *first = (lines && lines[0] && lines[0][0]) ? lines[0] : _("Connected");
         /* "Wired connection 1:802-3-ethernet:enp0s3" → "Wired connection 1 · Ethernet" */
         gchar **f = g_strsplit(first, ":", 3);
-        const gchar *kind = (f[0] && f[1]) ? (strstr(f[1], "ethernet") ? "Ethernet" : strstr(f[1], "wireless") ? "Wi-Fi" :
+        const gchar *kind = (f[0] && f[1]) ? (strstr(f[1], "ethernet") ? "Ethernet" : strstr(f[1], "wireless") ? _("Wi-Fi") :
                             strstr(f[1], "vpn") ? "VPN" : f[1]) : NULL;
         gchar *nice = kind ? g_strdup_printf("%s · %s", f[0], kind) : g_strdup(first);
         g_strfreev(f);
-        gchar *mk = g_markup_printf_escaped("<b>Connected:</b> %s", nice);
+        gchar *mk = g_markup_printf_escaped(_("<b>Connected:</b> %s"), nice);
         g_free(nice);
         gtk_label_set_markup(GTK_LABEL(tray->net_status_lbl), mk);
         g_free(mk);
@@ -3573,20 +3574,20 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_label_set_xalign(GTK_LABEL(lbl_beh), 0.0);
     gtk_box_pack_start(GTK_BOX(vbox_gen), lbl_beh, FALSE, FALSE, 0);
 
-    GtkWidget *chk_keys = gtk_check_button_new_with_label("Enable keyboard shortcuts for volume control");
+    GtkWidget *chk_keys = gtk_check_button_new_with_label(_("Enable keyboard shortcuts for volume control"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_keys), shell->audio_key_shortcuts);
     g_object_set_data(G_OBJECT(chk_keys), "pa-prop", "keys");
     g_signal_connect(chk_keys, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_gen), chk_keys, FALSE, FALSE, 0);
 
-    GtkWidget *chk_rec = gtk_check_button_new_with_label("Always display the recording indicator");
+    GtkWidget *chk_rec = gtk_check_button_new_with_label(_("Always display the recording indicator"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_rec), shell->audio_show_rec_ind);
     g_object_set_data(G_OBJECT(chk_rec), "pa-prop", "rec");
     g_signal_connect(chk_rec, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_gen), chk_rec, FALSE, FALSE, 0);
 
     GtkWidget *step_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(step_hbox), gtk_label_new("Volume step:"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(step_hbox), gtk_label_new(_("Volume step:")), FALSE, FALSE, 0);
     GtkWidget *step_spin = gtk_spin_button_new_with_range(1, 25, 1);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(step_spin), shell->audio_vol_step > 0 ? shell->audio_vol_step : 5);
     g_signal_connect(step_spin, "value-changed", G_CALLBACK(on_pa_step_changed), shell);
@@ -3594,7 +3595,7 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_gen), step_hbox, FALSE, FALSE, 0);
 
     GtkWidget *max_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(max_hbox), gtk_label_new("Maximum volume:"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(max_hbox), gtk_label_new(_("Maximum volume:")), FALSE, FALSE, 0);
     GtkWidget *max_spin = gtk_spin_button_new_with_range(100, 200, 5);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(max_spin), shell->audio_max_vol > 0 ? shell->audio_max_vol : 150);
     g_signal_connect(max_spin, "value-changed", G_CALLBACK(on_pa_max_vol_changed), shell);
@@ -3602,12 +3603,12 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_gen), max_hbox, FALSE, FALSE, 0);
 
     GtkWidget *notif_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(notif_hbox), gtk_label_new("Show volume notifications:"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(notif_hbox), gtk_label_new(_("Show volume notifications:")), FALSE, FALSE, 0);
     GtkWidget *notif_combo = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), "All");
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), "Output Only");
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), "Input Only");
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), "None");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("All"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("Output Only"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("Input Only"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("None"));
     gtk_combo_box_set_active(GTK_COMBO_BOX(notif_combo), shell->audio_notif_mode);
     g_signal_connect(notif_combo, "changed", G_CALLBACK(on_pa_notif_changed), shell);
     gtk_box_pack_start(GTK_BOX(notif_hbox), notif_combo, FALSE, FALSE, 0);
@@ -3620,19 +3621,19 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_gen), lbl_snd, FALSE, FALSE, 0);
 
     GtkWidget *mix_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(mix_hbox), gtk_label_new("Audio Mixer"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(mix_hbox), gtk_label_new(_("Audio Mixer")), FALSE, FALSE, 0);
     GtkWidget *mix_entry = gtk_entry_new();
     gtk_entry_set_text(GTK_ENTRY(mix_entry), shell->audio_mixer_cmd ? shell->audio_mixer_cmd : "pavucontrol");
     g_signal_connect(mix_entry, "changed", G_CALLBACK(on_pa_mixer_entry_changed), shell);
     gtk_box_pack_start(GTK_BOX(mix_hbox), mix_entry, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_gen), mix_hbox, FALSE, FALSE, 0);
 
-    GtkWidget *run_mix_btn = gtk_button_new_with_label("Run Audio Mixer...");
+    GtkWidget *run_mix_btn = gtk_button_new_with_label(_("Run Audio Mixer..."));
     gtk_widget_set_halign(run_mix_btn, GTK_ALIGN_START);
     g_signal_connect(run_mix_btn, "clicked", G_CALLBACK(on_open_pavucontrol), g_systray);
     gtk_box_pack_start(GTK_BOX(vbox_gen), run_mix_btn, FALSE, FALSE, 4);
 
-    gtk_notebook_append_page(GTK_NOTEBOOK(nb), vbox_gen, gtk_label_new("General"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), vbox_gen, gtk_label_new(_("General")));
 
     /* --- TAB 2: MEDIA PLAYERS --- */
     GtkWidget *vbox_mp = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
@@ -3649,19 +3650,19 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_box_pack_end(GTK_BOX(mp_hdr_hbox), sw_mp, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_mp), mp_hdr_hbox, FALSE, FALSE, 0);
 
-    GtkWidget *chk_mk = gtk_check_button_new_with_label("Enable multimedia keys for playback control");
+    GtkWidget *chk_mk = gtk_check_button_new_with_label(_("Enable multimedia keys for playback control"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_mk), shell->audio_mpris_keys);
     g_object_set_data(G_OBJECT(chk_mk), "pa-prop", "mpris_keys");
     g_signal_connect(chk_mk, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_mp), chk_mk, FALSE, FALSE, 0);
 
-    GtkWidget *chk_ma = gtk_check_button_new_with_label("Send multimedia keys to all players");
+    GtkWidget *chk_ma = gtk_check_button_new_with_label(_("Send multimedia keys to all players"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_ma), shell->audio_mpris_all);
     g_object_set_data(G_OBJECT(chk_ma), "pa-prop", "mpris_all");
     g_signal_connect(chk_ma, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_mp), chk_ma, FALSE, FALSE, 0);
 
-    GtkWidget *chk_mf = gtk_check_button_new_with_label("Enable experimental window focus support");
+    GtkWidget *chk_mf = gtk_check_button_new_with_label(_("Enable experimental window focus support"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_mf), shell->audio_mpris_focus);
     g_object_set_data(G_OBJECT(chk_mf), "pa-prop", "mpris_focus");
     g_signal_connect(chk_mf, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
@@ -3673,9 +3674,9 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_mp), lbl_kn, FALSE, FALSE, 4);
 
     GtkWidget *col_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    gtk_box_pack_start(GTK_BOX(col_hdr), gtk_label_new("  Name"), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(col_hdr), gtk_label_new("Ignored "), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(col_hdr), gtk_label_new("Persistent  "), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(col_hdr), gtk_label_new(_("  Name")), FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(col_hdr), gtk_label_new(_("Ignored ")), FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(col_hdr), gtk_label_new(_("Persistent  ")), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_mp), col_hdr, FALSE, FALSE, 0);
 
     GtkWidget *kn_scroll = gtk_scrolled_window_new(NULL, NULL);
@@ -3690,12 +3691,12 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_container_add(GTK_CONTAINER(kn_scroll), kn_lb);
     gtk_box_pack_start(GTK_BOX(vbox_mp), kn_scroll, TRUE, TRUE, 0);
 
-    GtkWidget *clr_btn = gtk_button_new_with_label("Clear Known Items");
+    GtkWidget *clr_btn = gtk_button_new_with_label(_("Clear Known Items"));
     gtk_widget_set_halign(clr_btn, GTK_ALIGN_START);
     g_signal_connect(clr_btn, "clicked", G_CALLBACK(on_pa_clear_known_clicked), kn_lb);
     gtk_box_pack_start(GTK_BOX(vbox_mp), clr_btn, FALSE, FALSE, 0);
 
-    gtk_notebook_append_page(GTK_NOTEBOOK(nb), vbox_mp, gtk_label_new("Media Players"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), vbox_mp, gtk_label_new(_("Media Players")));
 
     return nb;
 }
@@ -3949,7 +3950,7 @@ static void ap_sync_levels(AudioPopup *ap) {
     gtk_widget_set_opacity(ap->out_scale, t->pa_muted ? 0.45 : 1.0);
     gtk_widget_set_opacity(ap->in_scale, t->pa_mic_muted ? 0.45 : 1.0);
     gtk_widget_set_tooltip_text(ap->out_btn, t->pa_muted ? "Unmute" : "Mute");
-    gtk_widget_set_tooltip_text(ap->in_btn, t->pa_mic_muted ? "Unmute microphone" : "Mute microphone");
+    gtk_widget_set_tooltip_text(ap->in_btn, t->pa_mic_muted ? _("Unmute microphone") : _("Mute microphone"));
     gtk_widget_set_visible(ap->rec_row, t->pa_recording);
     ap->updating = FALSE;
 }
@@ -3960,8 +3961,8 @@ static void ap_sync_device_names(AudioPopup *ap) {
                                         "sh -c \"LC_ALL=C pactl get-default-sink\"", FALSE, &out_lbl);
     GList *i = parse_pulse_port_choices("sh -c \"LC_ALL=C pactl list sources\"", "Source #",
                                         "sh -c \"LC_ALL=C pactl get-default-source\"", TRUE, &in_lbl);
-    gtk_label_set_text(GTK_LABEL(ap->out_sub), out_lbl ? out_lbl : "Output");
-    gtk_label_set_text(GTK_LABEL(ap->in_sub), in_lbl ? in_lbl : (i ? "Input" : "No microphone"));
+    gtk_label_set_text(GTK_LABEL(ap->out_sub), out_lbl ? out_lbl : _("Output"));
+    gtk_label_set_text(GTK_LABEL(ap->in_sub), in_lbl ? in_lbl : (i ? _("Input") : _("No microphone")));
     g_free(out_lbl); g_free(in_lbl);
     g_list_free_full(o, free_port_choice);
     g_list_free_full(i, free_port_choice);
@@ -4045,7 +4046,7 @@ static void ap_show_devices(AudioPopup *ap, gboolean input) {
     GList *old = gtk_container_get_children(GTK_CONTAINER(ap->dev_list));
     for (GList *l = old; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
     g_list_free(old);
-    gtk_label_set_text(GTK_LABEL(ap->dev_title), input ? "Input Device" : "Output Device");
+    gtk_label_set_text(GTK_LABEL(ap->dev_title), input ? _("Input Device") : _("Output Device"));
 
     GList *ch = input
         ? parse_pulse_port_choices("sh -c \"LC_ALL=C pactl list sources\"", "Source #",
@@ -4053,7 +4054,7 @@ static void ap_show_devices(AudioPopup *ap, gboolean input) {
         : parse_pulse_port_choices("sh -c \"LC_ALL=C pactl list sinks\"", "Sink #",
                                    "sh -c \"LC_ALL=C pactl get-default-sink\"", FALSE, NULL);
     if (!ch) {
-        GtkWidget *none = gtk_label_new(input ? "No input devices" : "No output devices");
+        GtkWidget *none = gtk_label_new(input ? _("No input devices") : _("No output devices"));
         gtk_style_context_add_class(gtk_widget_get_style_context(none), "dim-label");
         gtk_box_pack_start(GTK_BOX(ap->dev_list), none, FALSE, FALSE, 12);
     }
@@ -4107,7 +4108,7 @@ static GtkWidget *ap_level_row(AudioPopup *ap, gboolean input) {
     gtk_label_set_width_chars(GTK_LABEL(pct), 4);
     gtk_label_set_xalign(GTK_LABEL(pct), 1.0);
     GtkWidget *more = ap_flat_icon_btn("go-next-symbolic", 16);
-    gtk_widget_set_tooltip_text(more, input ? "Choose input device" : "Choose output device");
+    gtk_widget_set_tooltip_text(more, input ? _("Choose input device") : _("Choose output device"));
 
     gtk_box_pack_start(GTK_BOX(row), btn, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(row), mid, TRUE, TRUE, 0);
@@ -4218,7 +4219,7 @@ static void ap_sync_apps(AudioPopup *ap) {
     }
     gboolean any = (sig->len > 0);
     gtk_widget_set_visible(ap->apps_exp, any);
-    gchar *t = any ? g_strdup_printf("Apps (%u)", g_hash_table_size(ap->app_scales)) : g_strdup("Apps");
+    gchar *t = any ? g_strdup_printf(_("Apps (%u)"), g_hash_table_size(ap->app_scales)) : g_strdup("Apps");
     gtk_expander_set_label(GTK_EXPANDER(ap->apps_exp), t);
     g_free(t);
     g_hash_table_destroy(seen);
@@ -4637,7 +4638,7 @@ static void ap_rebuild_players(AudioPopup *ap) {
             const gchar *last = strrchr(id, '.');
             gchar *nm = g_strdup(last ? last + 1 : id);
             if (nm[0]) nm[0] = g_ascii_toupper(nm[0]);
-            gchar *lbl = g_strdup_printf("Open %s", nm);
+            gchar *lbl = g_strdup_printf(_("Open %s"), nm);
             GtkWidget *b = gtk_button_new_with_label(lbl);
             g_free(lbl); g_free(nm);
             g_object_set_data_full(G_OBJECT(b), "player-id", g_strdup(id), g_free);
@@ -4747,7 +4748,7 @@ static AudioPopup *ap_create(SystrayWidget *tray) {
 
     ap->rec_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *ri = gtk_image_new_from_icon_name("media-record-symbolic", GTK_ICON_SIZE_MENU);
-    ap->rec_lbl = gtk_label_new("The microphone is being used");
+    ap->rec_lbl = gtk_label_new(_("The microphone is being used"));
     gtk_style_context_add_class(gtk_widget_get_style_context(ap->rec_lbl), "ap-rec");
     gtk_box_pack_start(GTK_BOX(ap->rec_row), ri, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(ap->rec_row), ap->rec_lbl, FALSE, FALSE, 0);
@@ -4782,8 +4783,8 @@ static AudioPopup *ap_create(SystrayWidget *tray) {
     gtk_box_pack_start(GTK_BOX(main), ap->apps_exp, FALSE, FALSE, 0);
 
     GtkWidget *foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *bset = gtk_button_new_with_label("Shell Sound Settings…");
-    GtkWidget *bmix = gtk_button_new_with_label("Mixer…");
+    GtkWidget *bset = gtk_button_new_with_label(_("Shell Sound Settings…"));
+    GtkWidget *bmix = gtk_button_new_with_label(_("Mixer…"));
     gtk_button_set_relief(GTK_BUTTON(bset), GTK_RELIEF_NONE);
     gtk_button_set_relief(GTK_BUTTON(bmix), GTK_RELIEF_NONE);
     g_signal_connect(bset, "clicked", G_CALLBACK(on_ap_settings), ap);
@@ -4801,7 +4802,7 @@ static AudioPopup *ap_create(SystrayWidget *tray) {
     GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *back = ap_flat_icon_btn("go-previous-symbolic", 16);
     g_signal_connect(back, "clicked", G_CALLBACK(on_ap_back), ap);
-    ap->dev_title = gtk_label_new("Output Device");
+    ap->dev_title = gtk_label_new(_("Output Device"));
     gtk_style_context_add_class(gtk_widget_get_style_context(ap->dev_title), "ap-title");
     gtk_box_pack_start(GTK_BOX(hdr), back, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(hdr), ap->dev_title, FALSE, FALSE, 0);
@@ -5025,7 +5026,7 @@ static void qs_sync(QuickSettings *q) {
     const gchar *icon = !kind ? (has_wifi ? "network-wireless-offline-symbolic" : "network-offline-symbolic")
                       : g_strcmp0(kind, "wifi") == 0 ? "network-wireless-symbolic" : "network-wired-symbolic";
     gtk_image_set_from_icon_name(GTK_IMAGE(q->net_icon), icon, GTK_ICON_SIZE_MENU);
-    gtk_label_set_text(GTK_LABEL(q->net_lbl), name ? name : (has_wifi && qs_wifi_enabled() ? "Available" : "Disconnected"));
+    gtk_label_set_text(GTK_LABEL(q->net_lbl), name ? name : (has_wifi && qs_wifi_enabled() ? _("Available") : _("Disconnected")));
     gtk_widget_set_tooltip_text(q->net_lbl, name);
     g_free(name);
     /* Bluetooth tile only when there is an adapter */
@@ -5048,7 +5049,7 @@ static void qs_sync(QuickSettings *q) {
     if (has_bt) {
         gboolean bon = gtk_switch_get_active(GTK_SWITCH(t->bt_power_sw));
         qs_tile_set(q->bt_tile, bon);
-        gtk_label_set_text(GTK_LABEL(q->bt_lbl), bon ? "Bluetooth" : "Bluetooth off");
+        gtk_label_set_text(GTK_LABEL(q->bt_lbl), bon ? _("Bluetooth") : _("Bluetooth off"));
     }
     qs_sync_toggles(q);
     /* sliders, battery */
@@ -5064,7 +5065,7 @@ static void qs_sync(QuickSettings *q) {
         gint64 secs = g_pwr.state == PWR_STATE_CHARGING ? g_pwr.secs_to_full : g_pwr.state == PWR_STATE_DISCHARGING ? g_pwr.secs_to_empty : 0;
         gchar *tip = secs > 60 ? g_strdup_printf(g_pwr.state == PWR_STATE_CHARGING ? "%d:%02d until full" : "%d:%02d left",
                                                  (gint)(secs / 3600), (gint)(secs / 60 % 60))
-                               : g_strdup(g_pwr.state == PWR_STATE_FULL ? "Fully charged" : "Battery & power modes");
+                               : g_strdup(g_pwr.state == PWR_STATE_FULL ? _("Fully charged") : _("Battery & power modes"));
         gtk_widget_set_tooltip_text(q->bat_btn, tip);
         g_free(tip);
     }
@@ -5252,7 +5253,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     GtkWidget *cells[7];
     gint n = 0;
     cells[n++] = qs_tile(q, "network-wireless-symbolic", "Network", G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
-    q->bt_cell = qs_tile(q, "bluetooth-active-symbolic", "Bluetooth", G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
+    q->bt_cell = qs_tile(q, "bluetooth-active-symbolic", _("Bluetooth"), G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
     cells[n++] = q->bt_cell;
     cells[n++] = qs_tile(q, "airplane-mode-symbolic", "Airplane mode", G_CALLBACK(on_qs_airplane), NULL, &q->air_tile, NULL, NULL);
     cells[n++] = qs_tile(q, "notifications-disabled-symbolic", "Do not disturb", G_CALLBACK(on_qs_dnd), NULL, &q->dnd_tile, NULL, NULL);
@@ -5306,7 +5307,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
 
     gtk_stack_add_named(GTK_STACK(q->stack), q->main, "main");
     gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, "Network", &q->net_slot), "net");
-    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, "Bluetooth", &q->bt_slot), "bt");
+    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Bluetooth"), &q->bt_slot), "bt");
     q->sound_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_style_context_add_class(gtk_widget_get_style_context(q->sound_slot), "qs-card");
     g_object_set(q->sound_slot, "margin", 10, NULL);
@@ -5619,18 +5620,18 @@ static gboolean on_builtin_btn_press(GtkWidget *widget, GdkEventButton *event, T
         ensure_menu_rgba_visual(menu);
         gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
         if (g_strcmp0(item->id, "builtin:audio") == 0) {
-            GtkWidget *pavu_item = gtk_menu_item_new_with_label("Audio mixer...");
+            GtkWidget *pavu_item = gtk_menu_item_new_with_label(_("Audio mixer..."));
             g_signal_connect(pavu_item, "activate", G_CALLBACK(on_open_pavucontrol), tray);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), pavu_item);
 
-            GtkWidget *props_item = gtk_menu_item_new_with_label("Properties / More Options...");
+            GtkWidget *props_item = gtk_menu_item_new_with_label(_("Properties / More Options..."));
             g_signal_connect(props_item, "activate", G_CALLBACK(on_open_pa_props_menuitem), tray);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), props_item);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
         }
         gboolean on_panel = is_tray_item_on_main_panel(item);
         GtkWidget *hide_item = gtk_menu_item_new_with_label(
-            on_panel ? "📥 Hide in Overflow Menu" : "📌 Move to Main Panel"
+            on_panel ? _("📥 Hide in Overflow Menu") : _("📌 Move to Main Panel")
         );
         gtk_widget_add_events(hide_item, GDK_BUTTON_PRESS_MASK);
         g_signal_connect(hide_item, "button-press-event", G_CALLBACK(on_dbus_hide_mi_button_press), item);
@@ -5743,7 +5744,7 @@ static void refresh_tray_item_properties(TrayItem *item) {
         if (v_sym && g_variant_is_of_type(v_sym, G_VARIANT_TYPE_STRING)) {
             const gchar *s = g_variant_get_string(v_sym, NULL);
             if (s && s[0] != '\0' && !g_file_test(s, G_FILE_TEST_EXISTS)) {
-                gchar *sym_name = g_str_has_suffix(s, "-symbolic") ? g_strdup(s) : g_strdup_printf("%s-symbolic", s);
+                gchar *sym_name = g_str_has_suffix(s, "-symbolic") ? g_strdup(s) : g_strdup_printf(_("%s-symbolic"), s);
                 if (gtk_icon_theme_has_icon(theme, sym_name)) {
                     gtk_image_set_from_icon_name(GTK_IMAGE(item->image), sym_name, GTK_ICON_SIZE_MENU);
                     gtk_image_set_pixel_size(GTK_IMAGE(item->image), icon_px);
@@ -5756,7 +5757,7 @@ static void refresh_tray_item_properties(TrayItem *item) {
 
         if (!icon_applied && item->id) {
             gchar *lid = g_ascii_strdown(item->id, -1);
-            gchar *sym_id = g_str_has_suffix(lid, "-symbolic") ? g_strdup(lid) : g_strdup_printf("%s-symbolic", lid);
+            gchar *sym_id = g_str_has_suffix(lid, "-symbolic") ? g_strdup(lid) : g_strdup_printf(_("%s-symbolic"), lid);
             if (gtk_icon_theme_has_icon(theme, sym_id)) {
                 gtk_image_set_from_icon_name(GTK_IMAGE(item->image), sym_id, GTK_ICON_SIZE_MENU);
                 gtk_image_set_pixel_size(GTK_IMAGE(item->image), icon_px);
@@ -5767,7 +5768,7 @@ static void refresh_tray_item_properties(TrayItem *item) {
         }
         if (!icon_applied && item->display_name) {
             gchar *lt = g_ascii_strdown(item->display_name, -1);
-            gchar *sym_t = g_str_has_suffix(lt, "-symbolic") ? g_strdup(lt) : g_strdup_printf("%s-symbolic", lt);
+            gchar *sym_t = g_str_has_suffix(lt, "-symbolic") ? g_strdup(lt) : g_strdup_printf(_("%s-symbolic"), lt);
             if (gtk_icon_theme_has_icon(theme, sym_t)) {
                 gtk_image_set_from_icon_name(GTK_IMAGE(item->image), sym_t, GTK_ICON_SIZE_MENU);
                 gtk_image_set_pixel_size(GTK_IMAGE(item->image), icon_px);
@@ -5895,7 +5896,7 @@ static void ensure_sni_dbus_menu_hide_item(TrayItem *item) {
     if (!item || !item->dbus_menu || !GTK_IS_MENU(item->dbus_menu)) return;
 
     gboolean on_panel = is_tray_item_on_main_panel(item);
-    const gchar *lbl = on_panel ? "📥 Hide in Overflow Menu" : "📌 Move to Main Panel";
+    const gchar *lbl = on_panel ? _("📥 Hide in Overflow Menu") : _("📌 Move to Main Panel");
 
     GtkWidget *sep = g_object_get_data(G_OBJECT(item->dbus_menu), "ult-hide-sep");
     GtkWidget *hide_mi = g_object_get_data(G_OBJECT(item->dbus_menu), "ult-hide-mi");
@@ -5963,7 +5964,7 @@ static void popup_sni_shell_action_menu(TrayItem *item, GdkEventButton *event) {
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
 
     if (item->is_xembed) {
-        gchar *lbl = g_strdup_printf("☰ %s menu", item->display_name ? item->display_name : "App");
+        gchar *lbl = g_strdup_printf(_("☰ %s menu"), item->display_name ? item->display_name : "App");
         GtkWidget *am = gtk_menu_item_new_with_label(lbl);
         g_free(lbl);
         g_signal_connect(am, "activate", G_CALLBACK(on_xembed_app_menu_activate), item);
@@ -5972,7 +5973,7 @@ static void popup_sni_shell_action_menu(TrayItem *item, GdkEventButton *event) {
     }
 
     if (item->item_proxy) {
-        GtkWidget *open_item = gtk_menu_item_new_with_label("🗔 Open / Toggle App Window");
+        GtkWidget *open_item = gtk_menu_item_new_with_label(_("🗔 Open / Toggle App Window"));
         g_signal_connect(open_item, "activate", G_CALLBACK(on_sni_activate_menuitem), item);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), open_item);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
@@ -5980,7 +5981,7 @@ static void popup_sni_shell_action_menu(TrayItem *item, GdkEventButton *event) {
 
     gboolean on_panel = is_tray_item_on_main_panel(item);
     GtkWidget *hide_item = gtk_menu_item_new_with_label(
-        on_panel ? "📥 Hide in Overflow Menu" : "📌 Move to Main Panel"
+        on_panel ? _("📥 Hide in Overflow Menu") : _("📌 Move to Main Panel")
     );
     gtk_widget_add_events(hide_item, GDK_BUTTON_PRESS_MASK);
     g_signal_connect(hide_item, "button-press-event", G_CALLBACK(on_dbus_hide_mi_button_press), item);
@@ -6530,7 +6531,7 @@ static void xembed_place(TrayItem *item, gboolean in_popup, gint col, gint row, 
         GdkWindow *pw = gtk_socket_get_plug_window(GTK_SOCKET(target));
         tray_trace("embed %s: plug 0x%lx into %s socket%s%s", item->id, item->plug_xid,
                    in_popup ? "popup" : "panel", pw ? " (plug window accepted)" : " (socket still empty)",
-                   item->migrating ? " [moved]" : "");
+                   item->migrating ? _(" [moved]") : "");
     }
     gtk_widget_set_visible(item->button, !in_popup);
     if (item->ov_wrap) gtk_widget_set_visible(item->ov_wrap, in_popup);
@@ -6790,7 +6791,7 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
 
     if (qs_enabled(tray)) {
         GtkWidget *row = gtk_list_box_row_new();
-        GtkWidget *note = gtk_label_new("Sound, Network, Power, Bluetooth and the microphone are in Quick Settings.");
+        GtkWidget *note = gtk_label_new(_("Sound, Network, Power, Bluetooth and the microphone are in Quick Settings."));
         gtk_label_set_xalign(GTK_LABEL(note), 0.0);
         gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
         gtk_style_context_add_class(gtk_widget_get_style_context(note), "dim-label");
@@ -6822,7 +6823,7 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
         gtk_label_set_width_chars(GTK_LABEL(lbl), 8);
         if (full && (strchr(full, '\n') || g_utf8_strlen(full, -1) > 24)) gtk_widget_set_tooltip_text(lbl, full);
 
-        GtkWidget *show_chk = gtk_check_button_new_with_label("Show on Panel");
+        GtkWidget *show_chk = gtk_check_button_new_with_label(_("Show on Panel"));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_chk), !item->is_hidden);
         if (item->is_xembed)
             gtk_widget_set_tooltip_text(show_chk, "Older tray icon: when hidden it waits in its place and ▲ shows it.");
@@ -6964,29 +6965,29 @@ static gchar *bt_friendly_error(const GError *err) {
     if (g_str_has_suffix(r, "AlreadyConnected") || g_str_has_suffix(r, "AlreadyExists")) {
         out = NULL;
     } else if (g_strstr_len(m, -1, "profile-unavailable")) {
-        out = g_strdup("No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
-                       "(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect.");
+        out = g_strdup(_("No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
+                       "(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect."));
     } else if (g_str_has_suffix(r, "AuthenticationCanceled") || g_str_has_suffix(r, "Canceled")) {
-        out = g_strdup("Pairing was cancelled.");
+        out = g_strdup(_("Pairing was cancelled."));
     } else if (g_str_has_suffix(r, "AuthenticationRejected") || g_str_has_suffix(r, "Rejected")) {
-        out = g_strdup("Pairing was rejected.");
+        out = g_strdup(_("Pairing was rejected."));
     } else if (g_str_has_suffix(r, "AuthenticationFailed")) {
-        out = g_strdup("Pairing failed. The code didn't match or the device refused.");
+        out = g_strdup(_("Pairing failed. The code didn't match or the device refused."));
     } else if (g_str_has_suffix(r, "AuthenticationTimeout") ||
                g_error_matches(err, G_IO_ERROR, G_IO_ERROR_TIMED_OUT) ||
                g_str_has_suffix(r, "NoReply")) {
-        out = g_strdup("The device didn't respond in time. Make sure it is in pairing mode.");
+        out = g_strdup(_("The device didn't respond in time. Make sure it is in pairing mode."));
     } else if (g_str_has_suffix(r, "ConnectionAttemptFailed") ||
                g_strstr_len(m, -1, "page-timeout") || g_strstr_len(m, -1, "Host is down")) {
-        out = g_strdup("Couldn't reach the device. Is it switched on and in range?");
+        out = g_strdup(_("Couldn't reach the device. Is it switched on and in range?"));
     } else if (g_str_has_suffix(r, "InProgress")) {
-        out = g_strdup("Already working on it. Please wait a moment.");
+        out = g_strdup(_("Already working on it. Please wait a moment."));
     } else if (g_str_has_suffix(r, "NotReady")) {
-        out = g_strdup("Bluetooth is still starting up. Try again in a few seconds.");
+        out = g_strdup(_("Bluetooth is still starting up. Try again in a few seconds."));
     } else {
         GError *copy = g_error_copy(err);
         g_dbus_error_strip_remote_error(copy);
-        out = g_strdup_printf("Bluetooth error: %s", copy->message ? copy->message : "unknown");
+        out = g_strdup_printf(_("Bluetooth error: %s"), copy->message ? copy->message : "unknown");
         g_error_free(copy);
     }
     g_free(remote);
@@ -7138,7 +7139,7 @@ static void bt_agent_ask(SystrayWidget *tray, GDBusMethodInvocation *inv, const 
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg), "%s", body);
     gtk_dialog_add_buttons(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_REJECT, ok_label, GTK_RESPONSE_ACCEPT, NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_ACCEPT);
-    gtk_window_set_title(GTK_WINDOW(dlg), "Bluetooth");
+    gtk_window_set_title(GTK_WINDOW(dlg), _("Bluetooth"));
     gtk_window_set_keep_above(GTK_WINDOW(dlg), TRUE);
     gtk_window_set_position(GTK_WINDOW(dlg), GTK_WIN_POS_CENTER);
 
@@ -7170,12 +7171,12 @@ static void on_bt_display_response(GtkDialog *dlg, gint response, SystrayWidget 
 static void bt_agent_show_code(SystrayWidget *tray, const gchar *dev_name, const gchar *code) {
     bt_agent_close_display(tray);
     GtkWidget *dlg = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE,
-                                            "Pairing with %s", dev_name);
+                                            _("Pairing with %s"), dev_name);
     gchar *markup = g_markup_printf_escaped(
-        "Type this code on the device, then press Enter:\n\n<span size='xx-large' weight='bold'>%s</span>", code);
+        _("Type this code on the device, then press Enter:\n\n<span size='xx-large' weight='bold'>%s</span>"), code);
     gtk_message_dialog_format_secondary_markup(GTK_MESSAGE_DIALOG(dlg), "%s", markup);
     g_free(markup);
-    gtk_window_set_title(GTK_WINDOW(dlg), "Bluetooth");
+    gtk_window_set_title(GTK_WINDOW(dlg), _("Bluetooth"));
     gtk_window_set_keep_above(GTK_WINDOW(dlg), TRUE);
     gtk_window_set_position(GTK_WINDOW(dlg), GTK_WIN_POS_CENTER);
     g_signal_connect(dlg, "response", G_CALLBACK(on_bt_display_response), tray);
@@ -7207,17 +7208,17 @@ static void handle_bt_agent_method(GDBusConnection *conn, const gchar *sender, c
     if (g_strcmp0(method, "RequestPinCode") == 0) {
         g_variant_get(params, "(&o)", &dev);
         gchar *name = bt_device_display_name(tray, dev);
-        gchar *title = g_strdup_printf("Pair with %s?", name);
+        gchar *title = g_strdup_printf(_("Pair with %s?"), name);
         bt_agent_ask(tray, inv, method, title,
-                     "Enter the PIN for this device. Many devices use 0000 or 1234, "
-                     "or show a PIN on their own screen.", "_Pair", TRUE);
+                     _("Enter the PIN for this device. Many devices use 0000 or 1234, "
+                     "or show a PIN on their own screen."), "_Pair", TRUE);
         g_free(title); g_free(name);
     } else if (g_strcmp0(method, "RequestPasskey") == 0) {
         g_variant_get(params, "(&o)", &dev);
         gchar *name = bt_device_display_name(tray, dev);
-        gchar *title = g_strdup_printf("Pair with %s?", name);
+        gchar *title = g_strdup_printf(_("Pair with %s?"), name);
         bt_agent_ask(tray, inv, method, title,
-                     "Enter the 6-digit code shown on the device.", "_Pair", TRUE);
+                     _("Enter the 6-digit code shown on the device."), "_Pair", TRUE);
         g_free(title); g_free(name);
     } else if (g_strcmp0(method, "DisplayPinCode") == 0) {
         const gchar *pin = NULL;
@@ -7242,15 +7243,15 @@ static void handle_bt_agent_method(GDBusConnection *conn, const gchar *sender, c
         guint32 passkey = 0;
         g_variant_get(params, "(&ou)", &dev, &passkey);
         gchar *name = bt_device_display_name(tray, dev);
-        gchar *title = g_strdup_printf("Pair with %s?", name);
-        gchar *body = g_strdup_printf("Make sure this code is shown on the device too:\n\n%06u", passkey);
+        gchar *title = g_strdup_printf(_("Pair with %s?"), name);
+        gchar *body = g_strdup_printf(_("Make sure this code is shown on the device too:\n\n%06u"), passkey);
         bt_agent_ask(tray, inv, method, title, body, "_Pair", FALSE);
         g_free(body); g_free(title); g_free(name);
     } else if (g_strcmp0(method, "RequestAuthorization") == 0) {
         g_variant_get(params, "(&o)", &dev);
         gchar *name = bt_device_display_name(tray, dev);
-        gchar *title = g_strdup_printf("Pair with %s?", name);
-        bt_agent_ask(tray, inv, method, title, "This device wants to pair with your computer.", "_Allow", FALSE);
+        gchar *title = g_strdup_printf(_("Pair with %s?"), name);
+        bt_agent_ask(tray, inv, method, title, _("This device wants to pair with your computer."), "_Allow", FALSE);
         g_free(title); g_free(name);
     } else if (g_strcmp0(method, "AuthorizeService") == 0) {
         const gchar *uuid = NULL;
@@ -7259,9 +7260,9 @@ static void handle_bt_agent_method(GDBusConnection *conn, const gchar *sender, c
             g_dbus_method_invocation_return_value(inv, NULL);
         } else {
             gchar *name = bt_device_display_name(tray, dev);
-            gchar *title = g_strdup_printf("Allow %s to connect?", name);
+            gchar *title = g_strdup_printf(_("Allow %s to connect?"), name);
             bt_agent_ask(tray, inv, method, title,
-                         "This device is asking to use a Bluetooth service on your computer.", "_Allow", FALSE);
+                         _("This device is asking to use a Bluetooth service on your computer."), "_Allow", FALSE);
             g_free(title); g_free(name);
         }
     } else {
@@ -7398,7 +7399,7 @@ static void on_bt_connect_done(GObject *src, GAsyncResult *res, gpointer user_da
 
 static void bt_start_connect(BtOp *op) {
     bt_set_busy(op->tray, op->path, "Connecting…");
-    g_dbus_connection_call(op->tray->sys_bus, "org.bluez", op->path, "org.bluez.Device1", "Connect",
+    g_dbus_connection_call(op->tray->sys_bus, "org.bluez", op->path, "org.bluez.Device1", _("Connect"),
         NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 25000, NULL, on_bt_connect_done, op);
 }
 
@@ -7451,7 +7452,7 @@ static void on_bt_dev_connect_clicked(GtkButton *btn, SystrayWidget *tray) {
 
     if (is_conn) {
         bt_set_busy(tray, path, "Disconnecting…");
-        g_dbus_connection_call(tray->sys_bus, "org.bluez", path, "org.bluez.Device1", "Disconnect",
+        g_dbus_connection_call(tray->sys_bus, "org.bluez", path, "org.bluez.Device1", _("Disconnect"),
             NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 10000, NULL, on_bt_disconnect_done, op);
     } else if (is_pair) {
         bt_start_connect(op);
@@ -7501,7 +7502,7 @@ static void on_bt_dev_remove_clicked(GtkButton *btn, SystrayWidget *tray) {
  * ------------------------------------------------------------------------- */
 static void bt_set_audio_profile(const gchar *address, gboolean calls) {
     if (!address || !address[0]) return;
-    gchar *card = g_strdup_printf("bluez_card.%s", address);
+    gchar *card = g_strdup_printf(_("bluez_card.%s"), address);
     g_strdelimit(card, ":", '_');
     const gchar *script = calls
         ? "pactl set-card-profile \"$1\" headset-head-unit 2>/dev/null || "
@@ -7624,7 +7625,7 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 g_variant_lookup(dev_props, "Icon", "&s", &icon);
                 g_variant_lookup(dev_props, "Adapter", "&o", &adapter);
                 g_variant_lookup(dev_props, "Paired", "b", &d->paired);
-                g_variant_lookup(dev_props, "Connected", "b", &d->connected);
+                g_variant_lookup(dev_props, _("Connected"), "b", &d->connected);
                 g_variant_lookup(dev_props, "Trusted", "b", &d->trusted);
                 if (g_variant_lookup(dev_props, "RSSI", "n", &rssi_val)) d->rssi = rssi_val;
 
@@ -7689,10 +7690,10 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
     gtk_image_set_pixel_size(GTK_IMAGE(tray->bt_item->image), icon_sz);
 
     gchar *tip = NULL;
-    if (!adapter_found) tip = g_strdup("Bluetooth: Off / No Adapter");
-    else if (!powered)  tip = g_strdup("Bluetooth: Powered Off");
-    else if (connected_count > 0) tip = g_strdup_printf("Bluetooth: Connected to %s", conn_names->str);
-    else tip = g_strdup("Bluetooth: On (Not Connected)");
+    if (!adapter_found) tip = g_strdup(_("Bluetooth: Off / No Adapter"));
+    else if (!powered)  tip = g_strdup(_("Bluetooth: Powered Off"));
+    else if (connected_count > 0) tip = g_strdup_printf(_("Bluetooth: Connected to %s"), conn_names->str);
+    else tip = g_strdup(_("Bluetooth: On (Not Connected)"));
     gtk_widget_set_tooltip_text(tray->bt_item->button, tip);
     g_free(tip);
     g_string_free(conn_names, TRUE);
@@ -7722,20 +7723,20 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
     }
     if (GTK_IS_BUTTON(tray->bt_scan_btn)) {
         gtk_widget_set_sensitive(tray->bt_scan_btn, adapter_found && powered);
-        gtk_button_set_label(GTK_BUTTON(tray->bt_scan_btn), discovering ? "Stop Scan" : "Scan Nearby");
+        gtk_button_set_label(GTK_BUTTON(tray->bt_scan_btn), discovering ? _("Stop Scan") : _("Scan Nearby"));
     }
     if (GTK_IS_LABEL(tray->bt_status_lbl)) {
-        const gchar *state = !adapter_found ? "Service / Adapter Inactive"
-                           : !powered       ? "Powered Off"
+        const gchar *state = !adapter_found ? _("Service / Adapter Inactive")
+                           : !powered       ? _("Powered Off")
                            : discovering    ? "Scanning for Devices..."
                            :                  "Ready";
         gchar *markup = NULL;
         if (tray->bt_error_msg) {
             gchar *esc = g_markup_escape_text(tray->bt_error_msg, -1);
-            markup = g_strdup_printf("<b>Bluetooth</b> — %s\n<span foreground='#e5534b'>%s</span>", state, esc);
+            markup = g_strdup_printf(_("<b>Bluetooth</b> — %s\n<span foreground='#e5534b'>%s</span>"), state, esc);
             g_free(esc);
         } else {
-            markup = g_strdup_printf("<b>Bluetooth</b> — %s", state);
+            markup = g_strdup_printf(_("<b>Bluetooth</b> — %s"), state);
         }
         gtk_label_set_markup(GTK_LABEL(tray->bt_status_lbl), markup);
         g_free(markup);
@@ -7749,8 +7750,8 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
 
         if (!adapter_found || !powered) {
             GtkWidget *empty_lbl = gtk_label_new(adapter_found
-                ? "Turn on the switch above to enable Bluetooth."
-                : "No active Bluetooth hardware adapter found.");
+                ? _("Turn on the switch above to enable Bluetooth.")
+                : _("No active Bluetooth hardware adapter found."));
             gtk_widget_set_margin_top(empty_lbl, 24);
             gtk_widget_set_margin_bottom(empty_lbl, 24);
             gtk_box_pack_start(GTK_BOX(tray->bt_list_box), empty_lbl, FALSE, FALSE, 0);
@@ -7793,13 +7794,13 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 if (busy)
                     sub_str = g_strdup(busy);
                 else if (d->connected && d->battery_pct >= 0)
-                    sub_str = g_strdup_printf("Connected • Battery %d%%", d->battery_pct);
+                    sub_str = g_strdup_printf(_("Connected • Battery %d%%"), d->battery_pct);
                 else if (d->connected)
-                    sub_str = g_strdup("Connected");
+                    sub_str = g_strdup(_("Connected"));
                 else if (d->paired)
                     sub_str = g_strdup("Paired");
                 else
-                    sub_str = g_strdup("Available");
+                    sub_str = g_strdup(_("Available"));
 
                 GtkWidget *sub_lbl = gtk_label_new(sub_str);
                 gtk_widget_set_halign(sub_lbl, GTK_ALIGN_START);
@@ -7810,8 +7811,8 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 /* Music / Calls mode for connected audio devices */
                 if (d->connected && !busy && g_str_has_prefix(d->icon, "audio-")) {
                     GtkWidget *mode_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-                    GtkWidget *music_btn = gtk_button_new_with_label("Music");
-                    GtkWidget *calls_btn = gtk_button_new_with_label("Calls");
+                    GtkWidget *music_btn = gtk_button_new_with_label(_("Music"));
+                    GtkWidget *calls_btn = gtk_button_new_with_label(_("Calls"));
                     gtk_widget_set_tooltip_text(music_btn, "High-quality audio (no microphone)");
                     gtk_widget_set_tooltip_text(calls_btn, "Headset mode with microphone (lower audio quality)");
                     g_object_set_data_full(G_OBJECT(music_btn), "bt-addr", g_strdup(d->address), g_free);
@@ -7828,7 +7829,7 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 gtk_box_pack_start(GTK_BOX(row), text_vbox, TRUE, TRUE, 0);
 
                 GtkWidget *act_btn = gtk_button_new_with_label(
-                    busy ? busy : (d->connected ? "Disconnect" : (d->paired ? "Connect" : "Pair & Connect"))
+                    busy ? busy : (d->connected ? _("Disconnect") : (d->paired ? _("Connect") : _("Pair & Connect")))
                 );
                 gtk_widget_set_valign(act_btn, GTK_ALIGN_CENTER);
                 gtk_widget_set_sensitive(act_btn, busy == NULL);
@@ -7853,8 +7854,8 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
             }
             if (shown == 0) {
                 GtkWidget *none_lbl = gtk_label_new(discovering
-                    ? "Searching… Put your device in pairing mode."
-                    : "No paired devices yet.\nClick 'Scan Nearby' to discover Bluetooth devices.");
+                    ? _("Searching… Put your device in pairing mode.")
+                    : _("No paired devices yet.\nClick 'Scan Nearby' to discover Bluetooth devices."));
                 gtk_label_set_justify(GTK_LABEL(none_lbl), GTK_JUSTIFY_CENTER);
                 gtk_widget_set_margin_top(none_lbl, 20);
                 gtk_widget_set_margin_bottom(none_lbl, 20);
@@ -7971,9 +7972,9 @@ static void rem_report_error(SystrayWidget *tray, const gchar *name, const gchar
         g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED)) return;
     gchar *msg = NULL;
     if (g_error_matches(err, G_IO_ERROR, G_IO_ERROR_BUSY)) {
-        msg = g_strdup_printf("%s is busy. Close any open files or windows using it, then try again.", name);
+        msg = g_strdup_printf(_("%s is busy. Close any open files or windows using it, then try again."), name);
     } else {
-        msg = g_strdup_printf("Couldn't %s %s: %s", action, name, err->message ? err->message : "unknown error");
+        msg = g_strdup_printf(_("Couldn't %s %s: %s"), action, name, err->message ? err->message : "unknown error");
     }
     rem_set_msg(tray, msg, TRUE);
     g_free(msg);
@@ -8061,7 +8062,7 @@ static void on_rem_unmount_finish(GObject *source_object, GAsyncResult *res, gpo
     RemOp *op = (RemOp *)user_data;
     GError *err = NULL;
     if (g_mount_unmount_with_operation_finish(G_MOUNT(source_object), res, &err)) {
-        gchar *msg = g_strdup_printf("You can now safely remove %s.", op->name);
+        gchar *msg = g_strdup_printf(_("You can now safely remove %s."), op->name);
         rem_set_msg(op->tray, msg, FALSE);
         g_free(msg);
     } else {
@@ -8077,7 +8078,7 @@ static void on_rem_eject_finish(GObject *source_object, GAsyncResult *res, gpoin
     GMount *mnt = G_MOUNT(source_object);
     GError *err = NULL;
     if (g_mount_eject_with_operation_finish(mnt, res, &err)) {
-        gchar *msg = g_strdup_printf("You can now safely remove %s.", op->name);
+        gchar *msg = g_strdup_printf(_("You can now safely remove %s."), op->name);
         rem_set_msg(op->tray, msg, FALSE);
         g_free(msg);
         rem_op_free(op);
@@ -8121,7 +8122,7 @@ static void on_rem_drive_done(GObject *source_object, GAsyncResult *res, gpointe
         ? g_drive_eject_with_operation_finish(drv, res, &err)
         : g_drive_stop_finish(drv, res, &err);
     if (ok) {
-        gchar *msg = g_strdup_printf("You can now safely remove %s.", op->name);
+        gchar *msg = g_strdup_printf(_("You can now safely remove %s."), op->name);
         rem_set_msg(op->tray, msg, FALSE);
         g_free(msg);
     } else {
@@ -8160,7 +8161,7 @@ static gchar *rem_free_space_text(GFile *root) {
         if (size > 0) {
             gchar *fs = g_format_size(fre);
             gchar *ts = g_format_size(size);
-            out = g_strdup_printf("%s free of %s", fs, ts);
+            out = g_strdup_printf(_("%s free of %s"), fs, ts);
             g_free(fs);
             g_free(ts);
         }
@@ -8196,7 +8197,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
         rem_count++;
         gchar *vname = g_volume_get_name(vol);
         if (names_str->len > 0) g_string_append(names_str, ", ");
-        g_string_append(names_str, vname ? vname : "USB Drive");
+        g_string_append(names_str, vname ? vname : _("USB Drive"));
 
         if (GTK_IS_CONTAINER(tray->rem_list_box)) {
             GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -8214,7 +8215,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
 
             GtkWidget *tvbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
             GtkWidget *nlbl = gtk_label_new(NULL);
-            gchar *esc = g_markup_escape_text(vname ? vname : "Removable Drive", -1);
+            gchar *esc = g_markup_escape_text(vname ? vname : _("Removable Drive"), -1);
             gchar *mk  = g_strdup_printf("<b>%s</b>", esc);
             gtk_label_set_markup(GTK_LABEL(nlbl), mk);
             gtk_label_set_ellipsize(GTK_LABEL(nlbl), PANGO_ELLIPSIZE_END);
@@ -8231,15 +8232,15 @@ static void refresh_removable_ui(SystrayWidget *tray) {
                     uri = g_file_get_uri(root);
                     gchar *space = rem_free_space_text(root);
                     gchar *path = g_file_get_path(root);
-                    sub_txt = space ? g_strdup(space) : g_strdup(path ? path : "Mounted");
+                    sub_txt = space ? g_strdup(space) : g_strdup(path ? path : _("Mounted"));
                     g_free(space);
                     g_free(path);
                     g_object_unref(root);
                 } else {
-                    sub_txt = g_strdup("Mounted");
+                    sub_txt = g_strdup(_("Mounted"));
                 }
             } else {
-                sub_txt = g_strdup("Unmounted • Click Mount to open");
+                sub_txt = g_strdup(_("Unmounted • Click Mount to open"));
             }
 
             GtkWidget *slbl = gtk_label_new(sub_txt);
@@ -8252,7 +8253,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
             gtk_box_pack_start(GTK_BOX(row), tvbox, TRUE, TRUE, 0);
 
             if (mnt) {
-                GtkWidget *ej_btn = gtk_button_new_with_label("⏏ Eject");
+                GtkWidget *ej_btn = gtk_button_new_with_label(_("⏏ Eject"));
                 gtk_widget_set_tooltip_text(ej_btn, "Safely Sync & Eject Drive");
                 g_object_set_data_full(G_OBJECT(ej_btn), "rem-mnt", g_object_ref(mnt), g_object_unref);
                 g_object_set_data_full(G_OBJECT(ej_btn), "rem-name", g_strdup(vname ? vname : "The drive"), g_free);
@@ -8260,7 +8261,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
                 gtk_box_pack_end(GTK_BOX(row), ej_btn, FALSE, FALSE, 0);
 
                 if (uri) {
-                    GtkWidget *op_btn = gtk_button_new_with_label("Open");
+                    GtkWidget *op_btn = gtk_button_new_with_label(_("Open"));
                     g_object_set_data_full(G_OBJECT(op_btn), "rem-uri", uri, g_free);
                     g_signal_connect(op_btn, "clicked", G_CALLBACK(on_rem_open_clicked), tray);
                     gtk_box_pack_end(GTK_BOX(row), op_btn, FALSE, FALSE, 0);
@@ -8278,7 +8279,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
                 }
                 if (drv) g_object_unref(drv);
 
-                GtkWidget *mt_btn = gtk_button_new_with_label("Mount & Open");
+                GtkWidget *mt_btn = gtk_button_new_with_label(_("Mount & Open"));
                 g_object_set_data_full(G_OBJECT(mt_btn), "rem-vol", g_object_ref(vol), g_object_unref);
                 g_object_set_data_full(G_OBJECT(mt_btn), "rem-name", g_strdup(vname ? vname : "The drive"), g_free);
                 g_signal_connect(mt_btn, "clicked", G_CALLBACK(on_rem_mount_clicked), tray);
@@ -8305,7 +8306,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
         rem_count++;
         gchar *mname = g_mount_get_name(mnt);
         if (names_str->len > 0) g_string_append(names_str, ", ");
-        g_string_append(names_str, mname ? mname : "External Media");
+        g_string_append(names_str, mname ? mname : _("External Media"));
 
         if (GTK_IS_CONTAINER(tray->rem_list_box)) {
             GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -8323,7 +8324,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
 
             GtkWidget *tvbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
             GtkWidget *nlbl = gtk_label_new(NULL);
-            gchar *esc = g_markup_escape_text(mname ? mname : "External Media", -1);
+            gchar *esc = g_markup_escape_text(mname ? mname : _("External Media"), -1);
             gchar *mk  = g_strdup_printf("<b>%s</b>", esc);
             gtk_label_set_markup(GTK_LABEL(nlbl), mk);
             gtk_label_set_ellipsize(GTK_LABEL(nlbl), PANGO_ELLIPSIZE_END);
@@ -8337,7 +8338,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
             gchar *path = root ? g_file_get_path(root) : NULL;
             if (root) g_object_unref(root);
 
-            GtkWidget *slbl = gtk_label_new(path ? path : "Mounted Media");
+            GtkWidget *slbl = gtk_label_new(path ? path : _("Mounted Media"));
             gtk_label_set_ellipsize(GTK_LABEL(slbl), PANGO_ELLIPSIZE_MIDDLE);
             gtk_widget_set_halign(slbl, GTK_ALIGN_START);
             gtk_widget_set_opacity(slbl, 0.72);
@@ -8346,14 +8347,14 @@ static void refresh_removable_ui(SystrayWidget *tray) {
 
             gtk_box_pack_start(GTK_BOX(row), tvbox, TRUE, TRUE, 0);
 
-            GtkWidget *ej_btn = gtk_button_new_with_label("⏏ Eject");
+            GtkWidget *ej_btn = gtk_button_new_with_label(_("⏏ Eject"));
             g_object_set_data_full(G_OBJECT(ej_btn), "rem-mnt", g_object_ref(mnt), g_object_unref);
             g_object_set_data_full(G_OBJECT(ej_btn), "rem-name", g_strdup(mname ? mname : "The device"), g_free);
             g_signal_connect(ej_btn, "clicked", G_CALLBACK(on_rem_eject_clicked), tray);
             gtk_box_pack_end(GTK_BOX(row), ej_btn, FALSE, FALSE, 0);
 
             if (uri) {
-                GtkWidget *op_btn = gtk_button_new_with_label("Open");
+                GtkWidget *op_btn = gtk_button_new_with_label(_("Open"));
                 g_object_set_data_full(G_OBJECT(op_btn), "rem-uri", uri, g_free);
                 g_signal_connect(op_btn, "clicked", G_CALLBACK(on_rem_open_clicked), tray);
                 gtk_box_pack_end(GTK_BOX(row), op_btn, FALSE, FALSE, 0);
@@ -8372,19 +8373,19 @@ static void refresh_removable_ui(SystrayWidget *tray) {
     gtk_image_set_pixel_size(GTK_IMAGE(tray->rem_item->image), icon_sz);
 
     gchar *tip = (rem_count > 0)
-        ? g_strdup_printf("Removable Drives (%d): %s", rem_count, names_str->str)
-        : g_strdup("Removable Drives: None Connected");
+        ? g_strdup_printf(_("Removable Drives (%d): %s"), rem_count, names_str->str)
+        : g_strdup(_("Removable Drives: None Connected"));
     gtk_widget_set_tooltip_text(tray->rem_item->button, tip);
     g_free(tip);
     g_string_free(names_str, TRUE);
 
     if (GTK_IS_LABEL(tray->rem_status_lbl)) {
         gchar *hdr = (rem_count > 0)
-            ? g_strdup_printf("<b>Removable Drives</b> (%d connected)", rem_count)
-            : g_strdup("<b>Removable Drives &amp; USB Media</b>");
+            ? g_strdup_printf(_("<b>Removable Drives</b> (%d connected)"), rem_count)
+            : g_strdup(_("<b>Removable Drives &amp; USB Media</b>"));
         if (tray->rem_msg) {
             gchar *esc = g_markup_escape_text(tray->rem_msg, -1);
-            gchar *full = g_strdup_printf("%s\n<span foreground='%s'>%s</span>", hdr,
+            gchar *full = g_strdup_printf(_("%s\n<span foreground='%s'>%s</span>"), hdr,
                                           tray->rem_msg_is_error ? "#e5534b" : "#3fb950", esc);
             g_free(esc);
             g_free(hdr);
@@ -8396,7 +8397,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
 
     if (GTK_IS_CONTAINER(tray->rem_list_box)) {
         if (rem_count == 0) {
-            GtkWidget *empty = gtk_label_new("No removable USB drives or SD cards connected.");
+            GtkWidget *empty = gtk_label_new(_("No removable USB drives or SD cards connected."));
             gtk_widget_set_margin_top(empty, 26);
             gtk_widget_set_margin_bottom(empty, 26);
             gtk_box_pack_start(GTK_BOX(tray->rem_list_box), empty, FALSE, FALSE, 0);
@@ -8558,7 +8559,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->net_item = g_new0(TrayItem, 1);
     tray->net_item->tray = tray;
     tray->net_item->id = g_strdup("builtin:network");
-    tray->net_item->display_name = g_strdup("🌐 Network Connection");
+    tray->net_item->display_name = g_strdup(_("🌐 Network Connection"));
     tray->net_item->is_builtin = TRUE;
     tray->net_item->is_hidden = load_hidden_state_for_id(tray, "builtin:network", TRUE);
     tray->net_item->button = gtk_toggle_button_new();
@@ -8586,7 +8587,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_container_add(GTK_CONTAINER(net_scroll), tray->wifi_list_box);
     gtk_box_pack_start(GTK_BOX(net_vbox), net_scroll, TRUE, TRUE, 0);
 
-    GtkWidget *net_cfg_btn = gtk_button_new_with_label("Network Connections & Settings...");
+    GtkWidget *net_cfg_btn = gtk_button_new_with_label(_("Network Connections & Settings..."));
     g_signal_connect(net_cfg_btn, "clicked", G_CALLBACK(on_net_settings_clicked), tray);
     gtk_box_pack_start(GTK_BOX(net_vbox), net_cfg_btn, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(tray->net_popup), net_vbox);
@@ -8596,7 +8597,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->vol_item = g_new0(TrayItem, 1);
     tray->vol_item->tray = tray;
     tray->vol_item->id = g_strdup("builtin:audio");
-    tray->vol_item->display_name = g_strdup("🔊 Audio Control");
+    tray->vol_item->display_name = g_strdup(_("🔊 Audio Control"));
     tray->vol_item->is_builtin = TRUE;
     tray->vol_item->is_hidden = load_hidden_state_for_id(tray, "builtin:audio", TRUE);
     tray->vol_item->button = gtk_toggle_button_new();
@@ -8612,7 +8613,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->mic_item = g_new0(TrayItem, 1);
     tray->mic_item->tray = tray;
     tray->mic_item->id = g_strdup("builtin:mic");
-    tray->mic_item->display_name = g_strdup("🎤 Microphone in Use");
+    tray->mic_item->display_name = g_strdup(_("🎤 Microphone in Use"));
     tray->mic_item->is_builtin = TRUE;
     tray->mic_item->is_hidden = load_hidden_state_for_id(tray, "builtin:mic", TRUE);
     tray->mic_item->button = gtk_button_new();
@@ -8650,7 +8651,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_menu_shell_append(GTK_MENU_SHELL(tray->vol_menu), master_row);
 
     /* Index 1: Output Port/Device Submenu */
-    tray->output_submenu_item = gtk_menu_item_new_with_label("Analog Output / Amplifier");
+    tray->output_submenu_item = gtk_menu_item_new_with_label(_("Analog Output / Amplifier"));
     GtkWidget *output_sub = gtk_menu_new();
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(tray->output_submenu_item), output_sub);
     gtk_menu_shell_append(GTK_MENU_SHELL(tray->vol_menu), tray->output_submenu_item);
@@ -8667,7 +8668,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_menu_shell_append(GTK_MENU_SHELL(tray->vol_menu), mic_row);
 
     /* Index 4: Input Port/Device Submenu */
-    tray->input_submenu_item = gtk_menu_item_new_with_label("Microphone / Microphone 1");
+    tray->input_submenu_item = gtk_menu_item_new_with_label(_("Microphone / Microphone 1"));
     GtkWidget *input_sub = gtk_menu_new();
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(tray->input_submenu_item), input_sub);
     gtk_menu_shell_append(GTK_MENU_SHELL(tray->vol_menu), tray->input_submenu_item);
@@ -8684,11 +8685,11 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_style_context_add_class(gtk_widget_get_style_context(input_sub), "ultimate-themed-menu");
 
     /* Footer: Audio mixer... & More Options... */
-    GtkWidget *mixer_item = gtk_menu_item_new_with_mnemonic("_Audio mixer...");
+    GtkWidget *mixer_item = gtk_menu_item_new_with_mnemonic(_("_Audio mixer..."));
     g_signal_connect(mixer_item, "activate", G_CALLBACK(on_open_pavucontrol), tray);
     gtk_menu_shell_append(GTK_MENU_SHELL(tray->vol_menu), mixer_item);
 
-    GtkWidget *more_item = gtk_menu_item_new_with_label("More Options / Audio Settings...");
+    GtkWidget *more_item = gtk_menu_item_new_with_label(_("More Options / Audio Settings..."));
     g_signal_connect(more_item, "activate", G_CALLBACK(on_open_pa_props_menuitem), tray);
     gtk_menu_shell_append(GTK_MENU_SHELL(tray->vol_menu), more_item);
 
@@ -8704,7 +8705,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->bat_item = g_new0(TrayItem, 1);
     tray->bat_item->tray = tray;
     tray->bat_item->id = g_strdup("builtin:battery");
-    tray->bat_item->display_name = g_strdup("🔋 Battery & Power");
+    tray->bat_item->display_name = g_strdup(_("🔋 Battery & Power"));
     tray->bat_item->is_builtin = TRUE;
     tray->bat_item->is_hidden = load_hidden_state_for_id(tray, "builtin:battery", TRUE);
     tray->bat_item->button = gtk_toggle_button_new();
@@ -8721,7 +8722,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     g_object_set_data(G_OBJECT(tray->bat_popup), "center-on-button", GINT_TO_POINTER(1));
     GtkWidget *bat_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_container_set_border_width(GTK_CONTAINER(bat_vbox), 12);
-    tray->bat_status_lbl = gtk_label_new("<b>Battery &amp; Power</b>");
+    tray->bat_status_lbl = gtk_label_new(_("<b>Battery &amp; Power</b>"));
     gtk_label_set_use_markup(GTK_LABEL(tray->bat_status_lbl), TRUE);
     gtk_label_set_xalign(GTK_LABEL(tray->bat_status_lbl), 0.0);
     gtk_box_pack_start(GTK_BOX(bat_vbox), tray->bat_status_lbl, FALSE, FALSE, 0);
@@ -8736,7 +8737,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     /* Power mode (shown only when power-profiles-daemon is installed) */
     tray->pwr_profile_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_widget_set_no_show_all(tray->pwr_profile_box, TRUE);
-    GtkWidget *prof_lbl = gtk_label_new("Power mode");
+    GtkWidget *prof_lbl = gtk_label_new(_("Power mode"));
     gtk_label_set_xalign(GTK_LABEL(prof_lbl), 0.0);
     gtk_box_pack_start(GTK_BOX(tray->pwr_profile_box), prof_lbl, FALSE, FALSE, 0);
     GtkWidget *prof_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
@@ -8766,7 +8767,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(bat_vbox), br_row, FALSE, FALSE, 0);
     }
 
-    GtkWidget *pwr_cfg_btn = gtk_button_new_with_label("Power Manager Settings...");
+    GtkWidget *pwr_cfg_btn = gtk_button_new_with_label(_("Power Manager Settings..."));
     g_signal_connect(pwr_cfg_btn, "clicked", G_CALLBACK(on_pwr_settings_clicked), tray);
     gtk_box_pack_start(GTK_BOX(bat_vbox), pwr_cfg_btn, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(tray->bat_popup), bat_vbox);
@@ -8777,7 +8778,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->clip_item = g_new0(TrayItem, 1);
     tray->clip_item->tray = tray;
     tray->clip_item->id = g_strdup("builtin:clipboard");
-    tray->clip_item->display_name = g_strdup("📋 Clipboard Manager (Clipman)");
+    tray->clip_item->display_name = g_strdup(_("📋 Clipboard Manager (Clipman)"));
     tray->clip_item->is_builtin = TRUE;
     tray->clip_item->is_hidden = load_hidden_state_for_id(tray, "builtin:clipboard", TRUE);
     tray->clip_item->button = gtk_toggle_button_new();
@@ -8797,10 +8798,10 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_container_set_border_width(GTK_CONTAINER(clip_vbox), 12);
 
     GtkWidget *clip_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *clip_title = gtk_label_new("<b>📋 Clipboard History</b>");
+    GtkWidget *clip_title = gtk_label_new(_("<b>📋 Clipboard History</b>"));
     gtk_label_set_use_markup(GTK_LABEL(clip_title), TRUE);
     gtk_label_set_xalign(GTK_LABEL(clip_title), 0.0);
-    GtkWidget *clip_clr_btn = gtk_button_new_with_label("Clear");
+    GtkWidget *clip_clr_btn = gtk_button_new_with_label(_("Clear"));
     gtk_button_set_relief(GTK_BUTTON(clip_clr_btn), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(clip_clr_btn), "win11-pill-btn");
     g_signal_connect(clip_clr_btn, "clicked", G_CALLBACK(on_clip_clear_clicked), tray);
@@ -8819,7 +8820,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(clip_vbox), clip_scroll, TRUE, TRUE, 0);
 
     gtk_box_pack_start(GTK_BOX(clip_vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
-    GtkWidget *clip_cfg_btn = gtk_button_new_with_label("Clipman Settings...");
+    GtkWidget *clip_cfg_btn = gtk_button_new_with_label(_("Clipman Settings..."));
     g_signal_connect(clip_cfg_btn, "clicked", G_CALLBACK(on_clip_settings_clicked), tray);
     gtk_box_pack_start(GTK_BOX(clip_vbox), clip_cfg_btn, FALSE, FALSE, 0);
 
@@ -8838,7 +8839,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->rem_item = g_new0(TrayItem, 1);
     tray->rem_item->tray = tray;
     tray->rem_item->id = g_strdup("builtin:removable");
-    tray->rem_item->display_name = g_strdup("Removable Drives & USB Eject");
+    tray->rem_item->display_name = g_strdup(_("Removable Drives & USB Eject"));
     tray->rem_item->is_builtin = TRUE;
     tray->rem_item->is_hidden = load_hidden_state_for_id(tray, "builtin:removable", FALSE);
     tray->rem_item->button = gtk_toggle_button_new();
@@ -8863,7 +8864,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     GtkWidget *rem_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     tray->rem_status_lbl = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(tray->rem_status_lbl), "<b>Removable Drives &amp; USB Media</b>");
+    gtk_label_set_markup(GTK_LABEL(tray->rem_status_lbl), _("<b>Removable Drives &amp; USB Media</b>"));
     gtk_widget_set_halign(tray->rem_status_lbl, GTK_ALIGN_START);
     gtk_label_set_line_wrap(GTK_LABEL(tray->rem_status_lbl), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(tray->rem_status_lbl), 34);
@@ -8890,13 +8891,13 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->bt_item = g_new0(TrayItem, 1);
     tray->bt_item->tray = tray;
     tray->bt_item->id = g_strdup("builtin:bluetooth");
-    tray->bt_item->display_name = g_strdup("Bluetooth Manager");
+    tray->bt_item->display_name = g_strdup(_("Bluetooth Manager"));
     tray->bt_item->is_builtin = TRUE;
     tray->bt_item->is_hidden = load_hidden_state_for_id(tray, "builtin:bluetooth", TRUE);
     tray->bt_item->button = gtk_toggle_button_new();
     gtk_button_set_relief(GTK_BUTTON(tray->bt_item->button), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(tray->bt_item->button), "ultimate-module-btn");
-    gtk_widget_set_tooltip_text(tray->bt_item->button, "Bluetooth Manager");
+    gtk_widget_set_tooltip_text(tray->bt_item->button, _("Bluetooth Manager"));
     tray->bt_item->image = gtk_image_new_from_icon_name("bluetooth-active-symbolic", GTK_ICON_SIZE_MENU);
     gtk_widget_set_halign(tray->bt_item->image, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(tray->bt_item->image, GTK_ALIGN_CENTER);
@@ -8921,7 +8922,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_label_set_xalign(GTK_LABEL(tray->bt_status_lbl), 0.0);
     gtk_box_pack_start(GTK_BOX(bt_hdr), tray->bt_status_lbl, TRUE, TRUE, 0);
 
-    tray->bt_scan_btn = gtk_button_new_with_label("Scan Nearby");
+    tray->bt_scan_btn = gtk_button_new_with_label(_("Scan Nearby"));
     g_signal_connect(tray->bt_scan_btn, "clicked", G_CALLBACK(on_bt_scan_clicked), tray);
     gtk_box_pack_end(GTK_BOX(bt_hdr), tray->bt_scan_btn, FALSE, FALSE, 0);
 
