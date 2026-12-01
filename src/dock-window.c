@@ -1,4 +1,5 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#include "i18n.h"
 #include "dock-window.h"
 #include "taskbar.h"
 #include "start-menu.h"
@@ -284,7 +285,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         items[total].btn             = g_dock_launchpad_btn;
         items[total].pb_master       = g_dock_launchpad_img ? g_object_get_data(G_OBJECT(g_dock_launchpad_img), "pb-master") : NULL;
         items[total].is_pinned       = TRUE;
-        items[total].title           = "Launchpad";
+        items[total].title           = _("Launchpad");
         total++;
     }
 
@@ -297,7 +298,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         items[total].btn             = shell->dock_trash_btn;
         items[total].pb_master       = g_dock_trash_img ? g_object_get_data(G_OBJECT(g_dock_trash_img), "pb-master") : NULL;
         items[total].is_pinned       = FALSE;
-        items[total].title           = "Trash";
+        items[total].title           = _("Trash");
         total++;
     }
 
@@ -1282,7 +1283,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
         !wnck_window_is_minimized(active)) {
         const gchar *aname = wnck_window_get_name(active);
         const gchar *acls  = wnck_window_get_class_group_name(active);
-        gboolean is_prefs_win = (aname && g_str_has_prefix(aname, "Ultimate Shell"));
+        gboolean is_prefs_win = (aname && g_str_has_prefix(aname, _("Ultimate Shell")));
         gboolean is_shell_win = !is_prefs_win &&
                                 (acls && (g_ascii_strcasecmp(acls, "Wrapper-2.0") == 0 ||
                                           g_ascii_strcasecmp(acls, "xfce4-panel") == 0));

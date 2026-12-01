@@ -1,5 +1,6 @@
 /* GNOME mode: the focused app's icon and name in the top bar, with a small app menu
    (New Window, Quit). Hidden on the desktop, like GNOME. */
+#include "i18n.h"
 #include "app-title.h"
 #include "global-menu.h"
 #include "taskbar.h"
@@ -97,13 +98,13 @@ static void on_at_clicked(GtkButton *b, AppTitle *a) {
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
     GAppInfo *ai = at_app_info(a->win);
     if (ai) {
-        GtkWidget *nw = gtk_menu_item_new_with_label("New Window");
+        GtkWidget *nw = gtk_menu_item_new_with_label(_("New Window"));
         g_signal_connect(nw, "activate", G_CALLBACK(on_at_new_window), a);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), nw);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
         g_object_unref(ai);
     }
-    gchar *lq = g_strdup_printf("Quit %s", name ? name : "");
+    gchar *lq = g_strdup_printf(_("Quit %s"), name ? name : "");
     GtkWidget *q = gtk_menu_item_new_with_label(lq);
     g_free(lq);
     g_signal_connect(q, "activate", G_CALLBACK(on_at_quit), a);

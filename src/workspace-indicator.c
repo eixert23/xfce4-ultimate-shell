@@ -1,6 +1,7 @@
 /* GNOME-style workspace indicator: a row of dots, the active workspace drawn
    as a wider pill that slides smoothly. Click a dot to switch, scroll to move,
    right-click for workspace actions. */
+#include "i18n.h"
 #include "workspace-indicator.h"
 #include "start-menu.h"
 #include "dock-window.h"
@@ -187,19 +188,19 @@ static void ws_popup_menu(WsInd *i, GdkEventButton *ev) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), it);
     }
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    GtkWidget *add = gtk_menu_item_new_with_label("Add Workspace");
+    GtkWidget *add = gtk_menu_item_new_with_label(_("Add Workspace"));
     g_signal_connect(add, "activate", G_CALLBACK(on_ws_add), i);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
     if (n > 1) {
-        GtkWidget *rm = gtk_menu_item_new_with_label("Remove Last Workspace");
+        GtkWidget *rm = gtk_menu_item_new_with_label(_("Remove Last Workspace"));
         g_signal_connect(rm, "activate", G_CALLBACK(on_ws_remove), i);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), rm);
     }
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    GtkWidget *xs = gtk_menu_item_new_with_label("Workspace Names…");
+    GtkWidget *xs = gtk_menu_item_new_with_label(_("Workspace Names…"));
     g_signal_connect(xs, "activate", G_CALLBACK(on_ws_xfwm), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), xs);
-    GtkWidget *ss = gtk_menu_item_new_with_label("Workspace Indicator Settings…");
+    GtkWidget *ss = gtk_menu_item_new_with_label(_("Workspace Indicator Settings…"));
     g_signal_connect(ss, "activate", G_CALLBACK(on_ws_shell_settings), i);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), ss);
     gtk_widget_show_all(menu);
