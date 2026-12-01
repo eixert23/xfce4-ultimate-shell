@@ -1,12 +1,12 @@
 # Translations for xfce4-ultimate-shell.
 # Copyright (C) 2026 the xfce4-ultimate-shell authors
 # This file is distributed under the same license as the xfce4-ultimate-shell package.
-#
+# 
 msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-ultimate-shell 0.4.2\n"
-"Report-Msgid-Bugs-To: https://github.com/n3storm/xfce4-ultimate-shell/issues\n"
-"POT-Creation-Date: 2026-11-29 10:00+0100\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-02 01:21+0800\n"
 "PO-Revision-Date: 2026-11-29 10:00+0100\n"
 "Last-Translator: xfce4-ultimate-shell translators <none@localhost>\n"
 "Language-Team: Hindi <hindi@li.org>\n"
@@ -16,11 +16,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/app-title.c:101 src/taskbar.c:1211
+#: src/app-title.c:101 src/taskbar.c:1218
 msgid "New Window"
 msgstr "नई विंडो"
 
-#: src/app-title.c:107 src/global-menu.c:866
+#: src/app-title.c:107 src/global-menu.c:879
 #, c-format
 msgid "Quit %s"
 msgstr "%s से बाहर निकलें"
@@ -36,9 +36,8 @@ msgid ""
 "%s\n"
 "<span line_height='%s'>%s</span>"
 msgstr ""
-""
-"%s\n<"
-"span line_height='%s'>%s</span>"
+"%s\n"
+"<span line_height='%s'>%s</span>"
 
 #: src/clock-widget.c:296
 #, c-format
@@ -50,7 +49,8 @@ msgstr "<span font_desc='34' weight='300'>%s</span>"
 msgid "<span size='large'>%s</span>"
 msgstr "<span size='large'>%s</span>"
 
-#: src/clock-widget.c:303 src/shell-plugin.c:4619 src/start-menu.c:5264
+#: src/clock-widget.c:303 src/shell-plugin.c:4628 src/start-menu.c:5264
+#: src/systray.c:2473
 #, c-format
 msgid "<span size='x-large' weight='bold'>%s</span>"
 msgstr "<span size='x-large' weight='bold'>%s</span>"
@@ -69,6 +69,15 @@ msgstr "%d मिनट पहले"
 msgid "%d h ago"
 msgstr "%d घंटे पहले"
 
+#: src/clock-widget.c:538 src/clock-widget.c:605 src/clock-widget.c:634
+msgid "Go to today"
+msgstr ""
+
+#: src/clock-widget.c:570
+#, fuzzy
+msgid "<span size='large'>No Notifications</span>"
+msgstr "<span size='large'>%s</span>"
+
 #: src/clock-widget.c:580 src/notifications.c:812
 msgid "Do Not Disturb"
 msgstr "परेशान न करें"
@@ -77,132 +86,153 @@ msgstr "परेशान न करें"
 msgid "Clear"
 msgstr "साफ़ करें"
 
-#: src/dock-window.c:288 src/shell-plugin.c:5162
+#: src/dock-window.c:363 src/shell-plugin.c:5171
 msgid "Launchpad"
 msgstr "लॉन्चपैड"
 
-#: src/dock-window.c:301 src/global-menu.c:1642 src/start-menu.c:4721
+#: src/dock-window.c:376 src/global-menu.c:1658 src/start-menu.c:4721
 msgid "Trash"
 msgstr "रद्दी"
 
-#: src/dock-window.c:1286 src/global-menu.c:384 src/global-menu.c:521
+#: src/dock-window.c:1443 src/global-menu.c:391 src/global-menu.c:534
+#: src/global-menu.c:2869 src/notifications.c:710 src/shell-plugin.c:1338
+#: src/systray.c:2248 src/systray.c:2629 src/windowck.c:68
 msgid "Ultimate Shell"
 msgstr "अल्टीमेट शेल"
 
-#: src/global-menu.c:865
+#: src/global-menu.c:182
+msgid "More menus"
+msgstr ""
+
+#: src/global-menu.c:519
+#, fuzzy, c-format
+msgid "%s (Desktop)"
+msgstr "डेस्कटॉप"
+
+#: src/global-menu.c:878
 #, c-format
 msgid "Hide %s"
 msgstr "%s छिपाएँ"
 
-#: src/global-menu.c:868
+#: src/global-menu.c:881
 msgid "Hide Others"
 msgstr "अन्य छिपाएँ"
 
-#: src/global-menu.c:869
+#: src/global-menu.c:882
 msgid "Show All"
 msgstr "सभी दिखाएँ"
 
-#: src/global-menu.c:902
+#: src/global-menu.c:915
 msgid "Minimize"
 msgstr "छोटा करें"
 
-#: src/global-menu.c:903
+#: src/global-menu.c:916
 msgid "Zoom"
 msgstr "ज़ूम करें"
 
-#: src/global-menu.c:909
+#: src/global-menu.c:922
 msgid "Untitled"
 msgstr "अनाम"
 
-#: src/global-menu.c:919
+#: src/global-menu.c:932
 msgid "Bring All to Front"
 msgstr "सभी को सामने लाएँ"
 
-#: src/global-menu.c:1117 src/global-menu.c:1135 src/global-menu.c:1341
+#: src/global-menu.c:1058
+#, fuzzy
+msgid "Search menus…"
+msgstr "मेन्यू खोजें…"
+
+#: src/global-menu.c:1130 src/global-menu.c:1148 src/global-menu.c:1354
+#: src/global-menu.c:1669
 msgid "Help"
 msgstr "सहायता"
 
-#: src/global-menu.c:1122 src/global-menu.c:1128 src/global-menu.c:1644
+#: src/global-menu.c:1135 src/global-menu.c:1141 src/global-menu.c:1660
+#: src/taskbar.c:841 src/taskbar.c:1200
 msgid "Window"
 msgstr "विंडो"
 
-#: src/global-menu.c:1138
+#: src/global-menu.c:1151
 msgid "Search Menus…"
 msgstr "मेन्यू खोजें…"
 
-#: src/global-menu.c:1324
+#: src/global-menu.c:1337
 msgid "This app doesn't share its menus"
 msgstr "यह ऐप अपने मेन्यू साझा नहीं करता"
 
-#: src/global-menu.c:1343
+#: src/global-menu.c:1356
 msgid "Why are this app's menus missing?"
 msgstr "इस ऐप के मेन्यू क्यों गायब हैं?"
 
-#: src/global-menu.c:1624
+#: src/global-menu.c:1637
 msgid "File"
 msgstr "फ़ाइल"
 
-#: src/global-menu.c:1625
-msgid "New Finder Window"
-msgstr "नई फ़ाइंडर विंडो"
+#. TRANSLATORS: %s is the name of the file manager, "Finder" unless renamed in Settings
+#: src/global-menu.c:1639
+#, fuzzy, c-format
+msgid "New %s Window"
+msgstr "नई विंडो"
 
-#: src/global-menu.c:1626
+#: src/global-menu.c:1642
 msgid "New Folder on Desktop"
 msgstr "डेस्कटॉप पर नया फ़ोल्डर"
 
-#: src/global-menu.c:1628
+#: src/global-menu.c:1644
 msgid "Open Terminal"
 msgstr "टर्मिनल खोलें"
 
-#: src/global-menu.c:1630
+#: src/global-menu.c:1646
 msgid "Edit"
 msgstr "संपादित करें"
 
-#: src/global-menu.c:1631
+#: src/global-menu.c:1647
 msgid "Preferences..."
 msgstr "प्राथमिकताएँ..."
 
-#: src/global-menu.c:1633
+#: src/global-menu.c:1649
 msgid "View"
 msgstr "दृश्य"
 
-#: src/global-menu.c:1634
+#: src/global-menu.c:1650
 msgid "Desktop Settings..."
 msgstr "डेस्कटॉप विन्यास..."
 
-#: src/global-menu.c:1635
+#: src/global-menu.c:1651
 msgid "Display Settings..."
 msgstr "प्रदर्शन विन्यास..."
 
-#: src/global-menu.c:1637
+#: src/global-menu.c:1653
 msgid "Go"
 msgstr "जाएँ"
 
-#: src/global-menu.c:1638 src/start-menu.c:4715
+#: src/global-menu.c:1654 src/start-menu.c:4715
 msgid "Home"
 msgstr "होम"
 
-#: src/global-menu.c:1639 src/start-menu.c:5292
+#: src/global-menu.c:1655 src/start-menu.c:5292
 msgid "Desktop"
 msgstr "डेस्कटॉप"
 
-#: src/global-menu.c:1640 src/start-menu.c:1986 src/start-menu.c:3822
+#: src/global-menu.c:1656 src/start-menu.c:1986 src/start-menu.c:3822
+#: src/start-menu.c:4716
 msgid "Documents"
 msgstr "दस्तावेज़"
 
-#: src/global-menu.c:1641 src/start-menu.c:1989 src/start-menu.c:4717
+#: src/global-menu.c:1657 src/start-menu.c:1989 src/start-menu.c:4717
 msgid "Downloads"
 msgstr "डाउनलोड"
 
-#: src/global-menu.c:1645
+#: src/global-menu.c:1661
 msgid "Toggle Show Desktop"
 msgstr "डेस्कटॉप दिखाएँ टॉगल करें"
 
-#: src/global-menu.c:1649
+#: src/global-menu.c:1665
 msgid "Restore Minimized Windows"
 msgstr "छोटी की गई विंडो बहाल करें"
 
-#: src/global-menu.c:1654
+#: src/global-menu.c:1670
 msgid "About XFCE"
 msgstr "XFCE के बारे में"
 
@@ -228,13 +258,17 @@ msgstr "<span size='small' weight='bold' alpha='70%%'>%s</span>"
 msgid "Notifications (Do Not Disturb)"
 msgstr "सूचनाएँ (परेशान न करें)"
 
-#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:5822
+#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:5845
 msgid "Notifications"
 msgstr "सूचनाएँ"
 
 #: src/notifications.c:806
 msgid "Clear All"
 msgstr "सभी साफ़ करें"
+
+#: src/notifications.c:813
+msgid "Hide pop-ups (urgent ones still show). Everything is kept in this list."
+msgstr ""
 
 #: src/notifications.c:825
 msgid "No notifications"
@@ -255,20 +289,19 @@ msgid ""
 "%s; } #ultimate-global-menubar { border: none; border-bottom: none; box-"
 "shadow: none; background: transparent; background-image: none;    padding: "
 "0px;   margin: 0px; } #ultimate-global-menubar > menuitem {   padding: 2px "
-"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-"
-"btn:hover, button.winck-btn:active, button.winck-btn:checked, button.winck-"
-"btn:focus {   background: transparent; background-color: transparent; "
-"background-image: none;   border: none; border-color: transparent; box-"
-"shadow: none; outline: none;   min-width: 0px; min-height: 0px; padding: "
-"0px; margin: 0px %dpx; } .ultimate-popup-win entry, .ultimate-popup-win "
-"entry placeholder, entry.win11-search-pill {   font-weight: %d; } .ultimate-"
-"popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-"
-"launchpad.background {   border-radius: 0px;   border: none;   box-shadow: "
-"none; } calendar:indeterminate, GtkCalendar:indeterminate, "
-"calendar.view:indeterminate {   color: rgba(0,0,0,0);   background: "
-"transparent;   background-color: transparent;   text-shadow: none; }"
+"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-btn:"
+"hover, button.winck-btn:active, button.winck-btn:checked, button.winck-btn:"
+"focus {   background: transparent; background-color: transparent; background-"
+"image: none;   border: none; border-color: transparent; box-shadow: none; "
+"outline: none;   min-width: 0px; min-height: 0px; padding: 0px; margin: 0px "
+"%dpx; } .ultimate-popup-win entry, .ultimate-popup-win entry placeholder, "
+"entry.win11-search-pill {   font-weight: %d; } .ultimate-popup-win."
+"fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad."
+"background {   border-radius: 0px;   border: none;   box-shadow: none; } "
+"calendar:indeterminate, GtkCalendar:indeterminate, calendar.view:"
+"indeterminate {   color: rgba(0,0,0,0);   background: transparent;   "
+"background-color: transparent;   text-shadow: none; }"
 msgstr ""
-""
 " #ultimate-macos-dock, #ultimate-dock-box {   background: transparent;   "
 "background-color: transparent;   background-image: none;   border: none;   "
 "box-shadow: none;   padding: 0px %dpx; } #ultimate-dock-box button.taskbar-"
@@ -281,1054 +314,1198 @@ msgstr ""
 "%s; } #ultimate-global-menubar { border: none; border-bottom: none; box-"
 "shadow: none; background: transparent; background-image: none;    padding: "
 "0px;   margin: 0px; } #ultimate-global-menubar > menuitem {   padding: 2px "
-"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-"
-"btn:hover, button.winck-btn:active, button.winck-btn:checked, button.winck-"
-"btn:focus {   background: transparent; background-color: transparent; "
-"background-image: none;   border: none; border-color: transparent; box-"
-"shadow: none; outline: none;   min-width: 0px; min-height: 0px; padding: "
-"0px; margin: 0px %dpx; } .ultimate-popup-win entry, .ultimate-popup-win "
-"entry placeholder, entry.win11-search-pill {   font-weight: %d; } .ultimate-"
-"popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-"
-"launchpad.background {   border-radius: 0px;   border: none;   box-shadow: "
-"none; } calendar:indeterminate, GtkCalendar:indeterminate, "
-"calendar.view:indeterminate {   color: rgba(0,0,0,0);   background: "
-"transparent;   background-color: transparent;   text-shadow: none; }"
+"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-btn:"
+"hover, button.winck-btn:active, button.winck-btn:checked, button.winck-btn:"
+"focus {   background: transparent; background-color: transparent; background-"
+"image: none;   border: none; border-color: transparent; box-shadow: none; "
+"outline: none;   min-width: 0px; min-height: 0px; padding: 0px; margin: 0px "
+"%dpx; } .ultimate-popup-win entry, .ultimate-popup-win entry placeholder, "
+"entry.win11-search-pill {   font-weight: %d; } .ultimate-popup-win."
+"fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad."
+"background {   border-radius: 0px;   border: none;   box-shadow: none; } "
+"calendar:indeterminate, GtkCalendar:indeterminate, calendar.view:"
+"indeterminate {   color: rgba(0,0,0,0);   background: transparent;   "
+"background-color: transparent;   text-shadow: none; }"
 
-#: src/shell-plugin.c:1007
+#: src/shell-plugin.c:1009
 #, c-format
 msgid ""
 "button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
-"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-"
-"dot, .ap-icon-btn, scale slider, switch, switch slider { transition-"
-"duration: %dms; transition-timing-function: ease-out; }"
+"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-dot, ."
+"ap-icon-btn, scale slider, switch, switch slider { transition-duration: "
+"%dms; transition-timing-function: ease-out; }"
 msgstr ""
-""
 "button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
-"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-"
-"dot, .ap-icon-btn, scale slider, switch, switch slider { transition-"
-"duration: %dms; transition-timing-function: ease-out; }"
+"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-dot, ."
+"ap-icon-btn, scale slider, switch, switch slider { transition-duration: "
+"%dms; transition-timing-function: ease-out; }"
 
-#: src/shell-plugin.c:1813
+#: src/shell-plugin.c:1815
 msgid "Switch Desktop Shell Paradigm & Log Out?"
 msgstr "डेस्कटॉप शेल शैली बदलें और लॉग आउट करें?"
 
-#: src/shell-plugin.c:1820 src/shell-plugin.c:4908
+#: src/shell-plugin.c:1822 src/shell-plugin.c:4917
 msgid "GNOME Top Bar + Bottom Dock Layout"
 msgstr "GNOME शीर्ष बार + नीचे डॉक विन्यास"
 
-#: src/shell-plugin.c:1822 src/shell-plugin.c:4906
+#: src/shell-plugin.c:1824 src/shell-plugin.c:4915
 msgid "macOS Menu Bar + Bottom Dock Layout"
 msgstr "macOS मेन्यू बार + नीचे डॉक विन्यास"
 
-#: src/shell-plugin.c:1823 src/shell-plugin.c:4907
+#: src/shell-plugin.c:1825 src/shell-plugin.c:4916
 msgid "Windows 11 / 10 / Plasma Taskbar Layout"
 msgstr "Windows 11 / 10 / Plasma टास्कबार विन्यास"
 
-#: src/shell-plugin.c:1828
+#: src/shell-plugin.c:1830
 msgid "_Switch & Log Out"
 msgstr "बदलें और लॉग आउट (_S)"
 
-#: src/shell-plugin.c:2803
+#: src/shell-plugin.c:2812
 #, c-format
 msgid "Range: %s"
 msgstr "सीमा: %s"
 
-#: src/shell-plugin.c:2929 src/shell-plugin.c:3070 src/shell-plugin.c:3083
+#: src/shell-plugin.c:2938 src/shell-plugin.c:3079 src/shell-plugin.c:3092
 msgid "Select an Icon"
 msgstr "एक आइकन चुनें"
 
-#: src/shell-plugin.c:3028
+#: src/shell-plugin.c:3037
 msgid "Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"
 msgstr "आइकन और छवि फ़ाइलें (*.svg, *.png, *.xpm, *.ico)"
 
-#: src/shell-plugin.c:3101
+#: src/shell-plugin.c:3110
 msgid "Select icon from:"
 msgstr "यहाँ से आइकन चुनें:"
 
-#: src/shell-plugin.c:3103
+#: src/shell-plugin.c:3112
 msgid "All Icons (Top 90 Matches)"
 msgstr "सभी आइकन (शीर्ष 90 मिलान)"
 
-#: src/shell-plugin.c:3104
+#: src/shell-plugin.c:3113
 msgid "Application Icons"
 msgstr "अनुप्रयोग आइकन"
 
-#: src/shell-plugin.c:3105
+#: src/shell-plugin.c:3114
 msgid "Distributor Logos, Places & System Icons"
 msgstr "वितरक लोगो, स्थान और सिस्टम आइकन"
 
-#: src/shell-plugin.c:3106
+#: src/shell-plugin.c:3115
 msgid "Category Icons"
 msgstr "श्रेणी आइकन"
 
-#: src/shell-plugin.c:3107
+#: src/shell-plugin.c:3116
 msgid "Action Icons"
 msgstr "क्रिया आइकन"
 
-#: src/shell-plugin.c:3108
+#: src/shell-plugin.c:3117
 msgid "Image Files on Disk (.svg / .png)..."
 msgstr "डिस्क पर छवि फ़ाइलें (.svg / .png)..."
 
-#: src/shell-plugin.c:3114
+#: src/shell-plugin.c:3123
 msgid "Search icon:"
 msgstr "आइकन खोजें:"
 
-#: src/shell-plugin.c:3239
+#: src/shell-plugin.c:3125
+msgid ""
+"Type to filter (e.g. debian, distributor-logo, start-here, launchpad)..."
+msgstr ""
+
+#: src/shell-plugin.c:3248
 msgid "Choose Icon..."
 msgstr "आइकन चुनें..."
 
-#: src/shell-plugin.c:3300
+#: src/shell-plugin.c:3249
+msgid "Open visual icon chooser"
+msgstr ""
+
+#: src/shell-plugin.c:3253
+#, fuzzy
+msgid "Reset to default icon"
+msgstr "“%s” को डिफ़ॉल्ट पर रीसेट करें?"
+
+#: src/shell-plugin.c:3309
 #, c-format
 msgid "Reset “%s” to defaults?"
 msgstr "“%s” को डिफ़ॉल्ट पर रीसेट करें?"
 
-#: src/shell-plugin.c:3300
+#: src/shell-plugin.c:3309
 msgid "this page"
 msgstr "यह पृष्ठ"
 
-#: src/shell-plugin.c:3302
+#: src/shell-plugin.c:3311
 msgid ""
 "Only the settings on this page go back to their defaults. The panel restarts "
 "to apply them."
 msgstr ""
-""
-"केवल इस पृष्ठ की सेटिंग्स डिफ़ॉल्ट पर लौटेंगी। उन्हें लागू करने के लिए पैनल प"
-"ुनः आरंभ होगा।"
+"केवल इस पृष्ठ की सेटिंग्स डिफ़ॉल्ट पर लौटेंगी। उन्हें लागू करने के लिए पैनल पुनः आरंभ होगा।"
 
-#: src/shell-plugin.c:3362
+#: src/shell-plugin.c:3371
 msgid "Couldn't export settings"
 msgstr "सेटिंग्स निर्यात नहीं हो सकीं"
 
-#: src/shell-plugin.c:3800
+#: src/shell-plugin.c:3809
 msgid "Automatic"
 msgstr "स्वचालित"
 
-#: src/shell-plugin.c:4196
+#: src/shell-plugin.c:4200
+msgid "Theme name"
+msgstr ""
+
+#: src/shell-plugin.c:4205
 msgid "Saves the current look, including the GTK, icon and title bar themes."
 msgstr "वर्तमान रूप सहेजता है, जिसमें GTK, आइकन और शीर्षक पट्टी थीम शामिल हैं।"
 
-#: src/shell-plugin.c:4261
+#: src/shell-plugin.c:4270
 #, c-format
 msgid "Dark mode toggle - Dark: <b>%s</b>   Light: <b>%s</b>"
 msgstr "गहरे मोड टॉगल - गहरा: <b>%s</b>   हल्का: <b>%s</b>"
 
-#: src/shell-plugin.c:4262
+#: src/shell-plugin.c:4271
 msgid "plain Dark colours"
 msgstr "सादे गहरे रंग"
 
-#: src/shell-plugin.c:4262
+#: src/shell-plugin.c:4271
 msgid "plain Light colours"
 msgstr "सादे हल्के रंग"
 
-#: src/shell-plugin.c:4360
+#: src/shell-plugin.c:4369
 #, c-format
 msgid "Current look: <b>%s</b>%s"
 msgstr "वर्तमान रूप: <b>%s</b>%s"
 
-#: src/shell-plugin.c:4361
+#: src/shell-plugin.c:4370
 msgid "Current look: <b>your own settings</b>"
 msgstr "वर्तमान रूप: <b>आपकी अपनी सेटिंग्स</b>"
 
-#: src/shell-plugin.c:4386
+#: src/shell-plugin.c:4395
 msgid "Save your look changes to the theme?"
 msgstr "अपने रूप के परिवर्तन थीम में सहेजें?"
 
-#: src/shell-plugin.c:4395
+#: src/shell-plugin.c:4404
 msgid "_Keep Without Saving"
 msgstr "सहेजे बिना रखें (_K)"
 
-#: src/shell-plugin.c:4396
+#: src/shell-plugin.c:4405
 msgid "Save as _New Theme…"
 msgstr "नई थीम के रूप में सहेजें (_N)…"
 
-#: src/shell-plugin.c:4397
+#: src/shell-plugin.c:4406
 msgid "_Save to Theme"
 msgstr "थीम में सहेजें (_S)"
 
-#: src/shell-plugin.c:4493
+#: src/shell-plugin.c:4451
+msgid "<b>Shell Theme</b>"
+msgstr ""
+
+#: src/shell-plugin.c:4502
 msgid ""
 "A theme holds the look only: colours, transparency, fonts, shapes, "
 "indicators, and the GTK, icon and title bar themes. Panel heights, layout "
 "and behaviour are not changed."
 msgstr ""
-""
-"थीम केवल रूप रखती है: रंग, पारदर्शिता, फ़ॉन्ट, आकार, संकेतक, तथा GT"
-"K, आइकन और शीर्षक पट्टी थीम। पैनल की ऊँचाई, विन्यास और व्यवहार नहीं बदलते।"
-""
+"थीम केवल रूप रखती है: रंग, पारदर्शिता, फ़ॉन्ट, आकार, संकेतक, तथा GTK, आइकन और शीर्षक "
+"पट्टी थीम। पैनल की ऊँचाई, विन्यास और व्यवहार नहीं बदलते।"
 
-#: src/shell-plugin.c:4507
+#: src/shell-plugin.c:4516
 msgid "Colours:"
 msgstr "रंग:"
 
-#: src/shell-plugin.c:4509
+#: src/shell-plugin.c:4518
 msgid "Follow GTK theme"
 msgstr "GTK थीम का पालन करें"
 
-#: src/shell-plugin.c:4510
+#: src/shell-plugin.c:4519
 msgid "Light"
 msgstr "हल्का"
 
-#: src/shell-plugin.c:4511
+#: src/shell-plugin.c:4520
 msgid "Dark"
 msgstr "गहरा"
 
-#: src/shell-plugin.c:4512
+#: src/shell-plugin.c:4521
 msgid "Custom"
 msgstr "कस्टम"
 
-#: src/shell-plugin.c:4525
+#: src/shell-plugin.c:4534
 msgid ""
 "Follow GTK theme uses your GTK theme's colours. Light, Dark and Custom give "
 "the panel, dock, popups, menus and this window one palette. Every colour "
 "picker has a transparency slider."
 msgstr ""
-""
-"GTK थीम का पालन करें आपकी GTK थीम के रंगों का उपयोग करता है। हल्का, गहरा और "
-"कस्टम पैनल, डॉक, पॉपअप, मेन्यू और इस विंडो को एक ही पैलेट देते हैं। हर रं"
-"ग चयनकर्ता में पारदर्शिता स्लाइडर है।"
+"GTK थीम का पालन करें आपकी GTK थीम के रंगों का उपयोग करता है। हल्का, गहरा और कस्टम "
+"पैनल, डॉक, पॉपअप, मेन्यू और इस विंडो को एक ही पैलेट देते हैं। हर रंग चयनकर्ता में पारदर्शिता "
+"स्लाइडर है।"
 
-#: src/shell-plugin.c:4531
+#: src/shell-plugin.c:4540
 msgid "Panel & dock opacity (10 – 100 %):"
 msgstr "पैनल और डॉक की अपारदर्शिता (10 – 100 %):"
 
-#: src/shell-plugin.c:4533
+#: src/shell-plugin.c:4542
 msgid "Popups & menus opacity (20 – 100 %):"
 msgstr "पॉपअप और मेन्यू की अपारदर्शिता (20 – 100 %):"
 
-#: src/shell-plugin.c:4543
+#: src/shell-plugin.c:4552
 msgid "GTK theme:"
 msgstr "GTK थीम:"
 
-#: src/shell-plugin.c:4547
+#: src/shell-plugin.c:4556
 msgid "Icon theme:"
 msgstr "आइकन थीम:"
 
-#: src/shell-plugin.c:4551
+#: src/shell-plugin.c:4560
 msgid "Window title bar style:"
 msgstr "विंडो शीर्षक पट्टी शैली:"
 
-#: src/shell-plugin.c:4556
+#: src/shell-plugin.c:4565
 msgid "Shell font:"
 msgstr "शेल फ़ॉन्ट:"
 
-#: src/shell-plugin.c:4559 src/windowck.c:533 src/windowck.c:537
+#: src/shell-plugin.c:4568 src/windowck.c:533 src/windowck.c:537
 msgid "Default"
 msgstr "डिफ़ॉल्ट"
 
-#: src/shell-plugin.c:4566
+#: src/shell-plugin.c:4575
 msgid ""
 "Corner radius of panel buttons and popups (-1 = theme default, 0 – 24 px):"
-msgstr ""
-""
-"पैनल बटन और पॉपअप की कोने की त्रिज्या (-1 = थीम डिफ़ॉल्ट, 0 – 24 px):"
+msgstr "पैनल बटन और पॉपअप की कोने की त्रिज्या (-1 = थीम डिफ़ॉल्ट, 0 – 24 px):"
 
-#: src/shell-plugin.c:4568
+#: src/shell-plugin.c:4577
 msgid "Shadow under popups and menus"
 msgstr "पॉपअप और मेन्यू के नीचे छाया"
 
-#: src/shell-plugin.c:4572
+#: src/shell-plugin.c:4581
 msgid "Popup border width (-1 = theme default, 0 – 4 px):"
 msgstr "पॉपअप किनारे की चौड़ाई (-1 = थीम डिफ़ॉल्ट, 0 – 4 px):"
 
-#: src/shell-plugin.c:4575
+#: src/shell-plugin.c:4584
 msgid ""
 "Hide the panel's own frame (removes the edge line, needed for rounded "
 "corners)"
-msgstr ""
-""
-"पैनल का अपना ढाँचा छिपाएँ (किनारे की रेखा हटा देता है, गोल कोनों के लि"
-"ए आवश्यक)"
+msgstr "पैनल का अपना ढाँचा छिपाएँ (किनारे की रेखा हटा देता है, गोल कोनों के लिए आवश्यक)"
 
-#: src/shell-plugin.c:4579
+#: src/shell-plugin.c:4588
 msgid "Shadow under the panel (needs the compositor)"
 msgstr "पैनल के नीचे छाया (कंपोज़िटर आवश्यक)"
 
-#: src/shell-plugin.c:4583
+#: src/shell-plugin.c:4592
 msgid ""
 "Let maximized windows fill the screen (terminals no longer stop short of the "
 "panel)"
-msgstr ""
-""
-"अधिकतम की गई विंडो को पूरी स्क्रीन भरने दें (टर्मिनल अब पैनल से पहले नहीं रुक"
-"ेंगे)"
+msgstr "अधिकतम की गई विंडो को पूरी स्क्रीन भरने दें (टर्मिनल अब पैनल से पहले नहीं रुकेंगे)"
 
-#: src/shell-plugin.c:4589
+#: src/shell-plugin.c:4593
+msgid ""
+"Terminals ask to be sized in whole text rows, which leaves a gap when "
+"maximized. The shell lifts that, so they fill the space; the rest becomes a "
+"few pixels of padding."
+msgstr ""
+
+#: src/shell-plugin.c:4598
 msgid "Top bar height, macOS layout (22 – 48 px):"
 msgstr "शीर्ष बार की ऊँचाई, macOS विन्यास (22 – 48 px):"
 
-#: src/shell-plugin.c:4591
+#: src/shell-plugin.c:4600
 msgid "Taskbar height, Windows layout (32 – 64 px):"
 msgstr "टास्कबार की ऊँचाई, Windows विन्यास (32 – 64 px):"
 
-#: src/shell-plugin.c:4594
+#: src/shell-plugin.c:4603
 msgid "Panel length (%):"
 msgstr "पैनल की लंबाई (%):"
 
-#: src/shell-plugin.c:4627
+#: src/shell-plugin.c:4615
+msgid ""
+"Set the panel length as a percentage of the screen width. The panel remains "
+"centered."
+msgstr ""
+
+#: src/shell-plugin.c:4636
 msgid ""
 "These settings apply to the macOS layout. You can switch layouts on the "
 "General page."
-msgstr ""
-""
-"ये सेटिंग्स macOS विन्यास पर लागू होती हैं। आप सामान्य पृष्ठ पर विन्यास "
-"बदल सकते हैं।"
+msgstr "ये सेटिंग्स macOS विन्यास पर लागू होती हैं। आप सामान्य पृष्ठ पर विन्यास बदल सकते हैं।"
 
-#: src/shell-plugin.c:4628
+#: src/shell-plugin.c:4637
 msgid ""
 "These settings apply to the Windows layout. You can switch layouts on the "
 "General page."
 msgstr ""
-""
-"ये सेटिंग्स Windows विन्यास पर लागू होती हैं। आप सामान्य पृष्ठ पर विन्यास "
-"बदल सकते हैं।"
+"ये सेटिंग्स Windows विन्यास पर लागू होती हैं। आप सामान्य पृष्ठ पर विन्यास बदल सकते हैं।"
 
-#: src/shell-plugin.c:4639
+#: src/shell-plugin.c:4648
 msgid "Reset This Page"
 msgstr "यह पृष्ठ रीसेट करें"
 
-#: src/shell-plugin.c:4854
+#: src/shell-plugin.c:4837
+#, fuzzy
+msgid "Search settings…"
+msgstr "मेन्यू खोजें…"
+
+#: src/shell-plugin.c:4863
 msgid "Taskbar style (Windows layout):"
 msgstr "टास्कबार शैली (Windows विन्यास):"
 
-#: src/shell-plugin.c:4856
+#: src/shell-plugin.c:4865
 msgid "Windows 11 (Rounded Card + Bottom Pill)"
 msgstr "Windows 11 (गोल कार्ड + नीचे पिल)"
 
-#: src/shell-plugin.c:4857
+#: src/shell-plugin.c:4866
 msgid "Windows 10 (Full-Width Bottom Accent Line)"
 msgstr "Windows 10 (पूरी चौड़ाई की निचली एक्सेंट रेखा)"
 
-#: src/shell-plugin.c:4858
+#: src/shell-plugin.c:4867
 msgid "KDE Plasma (Top Edge Accent Line + Glow)"
 msgstr "KDE Plasma (शीर्ष किनारे पर एक्सेंट रेखा + चमक)"
 
-#: src/shell-plugin.c:4859 src/shell-plugin.c:4872 src/systray.c:3611
+#: src/shell-plugin.c:4868 src/shell-plugin.c:4881 src/systray.c:3611
+#: src/windowck.c:281 src/windowck.c:284 src/windowck.c:288
 msgid "None"
 msgstr "कोई नहीं"
 
-#: src/shell-plugin.c:4866
+#: src/shell-plugin.c:4875
 msgid "Dock style (macOS layout):"
 msgstr "डॉक शैली (macOS विन्यास):"
 
-#: src/shell-plugin.c:4868
+#: src/shell-plugin.c:4877
 msgid "macOS Dot"
 msgstr "macOS बिंदु"
 
-#: src/shell-plugin.c:4869
+#: src/shell-plugin.c:4878
 msgid "Pill (wider when active)"
 msgstr "पिल (सक्रिय होने पर चौड़ा)"
 
-#: src/shell-plugin.c:4870
+#: src/shell-plugin.c:4879
 msgid "One Dot per Window (up to 3)"
 msgstr "प्रति विंडो एक बिंदु (अधिकतम 3)"
 
-#: src/shell-plugin.c:4871
+#: src/shell-plugin.c:4880
 msgid "Line"
 msgstr "रेखा"
 
-#: src/shell-plugin.c:4878
+#: src/shell-plugin.c:4887
 msgid "Show the indicator on open apps that are not focused"
 msgstr "खुले पर ध्यान न पाए ऐप्स पर संकेतक दिखाएँ"
 
-#: src/shell-plugin.c:4883
+#: src/shell-plugin.c:4892
 msgid "Pulse orange on apps that need attention"
 msgstr "ध्यान देने योग्य ऐप्स पर नारंगी स्पंदन"
 
-#: src/shell-plugin.c:4919
+#: src/shell-plugin.c:4910
+#, fuzzy
+msgid "<b>Desktop Shell Paradigm</b>"
+msgstr "डेस्कटॉप शेल शैली बदलें और लॉग आउट करें?"
+
+#: src/shell-plugin.c:4923
+msgid "<b>Windows Taskbar Customization</b>"
+msgstr ""
+
+#: src/shell-plugin.c:4928
 msgid "Panel Layout:"
 msgstr "पैनल विन्यास:"
 
-#: src/shell-plugin.c:4922
+#: src/shell-plugin.c:4931
 msgid "Classic: Start + Taskbar left · Workspaces + Tray + Clock right"
 msgstr "क्लासिक: स्टार्ट + टास्कबार बाएँ · कार्यक्षेत्र + ट्रे + घड़ी दाएँ"
 
-#: src/shell-plugin.c:4923
+#: src/shell-plugin.c:4932
 msgid "Workspaces left · Start + Taskbar center · Tray + Clock right"
 msgstr "कार्यक्षेत्र बाएँ · स्टार्ट + टास्कबार केंद्र · ट्रे + घड़ी दाएँ"
 
-#: src/shell-plugin.c:4924
+#: src/shell-plugin.c:4933
 msgid "Start + Workspaces left · Taskbar center · Tray + Clock right"
 msgstr "स्टार्ट + कार्यक्षेत्र बाएँ · टास्कबार केंद्र · ट्रे + घड़ी दाएँ"
 
-#: src/shell-plugin.c:4925
+#: src/shell-plugin.c:4934
 msgid "Windows 11: Start + Taskbar center · Workspaces + Tray + Clock right"
 msgstr "Windows 11: स्टार्ट + टास्कबार केंद्र · कार्यक्षेत्र + ट्रे + घड़ी दाएँ"
 
-#: src/shell-plugin.c:4931
+#: src/shell-plugin.c:4940
 msgid "Show live window thumbnails on taskbar hover (Windows layout)"
 msgstr "टास्कबार पर होवर करते समय लाइव विंडो थंबनेल दिखाएँ (Windows विन्यास)"
 
-#: src/shell-plugin.c:4937
+#: src/shell-plugin.c:4946
 msgid "Middle-Click on Taskbar/Dock Icon:"
 msgstr "टास्कबार/डॉक आइकन पर मध्य-क्लिक:"
 
-#: src/shell-plugin.c:4939
+#: src/shell-plugin.c:4948
 msgid "Launch New App Instance"
 msgstr "ऐप का नया इंस्टेंस लॉन्च करें"
 
-#: src/shell-plugin.c:4940
+#: src/shell-plugin.c:4949
 msgid "Close App Window"
 msgstr "ऐप विंडो बंद करें"
 
-#: src/shell-plugin.c:4946
+#: src/shell-plugin.c:4955
 msgid "Taskbar Icon Size (16 – 48 px):"
 msgstr "टास्कबार आइकन का आकार (16 – 48 px):"
 
-#: src/shell-plugin.c:4948
+#: src/shell-plugin.c:4957
 msgid "Taskbar Icon Spacing (0 – 20 px):"
 msgstr "टास्कबार आइकनों के बीच अंतराल (0 – 20 px):"
 
-#: src/shell-plugin.c:4950
+#: src/shell-plugin.c:4959
 msgid "Taskbar Icon Padding (0 – 14 px):"
 msgstr "टास्कबार आइकन पैडिंग (0 – 14 px):"
 
-#: src/shell-plugin.c:4954
+#: src/shell-plugin.c:4963
 msgid "Show Notification Bell & History Center Icon"
 msgstr "सूचना घंटी और इतिहास केंद्र आइकन दिखाएँ"
 
-#: src/shell-plugin.c:4959
+#: src/shell-plugin.c:4968
 msgid "Show 'Show Desktop' Corner Strip (Windows Mode)"
 msgstr "'डेस्कटॉप दिखाएँ' कोना पट्टी दिखाएँ (Windows मोड)"
 
-#: src/shell-plugin.c:4976
+#: src/shell-plugin.c:4980
+msgid "<b>macOS Dock Customization</b>"
+msgstr ""
+
+#: src/shell-plugin.c:4985
 msgid "Dock Style:"
 msgstr "डॉक शैली:"
 
-#: src/shell-plugin.c:4978
+#: src/shell-plugin.c:4987
 msgid "macOS Dock (floating, magnification)"
 msgstr "macOS डॉक (तैरता हुआ, आवर्धन)"
 
-#: src/shell-plugin.c:4979
+#: src/shell-plugin.c:4988
 msgid "Ubuntu Dock (left edge, full height, no zoom)"
 msgstr "Ubuntu डॉक (बायाँ किनारा, पूरी ऊँचाई, ज़ूम नहीं)"
 
-#: src/shell-plugin.c:4985
+#: src/shell-plugin.c:4994
 msgid "Dock Screen Position:"
 msgstr "स्क्रीन पर डॉक की स्थिति:"
 
-#: src/shell-plugin.c:4987
+#: src/shell-plugin.c:4996
 msgid "Bottom of Screen"
 msgstr "स्क्रीन के नीचे"
 
-#: src/shell-plugin.c:4988
+#: src/shell-plugin.c:4997
 msgid "Left of Screen"
 msgstr "स्क्रीन के बाएँ"
 
-#: src/shell-plugin.c:4989
+#: src/shell-plugin.c:4998
 msgid "Right of Screen"
 msgstr "स्क्रीन के दाएँ"
 
-#: src/shell-plugin.c:4996
+#: src/shell-plugin.c:5005
 msgid "Dock Auto-Hide Behavior:"
 msgstr "डॉक स्वतः-छिपाने का व्यवहार:"
 
-#: src/shell-plugin.c:4998
+#: src/shell-plugin.c:5007
 msgid "Always Visible (Reserves Screen Space / Never Covered)"
 msgstr "सदैव दृश्यमान (स्क्रीन स्थान सुरक्षित रखता है / कभी नहीं ढका जाता)"
 
-#: src/shell-plugin.c:4999
+#: src/shell-plugin.c:5008
 msgid "Intelligent Auto-Hide (Hide When Overlapped)"
 msgstr "बुद्धिमान स्वतः-छिपाव (ओवरलैप होने पर छिपाएँ)"
 
-#: src/shell-plugin.c:5000
+#: src/shell-plugin.c:5009
 msgid "Always Auto-Hide (Show on Edge Hover)"
 msgstr "सदैव स्वतः-छिपाएँ (किनारे पर होवर करने पर दिखाएँ)"
 
-#: src/shell-plugin.c:5006
+#: src/shell-plugin.c:5015
 msgid "Dock Auto-Hide Delay (1 – 60 sec):"
 msgstr "डॉक स्वतः-छिपाने में विलंब (1 – 60 सेकंड):"
 
-#: src/shell-plugin.c:5009
+#: src/shell-plugin.c:5018
 msgid "Show App Title Pill on Dock Hover"
 msgstr "डॉक पर होवर करने पर ऐप शीर्षक पिल दिखाएँ"
 
-#: src/shell-plugin.c:5014
+#: src/shell-plugin.c:5023
 msgid "Dock Icon Size (24 – 64 px):"
 msgstr "डॉक आइकन का आकार (24 – 64 px):"
 
-#: src/shell-plugin.c:5016
+#: src/shell-plugin.c:5025
 msgid "Dock Background Opacity (15 – 100 %):"
 msgstr "डॉक पृष्ठभूमि की अपारदर्शिता (15 – 100 %):"
 
-#: src/shell-plugin.c:5018
+#: src/shell-plugin.c:5027
 msgid "Dock Border Thickness (0 – 8 px):"
 msgstr "डॉक किनारे की मोटाई (0 – 8 px):"
 
-#: src/shell-plugin.c:5022
+#: src/shell-plugin.c:5031
 msgid "Dock Border Color:"
 msgstr "डॉक किनारे का रंग:"
 
-#: src/shell-plugin.c:5032
+#: src/shell-plugin.c:5041
 msgid "Dock Border Opacity (0 – 100 %):"
 msgstr "डॉक किनारे की अपारदर्शिता (0 – 100 %):"
 
-#: src/shell-plugin.c:5034
+#: src/shell-plugin.c:5043
 msgid "Dock Rounded Border Radius (0 – 32 px):"
 msgstr "डॉक के गोल किनारे की त्रिज्या (0 – 32 px):"
 
-#: src/shell-plugin.c:5036
+#: src/shell-plugin.c:5045
 msgid "Dock Horizontal Icon Padding (0 – 32 px):"
 msgstr "डॉक आइकन की क्षैतिज पैडिंग (0 – 32 px):"
 
-#: src/shell-plugin.c:5038
+#: src/shell-plugin.c:5047
 msgid "Dock Vertical Icon Padding (0 – 20 px):"
 msgstr "डॉक आइकन की लंबवत पैडिंग (0 – 20 px):"
 
-#: src/shell-plugin.c:5040
+#: src/shell-plugin.c:5049
 msgid "Dock Icon Peak Zoom Scale (115 – 200 %):"
 msgstr "डॉक आइकन का चरम ज़ूम पैमाना (115 – 200 %):"
 
-#: src/shell-plugin.c:5042
+#: src/shell-plugin.c:5051
 msgid "Dock Distance from Screen Edge (0 – 64 px):"
 msgstr "डॉक की स्क्रीन किनारे से दूरी (0 – 64 px):"
 
-#: src/shell-plugin.c:5045
+#: src/shell-plugin.c:5054
 msgid "Enable Icon & Dock Drop Shadow"
 msgstr "आइकन और डॉक की ड्रॉप छाया सक्षम करें"
 
-#: src/shell-plugin.c:5050
+#: src/shell-plugin.c:5059
 msgid "Enable Dock Icon Magnification on Hover"
 msgstr "होवर पर डॉक आइकन का आवर्धन सक्षम करें"
 
-#: src/shell-plugin.c:5055
+#: src/shell-plugin.c:5064
 msgid "Expand Dock to Full Screen Width (Panel Mode)"
 msgstr "डॉक को पूरी स्क्रीन चौड़ाई तक फैलाएँ (पैनल मोड)"
 
-#: src/shell-plugin.c:5061
+#: src/shell-plugin.c:5070
 msgid "Full-Width Dock Icon Layout:"
 msgstr "पूरी चौड़ाई वाले डॉक का आइकन विन्यास:"
 
-#: src/shell-plugin.c:5063
+#: src/shell-plugin.c:5072
 msgid "1. Launchpad + Icons + Trash Centered"
 msgstr "1. लॉन्चपैड + आइकन + रद्दी केंद्र में"
 
-#: src/shell-plugin.c:5064
+#: src/shell-plugin.c:5073
 msgid "2. Launchpad + Icons Centered, Trash on Right"
 msgstr "2. लॉन्चपैड + आइकन केंद्र में, रद्दी दाएँ"
 
-#: src/shell-plugin.c:5065
+#: src/shell-plugin.c:5074
 msgid "3. Launchpad on Left, Icons Centered, Trash on Right"
 msgstr "3. लॉन्चपैड बाएँ, आइकन केंद्र में, रद्दी दाएँ"
 
-#: src/shell-plugin.c:5066
+#: src/shell-plugin.c:5075
 msgid "4. Launchpad + Icons on Left, Trash on Right"
 msgstr "4. लॉन्चपैड + आइकन बाएँ, रद्दी दाएँ"
 
-#: src/shell-plugin.c:5079
+#: src/shell-plugin.c:5088
 msgid "Custom Top-Bar System Menu Icon:"
 msgstr "कस्टम शीर्ष बार सिस्टम मेन्यू आइकन:"
 
-#: src/shell-plugin.c:5085
+#: src/shell-plugin.c:5094
 msgid "Top-Bar System Menu Icon Size (12 – 36 px):"
 msgstr "शीर्ष बार सिस्टम मेन्यू आइकन का आकार (12 – 36 px):"
 
-#: src/shell-plugin.c:5088
+#: src/shell-plugin.c:5097
 msgid "Custom Launchpad Dock Icon:"
 msgstr "कस्टम लॉन्चपैड डॉक आइकन:"
 
-#: src/shell-plugin.c:5095
+#: src/shell-plugin.c:5104
 msgid "Show Trash Bin Icon on Dock"
 msgstr "डॉक पर रद्दी टोकरी आइकन दिखाएँ"
 
-#: src/shell-plugin.c:5107
+#: src/shell-plugin.c:5112
+msgid "<b>Window Buttons (– + ×) on the Top Bar</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5116
 msgid "Enable Windowck Buttons on Top Bar (macOS Mode)"
 msgstr "शीर्ष बार पर Windowck बटन सक्षम करें (macOS मोड)"
 
-#: src/shell-plugin.c:5113
+#: src/shell-plugin.c:5122
 msgid "Window Buttons Side:"
 msgstr "विंडो बटनों का किनारा:"
 
-#: src/shell-plugin.c:5115
+#: src/shell-plugin.c:5124
 msgid "Left (macOS) · after the Apple menu"
 msgstr "बाएँ (macOS) · Apple मेन्यू के बाद"
 
-#: src/shell-plugin.c:5116
+#: src/shell-plugin.c:5125
 msgid "Right (Windows) · far right of the top bar"
 msgstr "दाएँ (Windows) · शीर्ष बार के दूर दाएँ"
 
-#: src/shell-plugin.c:5122
+#: src/shell-plugin.c:5131
 msgid "Also move every window's title-bar buttons to the same side"
 msgstr "हर विंडो के शीर्षक पट्टी बटन भी उसी किनारे ले जाएँ"
 
-#: src/shell-plugin.c:5128
+#: src/shell-plugin.c:5133
+msgid "Off: your own XFCE window-button setting is restored and left alone."
+msgstr ""
+
+#: src/shell-plugin.c:5137
 msgid "Windowck Button Size (12 – 32 px):"
 msgstr "Windowck बटन का आकार (12 – 32 px):"
 
-#: src/shell-plugin.c:5130
+#: src/shell-plugin.c:5139
 msgid "Windowck Horizontal Button Padding (0 – 16 px):"
 msgstr "Windowck बटन की क्षैतिज पैडिंग (0 – 16 px):"
 
-#: src/shell-plugin.c:5150
+#: src/shell-plugin.c:5154
+msgid "<b>Start Menu / Application Launcher Style</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5159
 msgid "Super (Windows) key opens the Start menu"
 msgstr "Super (Windows) कुंजी स्टार्ट मेन्यू खोलती है"
 
-#: src/shell-plugin.c:5158 src/shell-plugin.c:5358
+#: src/shell-plugin.c:5160
+msgid ""
+"Binds Super to the start menu in Keyboard Shortcuts. A previous Super "
+"binding is restored when this is off."
+msgstr ""
+
+#: src/shell-plugin.c:5167 src/shell-plugin.c:5367
 msgid "List"
 msgstr "सूची"
 
-#: src/shell-plugin.c:5159
+#: src/shell-plugin.c:5168
 msgid "Classic"
 msgstr "क्लासिक"
 
-#: src/shell-plugin.c:5160
+#: src/shell-plugin.c:5169
 msgid "Modern"
 msgstr "आधुनिक"
 
-#: src/shell-plugin.c:5161
+#: src/shell-plugin.c:5170
 msgid "Categories"
 msgstr "श्रेणियाँ"
 
-#: src/shell-plugin.c:5163
+#: src/shell-plugin.c:5172
 msgid "Tiles"
 msgstr "टाइल्स"
 
-#: src/shell-plugin.c:5164
+#: src/shell-plugin.c:5173
 msgid "App Grid"
 msgstr "ऐप ग्रिड"
 
-#: src/shell-plugin.c:5179
+#: src/shell-plugin.c:5188
 msgid "Start Button Display (Windows Mode):"
 msgstr "स्टार्ट बटन प्रदर्शन (Windows मोड):"
 
-#: src/shell-plugin.c:5181 src/shell-plugin.c:5278
+#: src/shell-plugin.c:5190 src/shell-plugin.c:5287
 msgid "Icon + Label"
 msgstr "आइकन + लेबल"
 
-#: src/shell-plugin.c:5182 src/shell-plugin.c:5279
+#: src/shell-plugin.c:5191 src/shell-plugin.c:5288
 msgid "Icon Only"
 msgstr "केवल आइकन"
 
-#: src/shell-plugin.c:5183 src/shell-plugin.c:5280
+#: src/shell-plugin.c:5192 src/shell-plugin.c:5289
 msgid "Label Only"
 msgstr "केवल लेबल"
 
-#: src/shell-plugin.c:5190
+#: src/shell-plugin.c:5199
 msgid "Start Button Text Label:"
 msgstr "स्टार्ट बटन टेक्स्ट लेबल:"
 
-#: src/shell-plugin.c:5198
+#: src/shell-plugin.c:5207
 msgid "Custom Start Button Icon (Windows Mode):"
 msgstr "कस्टम स्टार्ट बटन आइकन (Windows मोड):"
 
-#: src/shell-plugin.c:5204
+#: src/shell-plugin.c:5213
 msgid "Start Button Icon Size (Windows Mode, 14 – 48 px):"
 msgstr "स्टार्ट बटन आइकन का आकार (Windows मोड, 14 – 48 px):"
 
-#: src/shell-plugin.c:5206
+#: src/shell-plugin.c:5215
 msgid "Start Menu Background Opacity (20 – 100 %):"
 msgstr "स्टार्ट मेन्यू पृष्ठभूमि की अपारदर्शिता (20 – 100 %):"
 
-#: src/shell-plugin.c:5216
+#: src/shell-plugin.c:5221
+msgid "<b>Selected Style Layout &amp; Sizing Options</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5225
 msgid ""
 "Resize the menu by dragging any of its edges or the ╬ corner; the size is "
 "saved for each style.\n"
 "The Fullscreen style fills the screen but leaves your panel visible, so it "
 "can't be resized."
 msgstr ""
-""
-"किसी भी किनारे या ╬ कोने को खींचकर मेन्यू का आकार बदलें; प्रत्येक शैली के "
-"लिए आकार सहेजा जाता है।"
-"\nफ़ुलस्क्रीन शैली स्क्रीन भर देती है पर आपका पैनल दिखता रहता है, इसलिए इसका"
-" आकार नहीं बदला जा सकता।"
+"किसी भी किनारे या ╬ कोने को खींचकर मेन्यू का आकार बदलें; प्रत्येक शैली के लिए आकार सहेजा "
+"जाता है।\n"
+"फ़ुलस्क्रीन शैली स्क्रीन भर देती है पर आपका पैनल दिखता रहता है, इसलिए इसका आकार नहीं "
+"बदला जा सकता।"
 
-#: src/shell-plugin.c:5226
+#: src/shell-plugin.c:5235
 msgid "Application List Icon Size (16 – 48 px):"
 msgstr "अनुप्रयोग सूची आइकन का आकार (16 – 48 px):"
 
-#: src/shell-plugin.c:5230
+#: src/shell-plugin.c:5239
 msgid "Pinned / Grid Icon Size (24 – 72 px):"
 msgstr "पिन किए / ग्रिड आइकन का आकार (24 – 72 px):"
 
-#: src/shell-plugin.c:5234
+#: src/shell-plugin.c:5243
 msgid "Grid Columns (3 – 10 columns):"
 msgstr "ग्रिड स्तंभ (3 – 10 स्तंभ):"
 
-#: src/shell-plugin.c:5238
+#: src/shell-plugin.c:5247
 msgid "Launchpad Fullscreen Rows (2 – 8 rows):"
 msgstr "लॉन्चपैड फ़ुलस्क्रीन पंक्तियाँ (2 – 8 पंक्तियाँ):"
 
-#: src/shell-plugin.c:5242
+#: src/shell-plugin.c:5251
 msgid "Application Label Font Size (8 – 16 pt):"
 msgstr "अनुप्रयोग लेबल फ़ॉन्ट का आकार (8 – 16 pt):"
 
-#: src/shell-plugin.c:5246
+#: src/shell-plugin.c:5255
 msgid "Search Bar Position:"
 msgstr "खोज बार की स्थिति:"
 
-#: src/shell-plugin.c:5248
+#: src/shell-plugin.c:5257
 msgid "Default for Style"
 msgstr "शैली के लिए डिफ़ॉल्ट"
 
-#: src/shell-plugin.c:5249
+#: src/shell-plugin.c:5258
 msgid "Top of Menu"
 msgstr "मेन्यू के ऊपर"
 
-#: src/shell-plugin.c:5250
+#: src/shell-plugin.c:5259
 msgid "Bottom of Menu"
 msgstr "मेन्यू के नीचे"
 
-#: src/shell-plugin.c:5256
+#: src/shell-plugin.c:5265
 msgid "Show Application Descriptions Under App Names"
 msgstr "ऐप नामों के नीचे अनुप्रयोग विवरण दिखाएँ"
 
-#: src/shell-plugin.c:5261
+#: src/shell-plugin.c:5270
 msgid "Show pinned tiles (Windows 10 menu)"
 msgstr "पिन की गई टाइल्स दिखाएँ (Windows 10 मेन्यू)"
 
-#: src/shell-plugin.c:5276
+#: src/shell-plugin.c:5272
+msgid ""
+"Off: just the A–Z list, a narrow menu like Windows 10 with no tiles pinned."
+msgstr ""
+
+#: src/shell-plugin.c:5280
+msgid "<b>Category Sidebar / Filter Bar Options</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5285
 msgid "Category Button Display Mode:"
 msgstr "श्रेणी बटन प्रदर्शन मोड:"
 
-#: src/shell-plugin.c:5286
+#: src/shell-plugin.c:5295
 msgid "Category Icon Size (14 – 36 px):"
 msgstr "श्रेणी आइकन का आकार (14 – 36 px):"
 
-#: src/shell-plugin.c:5288
+#: src/shell-plugin.c:5297
 msgid "Category Font Size (8 – 16 pt):"
 msgstr "श्रेणी फ़ॉन्ट का आकार (8 – 16 pt):"
 
-#: src/shell-plugin.c:5291
+#: src/shell-plugin.c:5300
 msgid "Category Font Weight:"
 msgstr "श्रेणी फ़ॉन्ट का मोटापन:"
 
-#: src/shell-plugin.c:5293 src/shell-plugin.c:5321 src/shell-plugin.c:5503
+#: src/shell-plugin.c:5302 src/shell-plugin.c:5330 src/shell-plugin.c:5512
+#: src/shell-plugin.c:5524
 msgid "Regular"
 msgstr "सामान्य"
 
-#: src/shell-plugin.c:5294 src/shell-plugin.c:5322 src/shell-plugin.c:5504
+#: src/shell-plugin.c:5303 src/shell-plugin.c:5331 src/shell-plugin.c:5513
+#: src/shell-plugin.c:5525 src/start-menu.c:3667
 msgid "Medium"
 msgstr "मध्यम"
 
-#: src/shell-plugin.c:5295 src/shell-plugin.c:5323 src/shell-plugin.c:5505
+#: src/shell-plugin.c:5304 src/shell-plugin.c:5332 src/shell-plugin.c:5514
+#: src/shell-plugin.c:5526
 msgid "Bold"
 msgstr "मोटा"
 
-#: src/shell-plugin.c:5301
+#: src/shell-plugin.c:5310
 msgid "Category Item Spacing (0 – 14 px):"
 msgstr "श्रेणी आइटम का अंतराल (0 – 14 px):"
 
-#: src/shell-plugin.c:5304
+#: src/shell-plugin.c:5313
 msgid "Switch Categories Automatically on Mouse Hover"
 msgstr "माउस होवर पर श्रेणियाँ स्वतः बदलें"
 
-#: src/shell-plugin.c:5319
+#: src/shell-plugin.c:5323
+msgid "<b>Windows 7 Right-Pane Places &amp; System Shortcuts</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5328
 msgid "Shortcuts / Places Font Weight:"
 msgstr "शॉर्टकट / स्थान फ़ॉन्ट का मोटापन:"
 
-#: src/shell-plugin.c:5349
+#: src/shell-plugin.c:5358
 msgid "Show Generic Application Names Instead of Package Names"
 msgstr "पैकेज नामों के बजाय सामान्य अनुप्रयोग नाम दिखाएँ"
 
-#: src/shell-plugin.c:5356
+#: src/shell-plugin.c:5365
 msgid "Whisker Menu: show applications as"
 msgstr "व्हिस्कर मेन्यू: अनुप्रयोग इस रूप में दिखाएँ"
 
-#: src/shell-plugin.c:5359
+#: src/shell-plugin.c:5368
 msgid "Icons (grid)"
 msgstr "आइकन (ग्रिड)"
 
-#: src/shell-plugin.c:5365
+#: src/shell-plugin.c:5374
 msgid "Show Recent & Recommended (most used and newly installed apps)"
 msgstr "हाल ही के और अनुशंसित दिखाएँ (सर्वाधिक प्रयुक्त और नव स्थापित ऐप)"
 
-#: src/shell-plugin.c:5367
+#: src/shell-plugin.c:5376
 msgid "Include recent files"
 msgstr "हालिया फ़ाइलें शामिल करें"
 
-#: src/shell-plugin.c:5374
+#: src/shell-plugin.c:5383
 msgid "Clear App History"
 msgstr "ऐप इतिहास साफ़ करें"
 
 #: src/shell-plugin.c:5384
+msgid "Forget how often apps were opened (used for \"Most used\")"
+msgstr ""
+
+#: src/shell-plugin.c:5393
 msgid "Enable Highlight Hover Effect on Menu Items"
 msgstr "मेन्यू आइटम पर हाइलाइट होवर प्रभाव सक्षम करें"
 
-#: src/shell-plugin.c:5390
+#: src/shell-plugin.c:5399
 msgid "Show User Avatar & Profile Header in Start Menu"
 msgstr "स्टार्ट मेन्यू में उपयोगकर्ता अवतार और प्रोफ़ाइल शीर्षलेख दिखाएँ"
 
-#: src/shell-plugin.c:5422
+#: src/shell-plugin.c:5426
+msgid "<b>Clock &amp; Calendar Flyout Customization</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5431
 msgid "Calendar Flyout Style:"
 msgstr "कैलेंडर फ़्लाइआउट शैली:"
 
-#: src/shell-plugin.c:5424
+#: src/shell-plugin.c:5433
 msgid "Windows 7 (calendar + analog clock)"
 msgstr "Windows 7 (कैलेंडर + एनालॉग घड़ी)"
 
-#: src/shell-plugin.c:5425
+#: src/shell-plugin.c:5434
 msgid "Windows 10 (large digital clock + calendar)"
 msgstr "Windows 10 (बड़ी डिजिटल घड़ी + कैलेंडर)"
 
-#: src/shell-plugin.c:5426
+#: src/shell-plugin.c:5435
 msgid "Windows 11 (compact calendar card)"
 msgstr "Windows 11 (सघन कैलेंडर कार्ड)"
 
-#: src/shell-plugin.c:5427
+#: src/shell-plugin.c:5436
 msgid "GNOME / macOS (notifications + calendar)"
 msgstr "GNOME / macOS (सूचनाएँ + कैलेंडर)"
 
-#: src/shell-plugin.c:5434
+#: src/shell-plugin.c:5443
 msgid "Panel Clock Layout:"
 msgstr "पैनल घड़ी विन्यास:"
 
-#: src/shell-plugin.c:5436
+#: src/shell-plugin.c:5445
 msgid "Time on Top, Date Below"
 msgstr "समय ऊपर, तिथि नीचे"
 
-#: src/shell-plugin.c:5437
+#: src/shell-plugin.c:5446
 msgid "Date on Top, Time Below"
 msgstr "तिथि ऊपर, समय नीचे"
 
-#: src/shell-plugin.c:5438
+#: src/shell-plugin.c:5447
 msgid "Single Line: Time · Date"
 msgstr "एक पंक्ति: समय · तिथि"
 
-#: src/shell-plugin.c:5444
+#: src/shell-plugin.c:5453
 msgid "Use 24-Hour Military Time Format"
 msgstr "24-घंटे का सैन्य समय प्रारूप उपयोग करें"
 
-#: src/shell-plugin.c:5449
+#: src/shell-plugin.c:5458
 msgid "Show Seconds in Panel Clock"
 msgstr "पैनल घड़ी में सेकंड दिखाएँ"
 
-#: src/shell-plugin.c:5456
+#: src/shell-plugin.c:5465
 msgid "Date Format:"
 msgstr "तिथि प्रारूप:"
 
 #: src/shell-plugin.c:5475
+msgid "strftime codes, e.g. %a %-d %b  →  Mon 16 Nov"
+msgstr ""
+
+#: src/shell-plugin.c:5484
 msgid "Space Between Time and Date (-8 – 12 px):"
 msgstr "समय और तिथि के बीच स्थान (-8 – 12 px):"
 
-#: src/shell-plugin.c:5478
+#: src/shell-plugin.c:5487
 msgid "macOS layout: show the weekday (Mon)"
 msgstr "macOS विन्यास: सप्ताह का दिन दिखाएँ (सोम)"
 
-#: src/shell-plugin.c:5483
+#: src/shell-plugin.c:5492
 msgid "macOS layout: show the date (16 Nov)"
 msgstr "macOS विन्यास: तिथि दिखाएँ (16 नव)"
 
-#: src/shell-plugin.c:5488
+#: src/shell-plugin.c:5497
 msgid "Show week numbers in the calendar"
 msgstr "कैलेंडर में सप्ताह संख्याएँ दिखाएँ"
 
-#: src/shell-plugin.c:5495
+#: src/shell-plugin.c:5504
 msgid "Clock Time Font Size (8 – 18 pt):"
 msgstr "घड़ी समय फ़ॉन्ट का आकार (8 – 18 pt):"
 
-#: src/shell-plugin.c:5497
+#: src/shell-plugin.c:5506
 msgid "Clock Date Font Size (7 – 16 pt):"
 msgstr "घड़ी तिथि फ़ॉन्ट का आकार (7 – 16 pt):"
 
-#: src/shell-plugin.c:5501
+#: src/shell-plugin.c:5510
 msgid "Clock Time Font Weight:"
 msgstr "घड़ी समय फ़ॉन्ट का मोटापन:"
 
-#: src/shell-plugin.c:5513
+#: src/shell-plugin.c:5522
 msgid "Clock Date Font Weight:"
 msgstr "घड़ी तिथि फ़ॉन्ट का मोटापन:"
 
-#: src/shell-plugin.c:5535
+#: src/shell-plugin.c:5540
+#, fuzzy
+msgid "<b>System Tray Items</b>"
+msgstr "सिस्टम ट्रे"
+
+#: src/shell-plugin.c:5544
 msgid "Always Show All System Tray Icons (Disable Overflow Chevron)"
 msgstr "सभी सिस्टम ट्रे आइकन सदैव दिखाएँ (ओवरफ़्लो शेवरॉन अक्षम करें)"
 
-#: src/shell-plugin.c:5540
+#: src/shell-plugin.c:5549
 msgid "Enable Built-in Network Status Indicator"
 msgstr "अंतर्निहित नेटवर्क स्थिति संकेतक सक्षम करें"
 
-#: src/shell-plugin.c:5545
+#: src/shell-plugin.c:5554
 msgid "Enable Built-in PulseAudio Volume & Media Flyout"
 msgstr "अंतर्निहित PulseAudio वॉल्यूम और मीडिया फ़्लाइआउट सक्षम करें"
 
-#: src/shell-plugin.c:5550
+#: src/shell-plugin.c:5559
 msgid "Enable Built-in Battery & Power Indicator"
 msgstr "अंतर्निहित बैटरी और पावर संकेतक सक्षम करें"
 
-#: src/shell-plugin.c:5555
+#: src/shell-plugin.c:5564
 msgid "Show Battery Icon Even Without a Battery (desktops)"
 msgstr "बैटरी के बिना भी बैटरी आइकन दिखाएँ (डेस्कटॉप)"
 
-#: src/shell-plugin.c:5562
+#: src/shell-plugin.c:5571
 msgid "Enable Built-in Clipboard History Indicator"
 msgstr "अंतर्निहित क्लिपबोर्ड इतिहास संकेतक सक्षम करें"
 
-#: src/shell-plugin.c:5567
+#: src/shell-plugin.c:5576
 msgid "Enable Built-in Removable Drives & USB Eject Indicator"
 msgstr "अंतर्निहित हटाए जा सकने वाले ड्राइव और USB इजेक्ट संकेतक सक्षम करें"
 
-#: src/shell-plugin.c:5572
+#: src/shell-plugin.c:5581
 msgid "Enable Built-in Bluetooth Manager Indicator"
 msgstr "अंतर्निहित ब्लूटूथ प्रबंधक संकेतक सक्षम करें"
 
-#: src/shell-plugin.c:5577
+#: src/shell-plugin.c:5586
 msgid "System Tray Icon Size (14 – 32 px):"
 msgstr "सिस्टम ट्रे आइकन का आकार (14 – 32 px):"
 
-#: src/shell-plugin.c:5579
+#: src/shell-plugin.c:5588
 msgid "System Tray Icon Spacing (0 – 16 px):"
 msgstr "सिस्टम ट्रे आइकनों के बीच अंतराल (0 – 16 px):"
 
-#: src/shell-plugin.c:5582
+#: src/shell-plugin.c:5591
 msgid "Hide new status tray items by default (Place in Overflow Menu)"
 msgstr "डिफ़ॉल्ट रूप से नए स्थिति ट्रे आइटम छिपाएँ (ओवरफ़्लो मेन्यू में रखें)"
 
-#: src/shell-plugin.c:5587
+#: src/shell-plugin.c:5596
 msgid "Use the modern tray icon for IBus (can be moved to the overflow menu)"
 msgstr "IBus के लिए आधुनिक ट्रे आइकन उपयोग करें (ओवरफ़्लो मेन्यू में ले जाया जा सकता है)"
 
-#: src/shell-plugin.c:5602
+#: src/shell-plugin.c:5598
+msgid ""
+"Restarts the IBus input-method service once. Off: IBus uses the old embedded "
+"tray icon, which has to stay on the panel."
+msgstr ""
+
+#: src/shell-plugin.c:5611
 msgid "Quick Settings (Sound, Network, Bluetooth and Power open one panel)"
 msgstr "त्वरित सेटिंग्स (ध्वनि, नेटवर्क, ಬ್ಲೂटूथ और पावर एक ही पैनल खोलते हैं)"
 
-#: src/shell-plugin.c:5608
+#: src/shell-plugin.c:5617
 msgid ""
 "Menu is primary action (Left-click opens menu, Right-click hides/moves icon)"
 msgstr ""
-""
 "मेन्यू प्राथमिक क्रिया है (बाएँ क्लिक मेन्यू खोलता है, दाएँ क्लिक आइकन छिपाता/ले जाता है)"
 
-#: src/shell-plugin.c:5613
+#: src/shell-plugin.c:5622
 msgid "Request symbolic icons (Use monochrome symbolic icons when available)"
 msgstr "प्रतीकात्मक आइकन माँगें (उपलब्ध होने पर एकवर्णी प्रतीकात्मक आइकन उपयोग करें)"
 
-#: src/shell-plugin.c:5641
+#: src/shell-plugin.c:5644
+msgid "<b>Global Menu</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5650
 msgid ""
 "✔ Menu helper for GTK apps is installed.\n"
 "Keyboard: <b>Ctrl+Alt+M</b> opens the menu bar · <b>Help ▸ Search Menus…</b> "
 "finds any item."
 msgstr ""
-""
-"✔ GTK ऐप्स के लिए मेन्यू सहायक स्थापित है।"
-"\nकीबोर्ड: <b>Ctrl+Alt+M</b> मेन्यू बार खोलता है · <b>सहायता ▸ मेन्यू खोजें…</"
-"b> किसी भी आइटम को खोजता है।"
+"✔ GTK ऐप्स के लिए मेन्यू सहायक स्थापित है।\n"
+"कीबोर्ड: <b>Ctrl+Alt+M</b> मेन्यू बार खोलता है · <b>सहायता ▸ मेन्यू खोजें…</b> किसी भी "
+"आइटम को खोजता है।"
 
-#: src/shell-plugin.c:5643
+#: src/shell-plugin.c:5652
 msgid ""
 "✘ Menu helper for GTK apps is <b>not installed</b>, so GTK apps (Thunar, "
 "Mousepad…) can't show their menus.\n"
 "Install it, then log out and back in:  <tt>sudo apt install appmenu-gtk3-"
 "module appmenu-gtk2-module</tt>"
 msgstr ""
-""
-"✘ GTK ऐप्स के लिए मेन्यू सहायक <b>स्थापित नहीं है</b>, इसलिए GTK ऐप्स (Th"
-"unar, Mousepad…) अपने मेन्यू नहीं दि"
-"खा सकते।\nइसे स्थापित करें, फिर लॉग आउट करें और दोबारा लॉग इन करें:  <tt>s"
-"udo apt install appmenu-gtk3-module appmenu-gtk2-module</tt>"
+"✘ GTK ऐप्स के लिए मेन्यू सहायक <b>स्थापित नहीं है</b>, इसलिए GTK ऐप्स (Thunar, "
+"Mousepad…) अपने मेन्यू नहीं दिखा सकते।\n"
+"इसे स्थापित करें, फिर लॉग आउट करें और दोबारा लॉग इन करें:  <tt>sudo apt install "
+"appmenu-gtk3-module appmenu-gtk2-module</tt>"
 
-#: src/shell-plugin.c:5654
+#: src/shell-plugin.c:5660
+msgid "Desktop name on the menu bar (no window focused):"
+msgstr ""
+
+#: src/shell-plugin.c:5668
+msgid ""
+"The app name the menu bar shows when nothing is focused, and the File menu's "
+"\"New … Window\" item. Leave it empty for Finder."
+msgstr ""
+
+#: src/shell-plugin.c:5677
 msgid "Do Not Disturb (hide pop-ups, keep them in the list):"
 msgstr "परेशान न करें (पॉप-अप छिपाएँ, उन्हें सूची में रखें):"
 
-#: src/shell-plugin.c:5664
+#: src/shell-plugin.c:5687
 msgid "Pop-up Duration (2 – 60 sec):"
 msgstr "पॉप-अप अवधि (2 – 60 सेकंड):"
 
-#: src/shell-plugin.c:5667
+#: src/shell-plugin.c:5690
 msgid "Urgent notifications always stay until you close them."
 msgstr "अत्यावश्यक सूचनाएँ तब तक बनी रहती हैं जब तक आप उन्हें बंद न करें।"
 
-#: src/shell-plugin.c:5684
+#: src/shell-plugin.c:5702
+msgid ""
+"<b>Ultimate Shell</b> for XFCE\n"
+"macOS- and Windows-style desktop shell"
+msgstr ""
+
+#: src/shell-plugin.c:5707
 msgid "Export Settings…"
 msgstr "सेटिंग्स निर्यात करें…"
 
-#: src/shell-plugin.c:5685
+#: src/shell-plugin.c:5708
 msgid "Import Settings…"
 msgstr "सेटिंग्स आयात करें…"
 
-#: src/shell-plugin.c:5686
+#: src/shell-plugin.c:5709
 msgid "Restart Panel"
 msgstr "पैनल पुनः आरंभ करें"
 
-#: src/shell-plugin.c:5708
+#: src/shell-plugin.c:5710
+msgid "Save all Ultimate Shell settings to a file (backup or another computer)"
+msgstr ""
+
+#: src/shell-plugin.c:5711
+msgid "Load settings from a file and restart the panel"
+msgstr ""
+
+#: src/shell-plugin.c:5712
+msgid "Same as running xfce4-panel -r"
+msgstr ""
+
+#: src/shell-plugin.c:5731
 msgid "Desktop compositing (transparency, shadows, smooth fades)"
 msgstr "डेस्कटॉप कंपोज़िटिंग (पारदर्शिता, छाया, सहज फ़ेड)"
 
-#: src/shell-plugin.c:5715
+#: src/shell-plugin.c:5734
+msgid ""
+"Same switch as Window Manager Tweaks ▸ Compositor. Needed for fading popups."
+msgstr ""
+
+#: src/shell-plugin.c:5738
 msgid "Animations"
 msgstr "एनिमेशन"
 
-#: src/shell-plugin.c:5722 src/shell-plugin.c:5766
+#: src/shell-plugin.c:5740
+msgid "Untick for popups and menus that open and close instantly."
+msgstr ""
+
+#: src/shell-plugin.c:5745 src/shell-plugin.c:5789
 msgid "Style:"
 msgstr "शैली:"
 
-#: src/shell-plugin.c:5724
+#: src/shell-plugin.c:5747
 msgid "Fade (fade in and out)"
 msgstr "फ़ेड (अंदर और बाहर फ़ेड)"
 
-#: src/shell-plugin.c:5725
+#: src/shell-plugin.c:5748
 msgid "Slide (slide out of and back into the bar)"
 msgstr "स्लाइड (बार से बाहर और वापस अंदर स्लाइड)"
 
-#: src/shell-plugin.c:5732
+#: src/shell-plugin.c:5755
 msgid "Animation speed:"
 msgstr "एनिमेशन गति:"
 
-#: src/shell-plugin.c:5760
+#: src/shell-plugin.c:5772
+msgid ""
+"<small>Popups animate only while compositing is on. Untick Animations for "
+"instant popups (good for slow machines and VMs).</small>"
+msgstr ""
+
+#: src/shell-plugin.c:5783
 msgid "Show workspace indicator"
 msgstr "कार्यक्षेत्र संकेतक दिखाएँ"
 
-#: src/shell-plugin.c:5768
+#: src/shell-plugin.c:5791
 msgid "GNOME pills (active one wider)"
 msgstr "GNOME पिल (सक्रिय वाला चौड़ा)"
 
-#: src/shell-plugin.c:5769
+#: src/shell-plugin.c:5792
 msgid "Dots"
 msgstr "बिंदु"
 
-#: src/shell-plugin.c:5770
+#: src/shell-plugin.c:5793
 msgid "Numbers"
 msgstr "संख्याएँ"
 
-#: src/shell-plugin.c:5776
+#: src/shell-plugin.c:5799
 msgid "Indicator Size (4 – 14 px):"
 msgstr "संकेतक का आकार (4 – 14 px):"
 
-#: src/shell-plugin.c:5778
+#: src/shell-plugin.c:5801
 msgid "Number of Workspaces (1 – 16):"
 msgstr "कार्यक्षेत्रों की संख्या (1 – 16):"
 
-#: src/shell-plugin.c:5781
+#: src/shell-plugin.c:5804
 msgid "Scroll over the indicator to switch workspaces"
 msgstr "कार्यक्षेत्र बदलने के लिए संकेतक पर स्क्रॉल करें"
 
-#: src/shell-plugin.c:5786
+#: src/shell-plugin.c:5809
 msgid "Wrap around (last → first)"
 msgstr "चक्रीय (अंतिम → पहला)"
 
-#: src/shell-plugin.c:5792
+#: src/shell-plugin.c:5815
 msgid "Hide when there is only one workspace"
 msgstr "केवल एक कार्यक्षेत्र होने पर छिपाएँ"
 
-#: src/shell-plugin.c:5797
+#: src/shell-plugin.c:5820
 msgid "Rename Workspaces…"
 msgstr "कार्यक्षेत्रों का नाम बदलें…"
 
-#: src/shell-plugin.c:5812 src/systray.c:3636
+#: src/shell-plugin.c:5835 src/systray.c:3636
 msgid "General"
 msgstr "सामान्य"
 
-#: src/shell-plugin.c:5814
+#: src/shell-plugin.c:5837
 msgid "Dock"
 msgstr "डॉक"
 
-#: src/shell-plugin.c:5818
+#: src/shell-plugin.c:5841
 msgid "Start Menu"
 msgstr "स्टार्ट मेन्यू"
 
-#: src/shell-plugin.c:5819
+#: src/shell-plugin.c:5842
 msgid "Clock & Calendar"
 msgstr "घड़ी और कैलेंडर"
 
-#: src/shell-plugin.c:5820
+#: src/shell-plugin.c:5843
 msgid "System Tray"
 msgstr "सिस्टम ट्रे"
 
-#: src/shell-plugin.c:5821
+#: src/shell-plugin.c:5844
 msgid "Sound"
 msgstr "ध्वनि"
 
-#: src/shell-plugin.c:5823
+#: src/shell-plugin.c:5846
 msgid "About"
 msgstr "बारे में"
+
+#: src/shell-plugin.c:5968
+#, fuzzy
+msgid "Show Desktop"
+msgstr "डेस्कटॉप दिखाएँ टॉगल करें"
 
 #: src/start-menu.c:406
 #, c-format
@@ -1373,6 +1550,8 @@ msgid "Search the web"
 msgstr "वेब पर खोजें"
 
 #: src/start-menu.c:1018 src/start-menu.c:1471 src/start-menu.c:1479
+#: src/start-menu.c:1930 src/start-menu.c:1934 src/start-menu.c:2516
+#: src/start-menu.c:2988 src/start-menu.c:4358 src/systray.c:3608
 msgid "All"
 msgstr "सभी"
 
@@ -1412,7 +1591,16 @@ msgstr "✏️ लॉन्चर संपादित करें…"
 msgid "🗑 Uninstall…"
 msgstr "🗑 अनइंस्टॉल करें…"
 
+#: src/start-menu.c:1426
+msgid "Open your app store / package manager on this app"
+msgstr ""
+
+#: src/start-menu.c:1907
+msgid "<b>Search Results</b>"
+msgstr ""
+
 #: src/start-menu.c:1912 src/start-menu.c:2636 src/start-menu.c:2852
+#: src/start-menu.c:4581
 msgid "All apps  ›"
 msgstr "सभी ऐप्स  ›"
 
@@ -1424,6 +1612,10 @@ msgstr "संगीत"
 #, c-format
 msgid "<span foreground='%s'>●</span> %s"
 msgstr "<span foreground='%s'>●</span> %s"
+
+#: src/start-menu.c:2151
+msgid "Newly installed"
+msgstr ""
 
 #: src/start-menu.c:2258
 msgid "New"
@@ -1442,18 +1634,36 @@ msgstr "सभी प्रोग्राम ▸"
 msgid "Lock Screen"
 msgstr "स्क्रीन लॉक करें"
 
+#: src/start-menu.c:2804
+#, fuzzy
+msgid "Log Out"
+msgstr "%s लॉग आउट करें..."
+
+#: src/start-menu.c:2818
+#, fuzzy
+msgid "Shut Down"
+msgstr "शट डाउन"
+
 #: src/start-menu.c:3335 src/start-menu.c:3498 src/start-menu.c:3633
 msgid "New group"
 msgstr "नया समूह"
+
+#: src/start-menu.c:3376
+#, fuzzy
+msgid "Name group"
+msgstr "नया समूह"
+
+#: src/start-menu.c:3393
+msgid "Click to rename this group"
+msgstr ""
 
 #: src/start-menu.c:3544
 msgid ""
 "Right-click an app and choose\n"
 "“Add to Favorites” to pin it here."
 msgstr ""
-""
-"किसी ऐप पर दाएँ क्लिक करें और उ"
-"से यहाँ पिन करने के लिए\n“पसंदीदा में जोड़ें” चुनें।"
+"किसी ऐप पर दाएँ क्लिक करें और उसे यहाँ पिन करने के लिए\n"
+"“पसंदीदा में जोड़ें” चुनें।"
 
 #: src/start-menu.c:3664
 msgid "Resize"
@@ -1466,6 +1676,26 @@ msgstr "स्लीप"
 #: src/start-menu.c:3744 src/start-menu.c:3779
 msgid "Shut down"
 msgstr "शट डाउन"
+
+#: src/start-menu.c:3782
+msgid "Switch user, Log off, Lock, Restart, Sleep"
+msgstr ""
+
+#: src/start-menu.c:3804
+msgid "Type here to search"
+msgstr ""
+
+#: src/start-menu.c:4364
+msgid "Type to search applications..."
+msgstr ""
+
+#: src/start-menu.c:4404
+msgid "Type to search"
+msgstr ""
+
+#: src/start-menu.c:4567
+msgid "Search for apps, settings, and documents"
+msgstr ""
 
 #: src/start-menu.c:5138
 msgid "Unknown processor"
@@ -1503,13 +1733,14 @@ msgstr "अधिक जानकारी…"
 msgid "Do you want to force “%s” to quit?"
 msgstr "क्या आप “%s” को ज़बरदस्ती बंद करना चाहते हैं?"
 
-#: src/start-menu.c:5358 src/start-menu.c:5372 src/taskbar.c:1141
+#: src/start-menu.c:5358 src/start-menu.c:5372 src/taskbar.c:1148
 msgid "_Force Quit"
 msgstr "ज़बरदस्ती बंद करें (_F)"
 
 #: src/start-menu.c:5381
 msgid "If an app doesn't respond for a while, select it and click Force Quit."
-msgstr "यदि कोई ऐप कुछ समय तक प्रतिक्रिया न दे, तो उसे चुनें और ज़बरदस्ती बंद करें पर क्लिक करें।"
+msgstr ""
+"यदि कोई ऐप कुछ समय तक प्रतिक्रिया न दे, तो उसे चुनें और ज़बरदस्ती बंद करें पर क्लिक करें।"
 
 #: src/start-menu.c:5450
 msgid "No recent items"
@@ -1569,9 +1800,8 @@ msgid ""
 "Clipboard is empty.\n"
 "Copy any text to see it here."
 msgstr ""
-""
-"क्लिपबोर्ड खाली है।\nइ"
-"से यहाँ देखने के लिए कोई भी टेक्स्ट कॉपी करें।"
+"क्लिपबोर्ड खाली है।\n"
+"इसे यहाँ देखने के लिए कोई भी टेक्स्ट कॉपी करें।"
 
 #: src/systray.c:2273
 #, c-format
@@ -1579,9 +1809,7 @@ msgid ""
 "Battery at %d%%. Plug in now or save your work — the computer will shut down "
 "soon."
 msgstr ""
-""
-"बैटरी %d%% पर है। अभी चार्जर लगाएँ या अपना काम सहेज लें — कंप्यूटर शीघ्र ही ब"
-"ंद हो जाएगा।"
+"बैटरी %d%% पर है। अभी चार्जर लगाएँ या अपना काम सहेज लें — कंप्यूटर शीघ्र ही बंद हो जाएगा।"
 
 #: src/systray.c:2280
 #, c-format
@@ -1628,9 +1856,8 @@ msgid ""
 "Battery: %s\n"
 "%s"
 msgstr ""
-""
-"बैटरी: %s\n%s"
-""
+"बैटरी: %s\n"
+"%s"
 
 #: src/systray.c:2468
 #, c-format
@@ -1648,6 +1875,21 @@ msgstr "म्यूट"
 #: src/systray.c:3084
 msgid "Applications"
 msgstr "अनुप्रयोग"
+
+#: src/systray.c:3157
+#, fuzzy
+msgid "Network: Disconnected"
+msgstr "डिस्कनेक्टेड"
+
+#: src/systray.c:3160
+#, fuzzy
+msgid "Network: Wi-Fi Connected"
+msgstr "🌐 नेटवर्क कनेक्शन"
+
+#: src/systray.c:3163
+#, fuzzy
+msgid "Network: Wired Connected"
+msgstr "🌐 नेटवर्क कनेक्शन"
 
 #: src/systray.c:3182
 #, c-format
@@ -1672,9 +1914,8 @@ msgid ""
 "\n"
 "Microphone in use"
 msgstr ""
-""
-"\nम"
-"ाइक्रोफ़ोन उपयोग में है"
+"\n"
+"माइक्रोफ़ोन उपयोग में है"
 
 #: src/systray.c:3248 src/systray.c:7628 src/systray.c:7799
 msgid "Connected"
@@ -1687,6 +1928,11 @@ msgstr "Wi-Fi"
 #: src/systray.c:3255
 #, c-format
 msgid "<b>Connected:</b> %s"
+msgstr "<b>कनेक्टेड:</b> %s"
+
+#: src/systray.c:3261
+#, fuzzy
+msgid "<b>Not connected</b>"
 msgstr "<b>कनेक्टेड:</b> %s"
 
 #: src/systray.c:3577
@@ -1717,6 +1963,11 @@ msgstr "केवल आउटपुट"
 msgid "Input Only"
 msgstr "केवल इनपुट"
 
+#: src/systray.c:3619
+#, fuzzy
+msgid "<b>Sound Settings</b>"
+msgstr "शेल ध्वनि सेटिंग्स…"
+
 #: src/systray.c:3624
 msgid "Audio Mixer"
 msgstr "ऑडियो मिक्सर"
@@ -1724,6 +1975,10 @@ msgstr "ऑडियो मिक्सर"
 #: src/systray.c:3631
 msgid "Run Audio Mixer..."
 msgstr "ऑडियो मिक्सर चलाएँ..."
+
+#: src/systray.c:3644
+msgid "<b>Control Playback of Media Players</b>"
+msgstr ""
 
 #: src/systray.c:3653
 msgid "Enable multimedia keys for playback control"
@@ -1736,6 +1991,11 @@ msgstr "मल्टीमीडिया कुंजियाँ सभी प
 #: src/systray.c:3665
 msgid "Enable experimental window focus support"
 msgstr "प्रायोगिक विंडो फ़ोकस समर्थन सक्षम करें"
+
+#: src/systray.c:3672
+#, fuzzy
+msgid "<b>Known Media Players</b>"
+msgstr "मीडिया प्लेयर"
 
 #: src/systray.c:3677
 msgid "  Name"
@@ -1806,6 +2066,10 @@ msgstr "आउटपुट डिवाइस चुनें"
 msgid "Apps (%u)"
 msgstr "ऐप्स (%u)"
 
+#: src/systray.c:4513
+msgid "This app's volume"
+msgstr ""
+
 #: src/systray.c:4641
 #, c-format
 msgid "Open %s"
@@ -1832,6 +2096,7 @@ msgid "Disconnected"
 msgstr "डिस्कनेक्टेड"
 
 #: src/systray.c:5052 src/systray.c:5256 src/systray.c:5310 src/systray.c:7142
+#: src/systray.c:7179
 msgid "Bluetooth"
 msgstr "ब्लूटूथ"
 
@@ -1846,6 +2111,25 @@ msgstr "पूरी चार्ज"
 #: src/systray.c:5068
 msgid "Battery & power modes"
 msgstr "बैटरी और पावर मोड"
+
+#: src/systray.c:5213
+msgid "Devices and apps"
+msgstr ""
+
+#: src/systray.c:5296
+#, fuzzy
+msgid "Ultimate Shell Settings"
+msgstr "अल्टीमेट शेल"
+
+#: src/systray.c:5298
+#, fuzzy
+msgid "System Settings"
+msgstr "सिस्टम सेटिंग्स..."
+
+#: src/systray.c:5513
+#, fuzzy
+msgid "Quick Settings"
+msgstr "डेस्कटॉप विन्यास..."
 
 #: src/systray.c:5623
 msgid "Audio mixer..."
@@ -1884,22 +2168,27 @@ msgstr " [स्थानांतरित]"
 #: src/systray.c:6794
 msgid ""
 "Sound, Network, Power, Bluetooth and the microphone are in Quick Settings."
-msgstr ""
-""
-"ध्वनि, नेटवर्क, पावर, ब्लूटूथ और माइक्रोफ़ोन त्वरित सेटिंग्स में हैं।"
+msgstr "ध्वनि, नेटवर्क, पावर, ब्लूटूथ और माइक्रोफ़ोन त्वरित सेटिंग्स में हैं।"
 
 #: src/systray.c:6826
 msgid "Show on Panel"
 msgstr "पैनल पर दिखाएँ"
+
+#: src/systray.c:6829
+msgid "Older tray icon: when hidden it waits in its place and ▲ shows it."
+msgstr ""
+
+#: src/systray.c:6852
+msgid "<b>Arrange &amp; Show/Hide Status Icons:</b>"
+msgstr ""
 
 #: src/systray.c:6968
 msgid ""
 "No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
 "(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect."
 msgstr ""
-""
-"कोई ब्लूटूथ ऑडियो सेवा नहीं चल रही। PipeWire ब्लूटूथ प्लगइन (libspa-0.2-bluet"
-"ooth) या pulseaudio-module-bluetooth स्थापित करें, फिर पुनः कनेक्ट करें।"
+"कोई ब्लूटूथ ऑडियो सेवा नहीं चल रही। PipeWire ब्लूटूथ प्लगइन (libspa-0.2-bluetooth) या "
+"pulseaudio-module-bluetooth स्थापित करें, फिर पुनः कनेक्ट करें।"
 
 #: src/systray.c:6971
 msgid "Pairing was cancelled."
@@ -1946,10 +2235,9 @@ msgid ""
 "\n"
 "<span size='xx-large' weight='bold'>%s</span>"
 msgstr ""
-""
-"यह कोड डिवाइस पर टाइप करें, फिर Enter दबाएँ:\n\n<sp"
-"an"
-" size='xx-large' weight='bold'>%s</span>"
+"यह कोड डिवाइस पर टाइप करें, फिर Enter दबाएँ:\n"
+"\n"
+"<span size='xx-large' weight='bold'>%s</span>"
 
 #: src/systray.c:7211 src/systray.c:7219 src/systray.c:7246 src/systray.c:7253
 #, c-format
@@ -1961,9 +2249,8 @@ msgid ""
 "Enter the PIN for this device. Many devices use 0000 or 1234, or show a PIN "
 "on their own screen."
 msgstr ""
-""
-"इस डिवाइस का PIN दर्ज करें। कई डिवाइस 0000 या 1234 का उपयोग करते हैं, या अपन"
-"ी स्क्रीन पर PIN दिखाते हैं।"
+"इस डिवाइस का PIN दर्ज करें। कई डिवाइस 0000 या 1234 का उपयोग करते हैं, या अपनी "
+"स्क्रीन पर PIN दिखाते हैं।"
 
 #: src/systray.c:7221
 msgid "Enter the 6-digit code shown on the device."
@@ -1976,10 +2263,9 @@ msgid ""
 "\n"
 "%06u"
 msgstr ""
-""
-"सुनिश्चित करें कि यही कोड डिवाइस पर भी दिख रहा है"
-":\n"
-"\n%06u"
+"सुनिश्चित करें कि यही कोड डिवाइस पर भी दिख रहा है:\n"
+"\n"
+"%06u"
 
 #: src/systray.c:7254
 msgid "This device wants to pair with your computer."
@@ -2046,9 +2332,8 @@ msgid ""
 "<b>Bluetooth</b> — %s\n"
 "<span foreground='#e5534b'>%s</span>"
 msgstr ""
-""
-"<b>ब्लूटूथ</b> — %s\n<sp"
-"an foreground='#e5534b'>%s</span>"
+"<b>ब्लूटूथ</b> — %s\n"
+"<span foreground='#e5534b'>%s</span>"
 
 #: src/systray.c:7739
 #, c-format
@@ -2072,9 +2357,21 @@ msgstr "कनेक्टेड • बैटरी %d%%"
 msgid "Calls"
 msgstr "कॉल"
 
+#: src/systray.c:7816
+msgid "High-quality audio (no microphone)"
+msgstr ""
+
+#: src/systray.c:7817
+msgid "Headset mode with microphone (lower audio quality)"
+msgstr ""
+
 #: src/systray.c:7832
 msgid "Pair & Connect"
 msgstr "पेयर करें और कनेक्ट करें"
+
+#: src/systray.c:7844
+msgid "Forget / Remove Device"
+msgstr ""
 
 #: src/systray.c:7857
 msgid "Searching… Put your device in pairing mode."
@@ -2085,14 +2382,14 @@ msgid ""
 "No paired devices yet.\n"
 "Click 'Scan Nearby' to discover Bluetooth devices."
 msgstr ""
-""
-"अभी तक कोई पेयर किया गया"
-" डिवाइस नहीं।\nब्लूटूथ डिवाइस खोजने के लिए 'आसपास स्कैन करें' पर क्लिक करें।"
+"अभी तक कोई पेयर किया गया डिवाइस नहीं।\n"
+"ब्लूटूथ डिवाइस खोजने के लिए 'आसपास स्कैन करें' पर क्लिक करें।"
 
 #: src/systray.c:7975
 #, c-format
 msgid "%s is busy. Close any open files or windows using it, then try again."
-msgstr "%s व्यस्त है। इसका उपयोग करने वाली खुली फ़ाइलें या विंडो बंद करें, फिर पुनः प्रयास करें।"
+msgstr ""
+"%s व्यस्त है। इसका उपयोग करने वाली खुली फ़ाइलें या विंडो बंद करें, फिर पुनः प्रयास करें।"
 
 #: src/systray.c:7977
 #, c-format
@@ -2129,9 +2426,17 @@ msgstr "अनमाउंटेड • खोलने के लिए मा�
 msgid "⏏ Eject"
 msgstr "⏏ निकालें"
 
-#: src/systray.c:8264 src/systray.c:8357 src/taskbar.c:1211
+#: src/systray.c:8257
+msgid "Safely Sync & Eject Drive"
+msgstr ""
+
+#: src/systray.c:8264 src/systray.c:8357 src/taskbar.c:1218
 msgid "Open"
 msgstr "खोलें"
+
+#: src/systray.c:8274
+msgid "Safely eject / power off this drive"
+msgstr ""
 
 #: src/systray.c:8282
 msgid "Mount & Open"
@@ -2169,13 +2474,16 @@ msgid ""
 "%s\n"
 "<span foreground='%s'>%s</span>"
 msgstr ""
-""
-"%s\n<"
-"span foreground='%s'>%s</span>"
+"%s\n"
+"<span foreground='%s'>%s</span>"
 
 #: src/systray.c:8400
 msgid "No removable USB drives or SD cards connected."
 msgstr "कोई हटाए जा सकने वाला USB ड्राइव या SD कार्ड कनेक्टेड नहीं है।"
+
+#: src/systray.c:8529
+msgid "Show Hidden Icons"
+msgstr ""
 
 #: src/systray.c:8562
 msgid "🌐 Network Connection"
@@ -2229,6 +2537,11 @@ msgstr "पावर प्रबंधक सेटिंग्स..."
 msgid "📋 Clipboard Manager (Clipman)"
 msgstr "📋 क्लिपबोर्ड प्रबंधक (Clipman)"
 
+#: src/systray.c:8787
+#, fuzzy
+msgid "Clipboard History"
+msgstr "<b>📋 क्लिपबोर्ड इतिहास</b>"
+
 #: src/systray.c:8801
 msgid "<b>📋 Clipboard History</b>"
 msgstr "<b>📋 क्लिपबोर्ड इतिहास</b>"
@@ -2241,66 +2554,80 @@ msgstr "Clipman सेटिंग्स..."
 msgid "Removable Drives & USB Eject"
 msgstr "हटाए जा सकने वाले ड्राइव और USB इजेक्ट"
 
+#: src/systray.c:8848
+#, fuzzy
+msgid "Removable Drives"
+msgstr "हटाए जा सकने वाला ड्राइव"
+
 #: src/systray.c:8894 src/systray.c:8900
 msgid "Bluetooth Manager"
 msgstr "ब्लूटूथ प्रबंधक"
 
-#: src/taskbar.c:842 src/taskbar.c:1264
+#: src/systray.c:8939
+#, fuzzy
+msgid "Bluetooth adapter"
+msgstr "ब्लूटूथ प्रबंधक"
+
+#: src/taskbar.c:849 src/taskbar.c:1271
 msgid "Close Window"
 msgstr "विंडो बंद करें"
 
-#: src/taskbar.c:875
+#: src/taskbar.c:882
 msgid "Minimized"
 msgstr "छोटा किया गया"
 
-#: src/taskbar.c:1139
+#: src/taskbar.c:1146
 #, c-format
 msgid "Force “%s” to quit?"
 msgstr "“%s” को ज़बरदस्ती बंद करें?"
 
-#: src/taskbar.c:1216
+#: src/taskbar.c:1223
 msgid "Run as Administrator"
 msgstr "व्यवस्थापक के रूप में चलाएँ"
 
-#: src/taskbar.c:1224
+#: src/taskbar.c:1231
 msgid "Remove from Dock"
 msgstr "डॉक से हटाएँ"
 
-#: src/taskbar.c:1224
+#: src/taskbar.c:1231
 msgid "Keep in Dock"
 msgstr "डॉक में रखें"
 
-#: src/taskbar.c:1225
+#: src/taskbar.c:1232
 msgid "Unpin from Taskbar"
 msgstr "टास्कबार से अनपिन करें"
 
-#: src/taskbar.c:1225
+#: src/taskbar.c:1232
 msgid "Pin to Taskbar"
 msgstr "टास्कबार में पिन करें"
 
-#: src/taskbar.c:1230
+#: src/taskbar.c:1237
 msgid "Edit Launcher…"
 msgstr "लॉन्चर संपादित करें…"
 
-#: src/taskbar.c:1238
+#: src/taskbar.c:1245
 msgid "Minimize All"
 msgstr "सभी छोटा करें"
 
-#: src/taskbar.c:1241
+#: src/taskbar.c:1248
 msgid "Restore All"
 msgstr "सभी बहाल करें"
 
-#: src/taskbar.c:1247
+#: src/taskbar.c:1254
 msgid "Move to Workspace"
 msgstr "कार्यक्षेत्र में ले जाएँ"
 
-#: src/taskbar.c:1264
+#: src/taskbar.c:1271
 msgid "Close All Windows"
 msgstr "सभी विंडो बंद करें"
 
-#: src/taskbar.c:1267
+#: src/taskbar.c:1274
 msgid "Force Quit"
 msgstr "ज़बरदस्ती बंद करें"
+
+#: src/taskbar.c:1275
+msgid "For an app that has stopped responding"
+msgstr ""
 
 #: src/workspace-indicator.c:191
 msgid "Add Workspace"
@@ -2317,3 +2644,6 @@ msgstr "कार्यक्षेत्र नाम…"
 #: src/workspace-indicator.c:203
 msgid "Workspace Indicator Settings…"
 msgstr "कार्यक्षेत्र संकेतक सेटिंग्स…"
+
+#~ msgid "New Finder Window"
+#~ msgstr "नई फ़ाइंडर विंडो"

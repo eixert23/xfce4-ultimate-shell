@@ -179,7 +179,7 @@ static GtkWidget *gm_overflow_item(GtkWidget *bar, gboolean create) {
     GtkWidget *ovf = g_object_get_data(G_OBJECT(bar), "gm-overflow-item");
     if (ovf || !create) return ovf;
     ovf = gtk_menu_item_new_with_label("»");
-    gtk_widget_set_tooltip_text(ovf, "More menus");
+    gtk_widget_set_tooltip_text(ovf, _("More menus"));
     GtkWidget *sub = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(sub), "ultimate-themed-menu");
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(ovf), sub);
@@ -1055,7 +1055,7 @@ static void open_menu_search(GlobalMenuWidget *gm) {
     GtkWidget *vb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_container_set_border_width(GTK_CONTAINER(vb), 10);
     GtkWidget *entry = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Search menus…");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("Search menus…"));
     gtk_box_pack_start(GTK_BOX(vb), entry, FALSE, FALSE, 0);
     GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);

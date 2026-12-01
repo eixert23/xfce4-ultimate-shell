@@ -3154,13 +3154,13 @@ static void update_network_and_audio(SystrayWidget *tray) {
 
     if (!connected) {
         gtk_image_set_from_icon_name(GTK_IMAGE(tray->net_item->image), "network-offline-symbolic", GTK_ICON_SIZE_MENU);
-        gtk_widget_set_tooltip_text(tray->net_item->button, "Network: Disconnected");
+        gtk_widget_set_tooltip_text(tray->net_item->button, _("Network: Disconnected"));
     } else if (is_wifi) {
         gtk_image_set_from_icon_name(GTK_IMAGE(tray->net_item->image), "network-wireless-signal-excellent-symbolic", GTK_ICON_SIZE_MENU);
-        gtk_widget_set_tooltip_text(tray->net_item->button, "Network: Wi-Fi Connected");
+        gtk_widget_set_tooltip_text(tray->net_item->button, _("Network: Wi-Fi Connected"));
     } else {
         gtk_image_set_from_icon_name(GTK_IMAGE(tray->net_item->image), "network-wired-symbolic", GTK_ICON_SIZE_MENU);
-        gtk_widget_set_tooltip_text(tray->net_item->button, "Network: Wired Connected");
+        gtk_widget_set_tooltip_text(tray->net_item->button, _("Network: Wired Connected"));
     }
 
     /* Cached state (kept current by `pactl subscribe` in the background) */
@@ -3258,7 +3258,7 @@ static void refresh_network_popup_list(SystrayWidget *tray) {
         g_free(mk);
         g_strfreev(lines);
     } else {
-        gtk_label_set_markup(GTK_LABEL(tray->net_status_lbl), "<b>Not connected</b>");
+        gtk_label_set_markup(GTK_LABEL(tray->net_status_lbl), _("<b>Not connected</b>"));
     }
     g_free(act_out);
 
@@ -3616,7 +3616,7 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
 
     gtk_box_pack_start(GTK_BOX(vbox_gen), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
     GtkWidget *lbl_snd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_snd), "<b>Sound Settings</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_snd), _("<b>Sound Settings</b>"));
     gtk_label_set_xalign(GTK_LABEL(lbl_snd), 0.0);
     gtk_box_pack_start(GTK_BOX(vbox_gen), lbl_snd, FALSE, FALSE, 0);
 
@@ -3641,7 +3641,7 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
 
     GtkWidget *mp_hdr_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *lbl_mp = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_mp), "<b>Control Playback of Media Players</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_mp), _("<b>Control Playback of Media Players</b>"));
     gtk_label_set_xalign(GTK_LABEL(lbl_mp), 0.0);
     GtkWidget *sw_mp = gtk_switch_new();
     gtk_switch_set_active(GTK_SWITCH(sw_mp), shell->audio_mpris_enabled);
@@ -3669,7 +3669,7 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_mp), chk_mf, FALSE, FALSE, 0);
 
     GtkWidget *lbl_kn = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_kn), "<b>Known Media Players</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_kn), _("<b>Known Media Players</b>"));
     gtk_label_set_xalign(GTK_LABEL(lbl_kn), 0.0);
     gtk_box_pack_start(GTK_BOX(vbox_mp), lbl_kn, FALSE, FALSE, 4);
 
@@ -4510,7 +4510,7 @@ static GtkWidget *ap_build_card(AudioPopup *ap, ApPlayer *p) {
     gtk_scale_set_draw_value(GTK_SCALE(p->vol), FALSE);
     gtk_widget_set_size_request(p->vol, 110, -1);
     gtk_style_context_add_class(gtk_widget_get_style_context(p->vol), "ap-scale");
-    gtk_widget_set_tooltip_text(p->vol, "This app's volume");
+    gtk_widget_set_tooltip_text(p->vol, _("This app's volume"));
     gtk_widget_set_no_show_all(p->vol, TRUE);
     g_signal_connect(p->vol, "value-changed", G_CALLBACK(on_ap_player_vol), p);
     gtk_box_pack_end(GTK_BOX(ctl), p->vol, FALSE, FALSE, 0);
@@ -5210,7 +5210,7 @@ static GtkWidget *qs_slider_row(GtkAdjustment *adj, const gchar *icon, GtkWidget
     if (more_cb) {
         GtkWidget *m = gtk_button_new_from_icon_name("go-next-symbolic", GTK_ICON_SIZE_MENU);
         gtk_button_set_relief(GTK_BUTTON(m), GTK_RELIEF_NONE);
-        gtk_widget_set_tooltip_text(m, "Devices and apps");
+        gtk_widget_set_tooltip_text(m, _("Devices and apps"));
         g_signal_connect(m, "clicked", more_cb, q);
         gtk_box_pack_start(GTK_BOX(row), m, FALSE, FALSE, 0);
     }
@@ -5293,9 +5293,9 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_widget_set_no_show_all(q->bat_btn, TRUE);
     gtk_widget_show_all(bb);
     GtkWidget *bsh = gtk_button_new_from_icon_name("document-edit-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_widget_set_tooltip_text(bsh, "Ultimate Shell Settings");
+    gtk_widget_set_tooltip_text(bsh, _("Ultimate Shell Settings"));
     GtkWidget *bsys = gtk_button_new_from_icon_name("emblem-system-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_widget_set_tooltip_text(bsys, "System Settings");
+    gtk_widget_set_tooltip_text(bsys, _("System Settings"));
     gtk_button_set_relief(GTK_BUTTON(bsh), GTK_RELIEF_NONE);
     gtk_button_set_relief(GTK_BUTTON(bsys), GTK_RELIEF_NONE);
     g_signal_connect(bsh, "clicked", G_CALLBACK(on_qs_shell_settings), q);
@@ -5510,7 +5510,7 @@ static void qs_group_create(SystrayWidget *t) {
     t->qs_btn = gtk_toggle_button_new();
     gtk_button_set_relief(GTK_BUTTON(t->qs_btn), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(t->qs_btn), "ultimate-module-btn");
-    gtk_widget_set_tooltip_text(t->qs_btn, "Quick Settings");
+    gtk_widget_set_tooltip_text(t->qs_btn, _("Quick Settings"));
     t->qs_icons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     TrayItem *order[] = { t->mic_item, t->bt_item, t->net_item, t->vol_item, t->bat_item };   /* like Windows */
     for (guint i = 0; i < G_N_ELEMENTS(order); i++)
@@ -6826,7 +6826,7 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
         GtkWidget *show_chk = gtk_check_button_new_with_label(_("Show on Panel"));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_chk), !item->is_hidden);
         if (item->is_xembed)
-            gtk_widget_set_tooltip_text(show_chk, "Older tray icon: when hidden it waits in its place and ▲ shows it.");
+            gtk_widget_set_tooltip_text(show_chk, _("Older tray icon: when hidden it waits in its place and ▲ shows it."));
         g_signal_connect(show_chk, "toggled", G_CALLBACK(on_item_show_toggled), item);
 
         GtkWidget *btn_left  = gtk_button_new_with_label("⬅");
@@ -6849,7 +6849,7 @@ void systray_populate_settings_box(UltimateShell *shell, GtkWidget *target_vbox)
     if (!g_systray) return;
 
     GtkWidget *hdr = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hdr), "<b>Arrange &amp; Show/Hide Status Icons:</b>");
+    gtk_label_set_markup(GTK_LABEL(hdr), _("<b>Arrange &amp; Show/Hide Status Icons:</b>"));
     gtk_label_set_xalign(GTK_LABEL(hdr), 0.0);
     gtk_box_pack_start(GTK_BOX(target_vbox), hdr, FALSE, FALSE, 0);
 
@@ -7813,8 +7813,8 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                     GtkWidget *mode_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
                     GtkWidget *music_btn = gtk_button_new_with_label(_("Music"));
                     GtkWidget *calls_btn = gtk_button_new_with_label(_("Calls"));
-                    gtk_widget_set_tooltip_text(music_btn, "High-quality audio (no microphone)");
-                    gtk_widget_set_tooltip_text(calls_btn, "Headset mode with microphone (lower audio quality)");
+                    gtk_widget_set_tooltip_text(music_btn, _("High-quality audio (no microphone)"));
+                    gtk_widget_set_tooltip_text(calls_btn, _("Headset mode with microphone (lower audio quality)"));
                     g_object_set_data_full(G_OBJECT(music_btn), "bt-addr", g_strdup(d->address), g_free);
                     g_object_set_data_full(G_OBJECT(calls_btn), "bt-addr", g_strdup(d->address), g_free);
                     g_signal_connect(music_btn, "clicked", G_CALLBACK(on_bt_audio_music_clicked), tray);
@@ -7841,7 +7841,7 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 if (d->paired && !busy) {
                     GtkWidget *rem_btn = gtk_button_new_with_label("×");
                     gtk_widget_set_valign(rem_btn, GTK_ALIGN_CENTER);
-                    gtk_widget_set_tooltip_text(rem_btn, "Forget / Remove Device");
+                    gtk_widget_set_tooltip_text(rem_btn, _("Forget / Remove Device"));
                     g_object_set_data_full(G_OBJECT(rem_btn), "bt-path", g_strdup(d->path), g_free);
                     g_object_set_data_full(G_OBJECT(rem_btn), "bt-adapter", g_strdup(d->adapter), g_free);
                     g_signal_connect(rem_btn, "clicked", G_CALLBACK(on_bt_dev_remove_clicked), tray);
@@ -8254,7 +8254,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
 
             if (mnt) {
                 GtkWidget *ej_btn = gtk_button_new_with_label(_("⏏ Eject"));
-                gtk_widget_set_tooltip_text(ej_btn, "Safely Sync & Eject Drive");
+                gtk_widget_set_tooltip_text(ej_btn, _("Safely Sync & Eject Drive"));
                 g_object_set_data_full(G_OBJECT(ej_btn), "rem-mnt", g_object_ref(mnt), g_object_unref);
                 g_object_set_data_full(G_OBJECT(ej_btn), "rem-name", g_strdup(vname ? vname : "The drive"), g_free);
                 g_signal_connect(ej_btn, "clicked", G_CALLBACK(on_rem_eject_clicked), tray);
@@ -8271,7 +8271,7 @@ static void refresh_removable_ui(SystrayWidget *tray) {
                 GDrive *drv = g_volume_get_drive(vol);
                 if (drv && (g_drive_can_eject(drv) || g_drive_can_stop(drv))) {
                     GtkWidget *dej_btn = gtk_button_new_with_label("⏏");
-                    gtk_widget_set_tooltip_text(dej_btn, "Safely eject / power off this drive");
+                    gtk_widget_set_tooltip_text(dej_btn, _("Safely eject / power off this drive"));
                     g_object_set_data_full(G_OBJECT(dej_btn), "rem-drive", g_object_ref(drv), g_object_unref);
                     g_object_set_data_full(G_OBJECT(dej_btn), "rem-name", g_strdup(vname ? vname : "The drive"), g_free);
                     g_signal_connect(dej_btn, "clicked", G_CALLBACK(on_rem_drive_eject_clicked), tray);
@@ -8526,7 +8526,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->chevron_btn = gtk_toggle_button_new();
     gtk_button_set_relief(GTK_BUTTON(tray->chevron_btn), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(tray->chevron_btn), "ultimate-module-btn");
-    gtk_widget_set_tooltip_text(tray->chevron_btn, "Show Hidden Icons");
+    gtk_widget_set_tooltip_text(tray->chevron_btn, _("Show Hidden Icons"));
     gtk_widget_set_valign(tray->chevron_btn, GTK_ALIGN_FILL);
 
     tray->chevron_img = gtk_image_new_from_icon_name("pan-up-symbolic", GTK_ICON_SIZE_MENU);
@@ -8784,7 +8784,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->clip_item->button = gtk_toggle_button_new();
     gtk_button_set_relief(GTK_BUTTON(tray->clip_item->button), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(tray->clip_item->button), "ultimate-module-btn");
-    gtk_widget_set_tooltip_text(tray->clip_item->button, "Clipboard History");
+    gtk_widget_set_tooltip_text(tray->clip_item->button, _("Clipboard History"));
     tray->clip_item->image = gtk_image_new_from_icon_name("edit-paste-symbolic", GTK_ICON_SIZE_MENU);
     gtk_widget_set_halign(tray->clip_item->image, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(tray->clip_item->image, GTK_ALIGN_CENTER);
@@ -8845,7 +8845,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->rem_item->button = gtk_toggle_button_new();
     gtk_button_set_relief(GTK_BUTTON(tray->rem_item->button), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(tray->rem_item->button), "ultimate-module-btn");
-    gtk_widget_set_tooltip_text(tray->rem_item->button, "Removable Drives");
+    gtk_widget_set_tooltip_text(tray->rem_item->button, _("Removable Drives"));
     tray->rem_item->image = gtk_image_new_from_icon_name("media-removable-symbolic", GTK_ICON_SIZE_MENU);
     gtk_widget_set_halign(tray->rem_item->image, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(tray->rem_item->image, GTK_ALIGN_CENTER);
@@ -8936,7 +8936,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     /* Adapter chooser (shown only when there are 2+ adapters) */
     tray->bt_adapter_combo = gtk_combo_box_text_new();
     gtk_widget_set_no_show_all(tray->bt_adapter_combo, TRUE);
-    gtk_widget_set_tooltip_text(tray->bt_adapter_combo, "Bluetooth adapter");
+    gtk_widget_set_tooltip_text(tray->bt_adapter_combo, _("Bluetooth adapter"));
     g_signal_connect(tray->bt_adapter_combo, "changed", G_CALLBACK(on_bt_adapter_combo_changed), tray);
     gtk_box_pack_start(GTK_BOX(bt_vbox), tray->bt_adapter_combo, FALSE, FALSE, 0);
 
