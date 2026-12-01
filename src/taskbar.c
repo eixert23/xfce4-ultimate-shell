@@ -1272,7 +1272,7 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
             g_signal_connect(close_item, "activate", G_CALLBACK(on_close_all_group_windows), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), close_item);
             GtkWidget *fq = gtk_menu_item_new_with_label(_("Force Quit"));
-            gtk_widget_set_tooltip_text(fq, "For an app that has stopped responding");
+            gtk_widget_set_tooltip_text(fq, _("For an app that has stopped responding"));
             g_signal_connect(fq, "activate", G_CALLBACK(on_ctx_force_quit), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), fq);
         }

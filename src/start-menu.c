@@ -1423,7 +1423,7 @@ static gboolean on_app_widget_right_click(GtkWidget *widget, GdkEventButton *eve
         }
         if (app_store_available()) {
             GtkWidget *un_item = gtk_menu_item_new_with_label(_("🗑 Uninstall…"));
-            gtk_widget_set_tooltip_text(un_item, "Open your app store / package manager on this app");
+            gtk_widget_set_tooltip_text(un_item, _("Open your app store / package manager on this app"));
             g_signal_connect(un_item, "activate", G_CALLBACK(on_sm_uninstall), app);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), un_item);
         }
@@ -1904,7 +1904,7 @@ static void on_search_changed(GtkSearchEntry *entry, StartMenuUI *ui) {
     if (ui->shell && ui->shell->start_style == START_STYLE_WIN11 && ui->win11_stack) {
         if (q && q[0] != '\0') {
             gtk_stack_set_visible_child_name(GTK_STACK(ui->win11_stack), "all");
-            if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), "<b>Search Results</b>");
+            if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>Search Results</b>"));
             if (ui->win11_all_btn) gtk_button_set_label(GTK_BUTTON(ui->win11_all_btn), "‹  Pinned");
         } else {
             gtk_stack_set_visible_child_name(GTK_STACK(ui->win11_stack), "pinned");
@@ -2148,7 +2148,7 @@ static GtkWidget *create_grid_tile_for_app(StartMenuUI *ui, GAppInfo *app, gint 
         gchar *mk = g_markup_printf_escaped(_("<span foreground='%s'>●</span> %s"), acc, name);
         gtk_label_set_markup(GTK_LABEL(lbl), mk);
         g_free(mk);
-        gtk_widget_set_tooltip_text(lbl, "Newly installed");
+        gtk_widget_set_tooltip_text(lbl, _("Newly installed"));
     }
     apply_label_font_size(lbl, label_pt, FALSE);
     gtk_label_set_line_wrap(GTK_LABEL(lbl), TRUE);
@@ -2801,7 +2801,7 @@ static GtkWidget *create_action_buttons_box(StartMenuUI *ui, gboolean include_re
 
     if (!sh || sh->start_show_logout) {
         GtkWidget *logout_btn = gtk_button_new_from_icon_name("system-log-out-symbolic", GTK_ICON_SIZE_BUTTON);
-        gtk_widget_set_tooltip_text(logout_btn, "Log Out");
+        gtk_widget_set_tooltip_text(logout_btn, _("Log Out"));
         g_signal_connect(logout_btn, "clicked", G_CALLBACK(on_confirm_power_action), "logout");
         gtk_box_pack_start(GTK_BOX(box), logout_btn, FALSE, FALSE, 0);
     }
@@ -2815,7 +2815,7 @@ static GtkWidget *create_action_buttons_box(StartMenuUI *ui, gboolean include_re
 
     if (!sh || sh->start_show_shutdown) {
         GtkWidget *power_btn = gtk_button_new_from_icon_name("system-shutdown-symbolic", GTK_ICON_SIZE_BUTTON);
-        gtk_widget_set_tooltip_text(power_btn, "Shut Down");
+        gtk_widget_set_tooltip_text(power_btn, _("Shut Down"));
         g_signal_connect(power_btn, "clicked", G_CALLBACK(on_confirm_power_action), "shutdown");
         gtk_box_pack_start(GTK_BOX(box), power_btn, FALSE, FALSE, 0);
     }
@@ -3373,7 +3373,7 @@ static void on_w10_group_hdr_clicked(GtkButton *b, gpointer d) {
     gchar *cur = w10_group_name(g_start_ui->shell, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "group-idx")));
     gtk_entry_set_text(GTK_ENTRY(e), cur);
     g_free(cur);
-    gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Name group");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(e), _("Name group"));
     gtk_container_set_border_width(GTK_CONTAINER(pop), 6);
     gtk_container_add(GTK_CONTAINER(pop), e);
     g_signal_connect(e, "activate", G_CALLBACK(on_w10_group_name_done), b);
@@ -3390,7 +3390,7 @@ static GtkWidget *w10_make_group_header(StartMenuUI *ui, gint g, const gchar *na
     g_free(mk);
     gtk_label_set_xalign(GTK_LABEL(l), 0.0);
     gtk_container_add(GTK_CONTAINER(b), l);
-    gtk_widget_set_tooltip_text(b, "Click to rename this group");
+    gtk_widget_set_tooltip_text(b, _("Click to rename this group"));
     gtk_style_context_add_class(gtk_widget_get_style_context(b), "win10-group-hdr");
     g_object_set_data(G_OBJECT(b), "group-idx", GINT_TO_POINTER(g));
     gtk_widget_set_size_request(b, win10_cols(ui->shell) * (W10_CELL + W10_GAP) - W10_GAP, W10_HDR - 4);
@@ -3779,7 +3779,7 @@ static GtkWidget *classic_power_button(StartMenuUI *ui) {
     GtkWidget *sd = gtk_button_new_with_label(_("Shut down"));
     g_signal_connect(sd, "clicked", G_CALLBACK(on_confirm_power_action), "shutdown");
     GtkWidget *more = gtk_button_new_with_label("▸");
-    gtk_widget_set_tooltip_text(more, "Switch user, Log off, Lock, Restart, Sleep");
+    gtk_widget_set_tooltip_text(more, _("Switch user, Log off, Lock, Restart, Sleep"));
     g_signal_connect(more, "clicked", G_CALLBACK(on_classic_power_more), ui);
     gtk_box_pack_start(GTK_BOX(box), sd, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), more, FALSE, FALSE, 0);
@@ -3801,7 +3801,7 @@ static void build_win10_menu(StartMenuUI *ui) {
     gtk_window_resize(GTK_WINDOW(ui->popup_win), init_w, init_h);
     gtk_container_set_border_width(GTK_CONTAINER(ui->root_container), 0);
     gtk_box_set_spacing(GTK_BOX(ui->root_container), 0);
-    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), "Type here to search");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type here to search"));
 
     GtkWidget *cols = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 
@@ -4361,7 +4361,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
     gtk_container_set_border_width(GTK_CONTAINER(ui->root_container), 12);
 
     ui->search_entry = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), "Type to search applications...");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type to search applications..."));
     g_signal_connect(ui->search_entry, "search-changed", G_CALLBACK(on_search_changed), ui);
     g_signal_connect(ui->search_entry, "stop-search", G_CALLBACK(on_search_entry_stop_search), ui);
     g_signal_connect(ui->search_entry, "activate", G_CALLBACK(on_search_activate), ui);
@@ -4401,7 +4401,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_container_set_border_width(GTK_CONTAINER(ui->root_container), 16);
 
         gboolean search_top = is_gnome ? TRUE : should_place_search_top(shell, TRUE);
-        if (is_gnome) gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), "Type to search");
+        if (is_gnome) gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type to search"));
 
         GtkWidget *search_center_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_widget_set_size_request(ui->search_entry, 420, 34);
@@ -4564,7 +4564,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_widget_set_margin_top(upper_vbox, 20);
         gtk_widget_set_margin_bottom(upper_vbox, 12);
 
-        gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), "Search for apps, settings, and documents");
+        gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Search for apps, settings, and documents"));
         gtk_style_context_add_class(gtk_widget_get_style_context(ui->search_entry), "win11-search-pill");
         gtk_widget_set_size_request(ui->search_entry, -1, 38);
 

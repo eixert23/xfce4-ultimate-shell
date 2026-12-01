@@ -3122,7 +3122,7 @@ static void on_icon_picker_browse_clicked(GtkButton *btn, IconPickerRowData *d) 
     GtkWidget *row2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_box_pack_start(GTK_BOX(row2), gtk_label_new(_("Search icon:")), FALSE, FALSE, 0);
     ui->search_entry = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), "Type to filter (e.g. debian, distributor-logo, start-here, launchpad)...");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type to filter (e.g. debian, distributor-logo, start-here, launchpad)..."));
     gtk_box_pack_start(GTK_BOX(row2), ui->search_entry, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), row2, FALSE, FALSE, 0);
 
@@ -3246,11 +3246,11 @@ static GtkWidget *create_icon_picker_row(GtkWidget *parent_vbox,
     g_signal_connect(d->entry, "changed", G_CALLBACK(on_icon_picker_entry_changed), d);
 
     GtkWidget *browse_btn = gtk_button_new_with_label(_("Choose Icon..."));
-    gtk_widget_set_tooltip_text(browse_btn, "Open visual icon chooser");
+    gtk_widget_set_tooltip_text(browse_btn, _("Open visual icon chooser"));
     g_signal_connect(browse_btn, "clicked", G_CALLBACK(on_icon_picker_browse_clicked), d);
 
     GtkWidget *reset_btn = gtk_button_new_from_icon_name("edit-clear-symbolic", GTK_ICON_SIZE_BUTTON);
-    gtk_widget_set_tooltip_text(reset_btn, "Reset to default icon");
+    gtk_widget_set_tooltip_text(reset_btn, _("Reset to default icon"));
     g_signal_connect(reset_btn, "clicked", G_CALLBACK(on_icon_picker_reset_clicked), d);
 
     gtk_box_pack_end(GTK_BOX(hbox), reset_btn, FALSE, FALSE, 0);
@@ -4197,7 +4197,7 @@ static gchar *ask_theme_name(GtkWidget *any) {
     GtkWidget *d = gtk_dialog_new_with_buttons("Save Shell Theme", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
         GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_OK, NULL);
     GtkWidget *e = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Theme name");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(e), _("Theme name"));
     gtk_entry_set_activates_default(GTK_ENTRY(e), TRUE);
     gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_OK);
     GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(d));
@@ -4448,7 +4448,7 @@ static void on_settings_closing(GtkDialog *dlg, gint resp, UltimateShell *shell)
 
 static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     GtkWidget *hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), "<b>Shell Theme</b>");
+    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Shell Theme</b>"));
     gtk_widget_set_halign(hd, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
 
@@ -4590,8 +4590,8 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     g_signal_connect(psh, "toggled", G_CALLBACK(on_panel_shadow_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox), psh, FALSE, FALSE, 0);
     GtkWidget *wfill = gtk_check_button_new_with_label(_("Let maximized windows fill the screen (terminals no longer stop short of the panel)"));
-    gtk_widget_set_tooltip_text(wfill, "Terminals ask to be sized in whole text rows, which leaves a gap when maximized. "
-                                       "The shell lifts that, so they fill the space; the rest becomes a few pixels of padding.");
+    gtk_widget_set_tooltip_text(wfill, _("Terminals ask to be sized in whole text rows, which leaves a gap when maximized. "
+                                       "The shell lifts that, so they fill the space; the rest becomes a few pixels of padding."));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wfill), shell->wm_fill_maximized);
     g_signal_connect(wfill, "toggled", G_CALLBACK(on_wm_fill_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox), wfill, FALSE, FALSE, 0);
@@ -4612,7 +4612,7 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     gtk_scale_add_mark(GTK_SCALE(length_scale), 100, GTK_POS_BOTTOM, NULL);
     gtk_range_set_value(GTK_RANGE(length_scale), CLAMP(shell->panel_length, 10, 100));
     gtk_widget_set_size_request(length_scale, 200, -1);
-    gtk_widget_set_tooltip_text(length_scale, "Set the panel length as a percentage of the screen width. The panel remains centered.");
+    gtk_widget_set_tooltip_text(length_scale, _("Set the panel length as a percentage of the screen width. The panel remains centered."));
     g_signal_connect(length_scale, "value-changed", G_CALLBACK(on_panel_length_changed), shell);
     gtk_box_pack_end(GTK_BOX(length_row), length_scale, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), length_row, FALSE, FALSE, 0);
@@ -4834,7 +4834,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_widget_set_margin_bottom(side, 8);
     gtk_widget_set_margin_end(side, 8);
     GtkWidget *search = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(search), "Search settings…");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(search), _("Search settings…"));
     GtkWidget *stack = gtk_stack_new();
     gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
     gtk_widget_set_hexpand(stack, TRUE);
@@ -4907,7 +4907,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *vbox_layout = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     GtkWidget *lbl_preset = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_preset), "<b>Desktop Shell Paradigm</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_preset), _("<b>Desktop Shell Paradigm</b>"));
     gtk_widget_set_halign(lbl_preset, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_general), lbl_preset, FALSE, FALSE, 0);
 
@@ -4920,7 +4920,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_general), combo_layout, FALSE, FALSE, 0);
 
     GtkWidget *lbl_wtb = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_wtb), "<b>Windows Taskbar Customization</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_wtb), _("<b>Windows Taskbar Customization</b>"));
     gtk_widget_set_halign(lbl_wtb, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_layout), lbl_wtb, FALSE, FALSE, 0);
 
@@ -4977,7 +4977,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *vbox_dock = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     GtkWidget *lbl_dock = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_dock), "<b>macOS Dock Customization</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_dock), _("<b>macOS Dock Customization</b>"));
     gtk_widget_set_halign(lbl_dock, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_dock), lbl_dock, FALSE, FALSE, 0);
 
@@ -5109,7 +5109,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_top), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
 
     GtkWidget *lbl_wck = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_wck), "<b>Window Buttons (– + ×) on the Top Bar</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_wck), _("<b>Window Buttons (– + ×) on the Top Bar</b>"));
     gtk_widget_set_halign(lbl_wck, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_top), lbl_wck, FALSE, FALSE, 0);
 
@@ -5130,7 +5130,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     GtkWidget *chk_tb = gtk_check_button_new_with_label(_("Also move every window's title-bar buttons to the same side"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_tb), shell->titlebar_btn_side != 3);
-    gtk_widget_set_tooltip_text(chk_tb, "Off: your own XFCE window-button setting is restored and left alone.");
+    gtk_widget_set_tooltip_text(chk_tb, _("Off: your own XFCE window-button setting is restored and left alone."));
     g_signal_connect(chk_tb, "toggled", G_CALLBACK(on_titlebar_follow_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_top), chk_tb, FALSE, FALSE, 0);
 
@@ -5151,13 +5151,13 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     g_object_add_weak_pointer(G_OBJECT(vbox_sm), (gpointer *)&g_start_tab_ui);
 
     GtkWidget *lbl_sm = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_sm), "<b>Start Menu / Application Launcher Style</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_sm), _("<b>Start Menu / Application Launcher Style</b>"));
     gtk_widget_set_halign(lbl_sm, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_sm), lbl_sm, FALSE, FALSE, 0);
 
     {
         GtkWidget *sk = gtk_check_button_new_with_label(_("Super (Windows) key opens the Start menu"));
-        gtk_widget_set_tooltip_text(sk, "Binds Super to the start menu in Keyboard Shortcuts. A previous Super binding is restored when this is off.");
+        gtk_widget_set_tooltip_text(sk, _("Binds Super to the start menu in Keyboard Shortcuts. A previous Super binding is restored when this is off."));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sk), shell->super_key_start);
         g_signal_connect(sk, "toggled", G_CALLBACK(on_super_key_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_sm), sk, FALSE, FALSE, 0);
@@ -5218,7 +5218,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_sm), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
 
     GtkWidget *lbl_st_opts = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_st_opts), "<b>Selected Style Layout &amp; Sizing Options</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_st_opts), _("<b>Selected Style Layout &amp; Sizing Options</b>"));
     gtk_widget_set_halign(lbl_st_opts, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_sm), lbl_st_opts, FALSE, FALSE, 0);
     GtkWidget *size_note = gtk_label_new(
@@ -5269,7 +5269,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     sm_ui->chk_win10_tiles = gtk_check_button_new_with_label(_("Show pinned tiles (Windows 10 menu)"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sm_ui->chk_win10_tiles), shell->win10_show_tiles);
-    gtk_widget_set_tooltip_text(sm_ui->chk_win10_tiles, "Off: just the A–Z list, a narrow menu like Windows 10 with no tiles pinned.");
+    gtk_widget_set_tooltip_text(sm_ui->chk_win10_tiles, _("Off: just the A–Z list, a narrow menu like Windows 10 with no tiles pinned."));
     g_signal_connect(sm_ui->chk_win10_tiles, "toggled", G_CALLBACK(on_win10_tiles_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->chk_win10_tiles, FALSE, FALSE, 0);
 
@@ -5277,7 +5277,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     sm_ui->box_cat_group = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
     GtkWidget *lbl_cat_grp = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_cat_grp), "<b>Category Sidebar / Filter Bar Options</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_cat_grp), _("<b>Category Sidebar / Filter Bar Options</b>"));
     gtk_widget_set_halign(lbl_cat_grp, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), lbl_cat_grp, FALSE, FALSE, 0);
 
@@ -5320,7 +5320,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     sm_ui->box_win7_group = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_box_pack_start(GTK_BOX(sm_ui->box_win7_group), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
     GtkWidget *lbl_w7 = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_w7), "<b>Windows 7 Right-Pane Places &amp; System Shortcuts</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_w7), _("<b>Windows 7 Right-Pane Places &amp; System Shortcuts</b>"));
     gtk_widget_set_halign(lbl_w7, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(sm_ui->box_win7_group), lbl_w7, FALSE, FALSE, 0);
 
@@ -5381,7 +5381,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         g_signal_connect(rec_chk, "toggled", G_CALLBACK(on_start_recommended_toggled), shell);
         g_signal_connect(files_chk, "toggled", G_CALLBACK(on_start_rec_files_toggled), shell);
         GtkWidget *clr = gtk_button_new_with_label(_("Clear App History"));
-        gtk_widget_set_tooltip_text(clr, "Forget how often apps were opened (used for \"Most used\")");
+        gtk_widget_set_tooltip_text(clr, _("Forget how often apps were opened (used for \"Most used\")"));
         gtk_widget_set_halign(clr, GTK_ALIGN_START);
         gtk_widget_set_margin_start(clr, 24);
         g_signal_connect(clr, "clicked", G_CALLBACK(on_start_clear_history_clicked), shell);
@@ -5423,7 +5423,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *vbox_clk = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     GtkWidget *lbl_clk = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_clk), "<b>Clock &amp; Calendar Flyout Customization</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_clk), _("<b>Clock &amp; Calendar Flyout Customization</b>"));
     gtk_widget_set_halign(lbl_clk, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_clk), lbl_clk, FALSE, FALSE, 0);
 
@@ -5472,7 +5472,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         GtkWidget *ce = gtk_entry_new();
         gtk_entry_set_text(GTK_ENTRY(ce), shell->clock_date_custom ? shell->clock_date_custom : "");
         gtk_entry_set_width_chars(GTK_ENTRY(ce), 12);
-        gtk_widget_set_tooltip_text(ce, "strftime codes, e.g. %a %-d %b  →  Mon 16 Nov");
+        gtk_widget_set_tooltip_text(ce, _("strftime codes, e.g. %a %-d %b  →  Mon 16 Nov"));
         gtk_widget_set_sensitive(ce, shell->clock_date_fmt == 7);
         g_object_set_data(G_OBJECT(dc), "custom-entry", ce);
         g_signal_connect(dc, "changed", G_CALLBACK(on_clock_date_fmt_changed), shell);
@@ -5537,7 +5537,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *vbox_tray = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     GtkWidget *lbl_tray = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_tray), "<b>System Tray Items</b>");
+    gtk_label_set_markup(GTK_LABEL(lbl_tray), _("<b>System Tray Items</b>"));
     gtk_widget_set_halign(lbl_tray, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_tray), lbl_tray, FALSE, FALSE, 0);
 
@@ -5595,8 +5595,8 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     GtkWidget *t_ibus = gtk_check_button_new_with_label(_("Use the modern tray icon for IBus (can be moved to the overflow menu)"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_ibus), shell->tray_ibus_modern);
-    gtk_widget_set_tooltip_text(t_ibus, "Restarts the IBus input-method service once. Off: IBus uses the old embedded "
-                                        "tray icon, which has to stay on the panel.");
+    gtk_widget_set_tooltip_text(t_ibus, _("Restarts the IBus input-method service once. Off: IBus uses the old embedded "
+                                        "tray icon, which has to stay on the panel."));
     g_signal_connect(t_ibus, "toggled", G_CALLBACK(on_tray_ibus_modern_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_tray), t_ibus, FALSE, FALSE, 0);
 
@@ -5641,7 +5641,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     {
         gtk_box_pack_start(GTK_BOX(vbox_top), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
         GtkWidget *gm_hdr = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(gm_hdr), "<b>Global Menu</b>");
+        gtk_label_set_markup(GTK_LABEL(gm_hdr), _("<b>Global Menu</b>"));
         gtk_widget_set_halign(gm_hdr, GTK_ALIGN_START);
         gtk_box_pack_start(GTK_BOX(vbox_top), gm_hdr, FALSE, FALSE, 0);
         gboolean helper_ok = appmenu_module_installed();
@@ -5699,7 +5699,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     /* ---------- About ---------- */
     {
         GtkWidget *ab = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(ab), "<b>Ultimate Shell</b> for XFCE\nmacOS- and Windows-style desktop shell");
+        gtk_label_set_markup(GTK_LABEL(ab), _("<b>Ultimate Shell</b> for XFCE\nmacOS- and Windows-style desktop shell"));
         gtk_label_set_xalign(GTK_LABEL(ab), 0.0);
         gtk_box_pack_start(GTK_BOX(vbox_about), ab, FALSE, FALSE, 0);
 
@@ -5707,9 +5707,9 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         GtkWidget *exp_btn = gtk_button_new_with_label(_("Export Settings…"));
         GtkWidget *imp_btn = gtk_button_new_with_label(_("Import Settings…"));
         GtkWidget *rst_btn = gtk_button_new_with_label(_("Restart Panel"));
-        gtk_widget_set_tooltip_text(exp_btn, "Save all Ultimate Shell settings to a file (backup or another computer)");
-        gtk_widget_set_tooltip_text(imp_btn, "Load settings from a file and restart the panel");
-        gtk_widget_set_tooltip_text(rst_btn, "Same as running xfce4-panel -r");
+        gtk_widget_set_tooltip_text(exp_btn, _("Save all Ultimate Shell settings to a file (backup or another computer)"));
+        gtk_widget_set_tooltip_text(imp_btn, _("Load settings from a file and restart the panel"));
+        gtk_widget_set_tooltip_text(rst_btn, _("Same as running xfce4-panel -r"));
         g_signal_connect(exp_btn, "clicked", G_CALLBACK(on_export_clicked), shell);
         g_signal_connect(imp_btn, "clicked", G_CALLBACK(on_import_clicked), shell);
         g_signal_connect(rst_btn, "clicked", G_CALLBACK(on_restart_panel_clicked), NULL);
@@ -5731,13 +5731,13 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         GtkWidget *comp = gtk_check_button_new_with_label(_("Desktop compositing (transparency, shadows, smooth fades)"));
         gboolean comp_on = xfconf_init(NULL) ? xfconf_channel_get_bool(xfconf_channel_get("xfwm4"), "/general/use_compositing", TRUE) : TRUE;
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(comp), comp_on);
-        gtk_widget_set_tooltip_text(comp, "Same switch as Window Manager Tweaks ▸ Compositor. Needed for fading popups.");
+        gtk_widget_set_tooltip_text(comp, _("Same switch as Window Manager Tweaks ▸ Compositor. Needed for fading popups."));
         g_signal_connect(comp, "toggled", G_CALLBACK(on_compositing_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_general), comp, FALSE, FALSE, 0);
 
         GtkWidget *anim_chk = gtk_check_button_new_with_label(_("Animations"));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(anim_chk), shell->anim_mode != 0);
-        gtk_widget_set_tooltip_text(anim_chk, "Untick for popups and menus that open and close instantly.");
+        gtk_widget_set_tooltip_text(anim_chk, _("Untick for popups and menus that open and close instantly."));
         gtk_box_pack_start(GTK_BOX(vbox_general), anim_chk, FALSE, FALSE, 0);
 
         GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -5769,8 +5769,8 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         g_signal_connect(am, "changed", G_CALLBACK(on_anim_style_changed), shell);
 
         GtkWidget *note = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(note), "<small>Popups animate only while compositing is on. "
-                                              "Untick Animations for instant popups (good for slow machines and VMs).</small>");
+        gtk_label_set_markup(GTK_LABEL(note), _("<small>Popups animate only while compositing is on. "
+                                              "Untick Animations for instant popups (good for slow machines and VMs).</small>"));
         gtk_label_set_xalign(GTK_LABEL(note), 0.0);
         gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
         gtk_style_context_add_class(gtk_widget_get_style_context(note), "dim-label");
@@ -5965,7 +5965,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     gtk_button_set_relief(GTK_BUTTON(shell->show_desktop_btn), GTK_RELIEF_NONE);
     gtk_widget_set_size_request(shell->show_desktop_btn, 10, -1);
     gtk_widget_set_valign(shell->show_desktop_btn, GTK_ALIGN_FILL);
-    gtk_widget_set_tooltip_text(shell->show_desktop_btn, "Show Desktop");
+    gtk_widget_set_tooltip_text(shell->show_desktop_btn, _("Show Desktop"));
     g_signal_connect(shell->show_desktop_btn, "clicked", G_CALLBACK(on_show_desktop_clicked), shell);
 
     gtk_box_pack_start(GTK_BOX(shell->right_box), shell->systray_widget, FALSE, FALSE, 4);

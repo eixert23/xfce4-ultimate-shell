@@ -1,12 +1,12 @@
 # Translations for xfce4-ultimate-shell.
 # Copyright (C) 2026 the xfce4-ultimate-shell authors
 # This file is distributed under the same license as the xfce4-ultimate-shell package.
-#
+# 
 msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-ultimate-shell 0.4.2\n"
-"Report-Msgid-Bugs-To: https://github.com/n3storm/xfce4-ultimate-shell/issues\n"
-"POT-Creation-Date: 2026-11-29 10:00+0100\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-02 01:21+0800\n"
 "PO-Revision-Date: 2026-11-29 10:00+0100\n"
 "Last-Translator: xfce4-ultimate-shell translators <none@localhost>\n"
 "Language-Team: Chinese (Simplified) <zh-l10n@lists.linux.org.tw>\n"
@@ -16,11 +16,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/app-title.c:101 src/taskbar.c:1211
+#: src/app-title.c:101 src/taskbar.c:1218
 msgid "New Window"
 msgstr "新建窗口"
 
-#: src/app-title.c:107 src/global-menu.c:866
+#: src/app-title.c:107 src/global-menu.c:879
 #, c-format
 msgid "Quit %s"
 msgstr "退出 %s"
@@ -36,9 +36,8 @@ msgid ""
 "%s\n"
 "<span line_height='%s'>%s</span>"
 msgstr ""
-""
-"%s\n<"
-"span line_height='%s'>%s</span>"
+"%s\n"
+"<span line_height='%s'>%s</span>"
 
 #: src/clock-widget.c:296
 #, c-format
@@ -50,7 +49,8 @@ msgstr "<span font_desc='34' weight='300'>%s</span>"
 msgid "<span size='large'>%s</span>"
 msgstr "<span size='large'>%s</span>"
 
-#: src/clock-widget.c:303 src/shell-plugin.c:4619 src/start-menu.c:5264
+#: src/clock-widget.c:303 src/shell-plugin.c:4628 src/start-menu.c:5264
+#: src/systray.c:2473
 #, c-format
 msgid "<span size='x-large' weight='bold'>%s</span>"
 msgstr "<span size='x-large' weight='bold'>%s</span>"
@@ -69,6 +69,15 @@ msgstr "%d 分钟前"
 msgid "%d h ago"
 msgstr "%d 小时前"
 
+#: src/clock-widget.c:538 src/clock-widget.c:605 src/clock-widget.c:634
+msgid "Go to today"
+msgstr ""
+
+#: src/clock-widget.c:570
+#, fuzzy
+msgid "<span size='large'>No Notifications</span>"
+msgstr "<span size='large'>%s</span>"
+
 #: src/clock-widget.c:580 src/notifications.c:812
 msgid "Do Not Disturb"
 msgstr "免打扰"
@@ -77,132 +86,153 @@ msgstr "免打扰"
 msgid "Clear"
 msgstr "清除"
 
-#: src/dock-window.c:288 src/shell-plugin.c:5162
+#: src/dock-window.c:363 src/shell-plugin.c:5171
 msgid "Launchpad"
 msgstr "启动台"
 
-#: src/dock-window.c:301 src/global-menu.c:1642 src/start-menu.c:4721
+#: src/dock-window.c:376 src/global-menu.c:1658 src/start-menu.c:4721
 msgid "Trash"
 msgstr "回收站"
 
-#: src/dock-window.c:1286 src/global-menu.c:384 src/global-menu.c:521
+#: src/dock-window.c:1443 src/global-menu.c:391 src/global-menu.c:534
+#: src/global-menu.c:2869 src/notifications.c:710 src/shell-plugin.c:1338
+#: src/systray.c:2248 src/systray.c:2629 src/windowck.c:68
 msgid "Ultimate Shell"
 msgstr "终极 Shell"
 
-#: src/global-menu.c:865
+#: src/global-menu.c:182
+msgid "More menus"
+msgstr ""
+
+#: src/global-menu.c:519
+#, fuzzy, c-format
+msgid "%s (Desktop)"
+msgstr "桌面"
+
+#: src/global-menu.c:878
 #, c-format
 msgid "Hide %s"
 msgstr "隐藏 %s"
 
-#: src/global-menu.c:868
+#: src/global-menu.c:881
 msgid "Hide Others"
 msgstr "隐藏其他"
 
-#: src/global-menu.c:869
+#: src/global-menu.c:882
 msgid "Show All"
 msgstr "全部显示"
 
-#: src/global-menu.c:902
+#: src/global-menu.c:915
 msgid "Minimize"
 msgstr "最小化"
 
-#: src/global-menu.c:903
+#: src/global-menu.c:916
 msgid "Zoom"
 msgstr "缩放"
 
-#: src/global-menu.c:909
+#: src/global-menu.c:922
 msgid "Untitled"
 msgstr "未命名"
 
-#: src/global-menu.c:919
+#: src/global-menu.c:932
 msgid "Bring All to Front"
 msgstr "全部移到前面"
 
-#: src/global-menu.c:1117 src/global-menu.c:1135 src/global-menu.c:1341
+#: src/global-menu.c:1058
+#, fuzzy
+msgid "Search menus…"
+msgstr "搜索菜单…"
+
+#: src/global-menu.c:1130 src/global-menu.c:1148 src/global-menu.c:1354
+#: src/global-menu.c:1669
 msgid "Help"
 msgstr "帮助"
 
-#: src/global-menu.c:1122 src/global-menu.c:1128 src/global-menu.c:1644
+#: src/global-menu.c:1135 src/global-menu.c:1141 src/global-menu.c:1660
+#: src/taskbar.c:841 src/taskbar.c:1200
 msgid "Window"
 msgstr "窗口"
 
-#: src/global-menu.c:1138
+#: src/global-menu.c:1151
 msgid "Search Menus…"
 msgstr "搜索菜单…"
 
-#: src/global-menu.c:1324
+#: src/global-menu.c:1337
 msgid "This app doesn't share its menus"
 msgstr "此应用不共享其菜单"
 
-#: src/global-menu.c:1343
+#: src/global-menu.c:1356
 msgid "Why are this app's menus missing?"
 msgstr "为什么缺少此应用的菜单？"
 
-#: src/global-menu.c:1624
+#: src/global-menu.c:1637
 msgid "File"
 msgstr "文件"
 
-#: src/global-menu.c:1625
-msgid "New Finder Window"
-msgstr "新建访达窗口"
+#. TRANSLATORS: %s is the name of the file manager, "Finder" unless renamed in Settings
+#: src/global-menu.c:1639
+#, fuzzy, c-format
+msgid "New %s Window"
+msgstr "新建窗口"
 
-#: src/global-menu.c:1626
+#: src/global-menu.c:1642
 msgid "New Folder on Desktop"
 msgstr "在桌面新建文件夹"
 
-#: src/global-menu.c:1628
+#: src/global-menu.c:1644
 msgid "Open Terminal"
 msgstr "打开终端"
 
-#: src/global-menu.c:1630
+#: src/global-menu.c:1646
 msgid "Edit"
 msgstr "编辑"
 
-#: src/global-menu.c:1631
+#: src/global-menu.c:1647
 msgid "Preferences..."
 msgstr "首选项..."
 
-#: src/global-menu.c:1633
+#: src/global-menu.c:1649
 msgid "View"
 msgstr "视图"
 
-#: src/global-menu.c:1634
+#: src/global-menu.c:1650
 msgid "Desktop Settings..."
 msgstr "桌面设置..."
 
-#: src/global-menu.c:1635
+#: src/global-menu.c:1651
 msgid "Display Settings..."
 msgstr "显示设置..."
 
-#: src/global-menu.c:1637
+#: src/global-menu.c:1653
 msgid "Go"
 msgstr "前往"
 
-#: src/global-menu.c:1638 src/start-menu.c:4715
+#: src/global-menu.c:1654 src/start-menu.c:4715
 msgid "Home"
 msgstr "主目录"
 
-#: src/global-menu.c:1639 src/start-menu.c:5292
+#: src/global-menu.c:1655 src/start-menu.c:5292
 msgid "Desktop"
 msgstr "桌面"
 
-#: src/global-menu.c:1640 src/start-menu.c:1986 src/start-menu.c:3822
+#: src/global-menu.c:1656 src/start-menu.c:1986 src/start-menu.c:3822
+#: src/start-menu.c:4716
 msgid "Documents"
 msgstr "文档"
 
-#: src/global-menu.c:1641 src/start-menu.c:1989 src/start-menu.c:4717
+#: src/global-menu.c:1657 src/start-menu.c:1989 src/start-menu.c:4717
 msgid "Downloads"
 msgstr "下载"
 
-#: src/global-menu.c:1645
+#: src/global-menu.c:1661
 msgid "Toggle Show Desktop"
 msgstr "切换显示桌面"
 
-#: src/global-menu.c:1649
+#: src/global-menu.c:1665
 msgid "Restore Minimized Windows"
 msgstr "还原最小化的窗口"
 
-#: src/global-menu.c:1654
+#: src/global-menu.c:1670
 msgid "About XFCE"
 msgstr "关于 XFCE"
 
@@ -228,13 +258,17 @@ msgstr "<span size='small' weight='bold' alpha='70%%'>%s</span>"
 msgid "Notifications (Do Not Disturb)"
 msgstr "通知（免打扰）"
 
-#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:5822
+#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:5845
 msgid "Notifications"
 msgstr "通知"
 
 #: src/notifications.c:806
 msgid "Clear All"
 msgstr "全部清除"
+
+#: src/notifications.c:813
+msgid "Hide pop-ups (urgent ones still show). Everything is kept in this list."
+msgstr ""
 
 #: src/notifications.c:825
 msgid "No notifications"
@@ -255,20 +289,19 @@ msgid ""
 "%s; } #ultimate-global-menubar { border: none; border-bottom: none; box-"
 "shadow: none; background: transparent; background-image: none;    padding: "
 "0px;   margin: 0px; } #ultimate-global-menubar > menuitem {   padding: 2px "
-"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-"
-"btn:hover, button.winck-btn:active, button.winck-btn:checked, button.winck-"
-"btn:focus {   background: transparent; background-color: transparent; "
-"background-image: none;   border: none; border-color: transparent; box-"
-"shadow: none; outline: none;   min-width: 0px; min-height: 0px; padding: "
-"0px; margin: 0px %dpx; } .ultimate-popup-win entry, .ultimate-popup-win "
-"entry placeholder, entry.win11-search-pill {   font-weight: %d; } .ultimate-"
-"popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-"
-"launchpad.background {   border-radius: 0px;   border: none;   box-shadow: "
-"none; } calendar:indeterminate, GtkCalendar:indeterminate, "
-"calendar.view:indeterminate {   color: rgba(0,0,0,0);   background: "
-"transparent;   background-color: transparent;   text-shadow: none; }"
+"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-btn:"
+"hover, button.winck-btn:active, button.winck-btn:checked, button.winck-btn:"
+"focus {   background: transparent; background-color: transparent; background-"
+"image: none;   border: none; border-color: transparent; box-shadow: none; "
+"outline: none;   min-width: 0px; min-height: 0px; padding: 0px; margin: 0px "
+"%dpx; } .ultimate-popup-win entry, .ultimate-popup-win entry placeholder, "
+"entry.win11-search-pill {   font-weight: %d; } .ultimate-popup-win."
+"fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad."
+"background {   border-radius: 0px;   border: none;   box-shadow: none; } "
+"calendar:indeterminate, GtkCalendar:indeterminate, calendar.view:"
+"indeterminate {   color: rgba(0,0,0,0);   background: transparent;   "
+"background-color: transparent;   text-shadow: none; }"
 msgstr ""
-""
 " #ultimate-macos-dock, #ultimate-dock-box {   background: transparent;   "
 "background-color: transparent;   background-image: none;   border: none;   "
 "box-shadow: none;   padding: 0px %dpx; } #ultimate-dock-box button.taskbar-"
@@ -281,1054 +314,1191 @@ msgstr ""
 "%s; } #ultimate-global-menubar { border: none; border-bottom: none; box-"
 "shadow: none; background: transparent; background-image: none;    padding: "
 "0px;   margin: 0px; } #ultimate-global-menubar > menuitem {   padding: 2px "
-"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-"
-"btn:hover, button.winck-btn:active, button.winck-btn:checked, button.winck-"
-"btn:focus {   background: transparent; background-color: transparent; "
-"background-image: none;   border: none; border-color: transparent; box-"
-"shadow: none; outline: none;   min-width: 0px; min-height: 0px; padding: "
-"0px; margin: 0px %dpx; } .ultimate-popup-win entry, .ultimate-popup-win "
-"entry placeholder, entry.win11-search-pill {   font-weight: %d; } .ultimate-"
-"popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-"
-"launchpad.background {   border-radius: 0px;   border: none;   box-shadow: "
-"none; } calendar:indeterminate, GtkCalendar:indeterminate, "
-"calendar.view:indeterminate {   color: rgba(0,0,0,0);   background: "
-"transparent;   background-color: transparent;   text-shadow: none; }"
+"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-btn:"
+"hover, button.winck-btn:active, button.winck-btn:checked, button.winck-btn:"
+"focus {   background: transparent; background-color: transparent; background-"
+"image: none;   border: none; border-color: transparent; box-shadow: none; "
+"outline: none;   min-width: 0px; min-height: 0px; padding: 0px; margin: 0px "
+"%dpx; } .ultimate-popup-win entry, .ultimate-popup-win entry placeholder, "
+"entry.win11-search-pill {   font-weight: %d; } .ultimate-popup-win."
+"fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad."
+"background {   border-radius: 0px;   border: none;   box-shadow: none; } "
+"calendar:indeterminate, GtkCalendar:indeterminate, calendar.view:"
+"indeterminate {   color: rgba(0,0,0,0);   background: transparent;   "
+"background-color: transparent;   text-shadow: none; }"
 
-#: src/shell-plugin.c:1007
+#: src/shell-plugin.c:1009
 #, c-format
 msgid ""
 "button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
-"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-"
-"dot, .ap-icon-btn, scale slider, switch, switch slider { transition-"
-"duration: %dms; transition-timing-function: ease-out; }"
+"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-dot, ."
+"ap-icon-btn, scale slider, switch, switch slider { transition-duration: "
+"%dms; transition-timing-function: ease-out; }"
 msgstr ""
-""
 "button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
-"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-"
-"dot, .ap-icon-btn, scale slider, switch, switch slider { transition-"
-"duration: %dms; transition-timing-function: ease-out; }"
+"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-dot, ."
+"ap-icon-btn, scale slider, switch, switch slider { transition-duration: "
+"%dms; transition-timing-function: ease-out; }"
 
-#: src/shell-plugin.c:1813
+#: src/shell-plugin.c:1815
 msgid "Switch Desktop Shell Paradigm & Log Out?"
 msgstr "切换桌面 Shell 范式并注销？"
 
-#: src/shell-plugin.c:1820 src/shell-plugin.c:4908
+#: src/shell-plugin.c:1822 src/shell-plugin.c:4917
 msgid "GNOME Top Bar + Bottom Dock Layout"
 msgstr "GNOME 顶栏 + 底部 Dock 布局"
 
-#: src/shell-plugin.c:1822 src/shell-plugin.c:4906
+#: src/shell-plugin.c:1824 src/shell-plugin.c:4915
 msgid "macOS Menu Bar + Bottom Dock Layout"
 msgstr "macOS 菜单栏 + 底部 Dock 布局"
 
-#: src/shell-plugin.c:1823 src/shell-plugin.c:4907
+#: src/shell-plugin.c:1825 src/shell-plugin.c:4916
 msgid "Windows 11 / 10 / Plasma Taskbar Layout"
 msgstr "Windows 11 / 10 / Plasma 任务栏布局"
 
-#: src/shell-plugin.c:1828
+#: src/shell-plugin.c:1830
 msgid "_Switch & Log Out"
 msgstr "切换并注销(_S)"
 
-#: src/shell-plugin.c:2803
+#: src/shell-plugin.c:2812
 #, c-format
 msgid "Range: %s"
 msgstr "范围：%s"
 
-#: src/shell-plugin.c:2929 src/shell-plugin.c:3070 src/shell-plugin.c:3083
+#: src/shell-plugin.c:2938 src/shell-plugin.c:3079 src/shell-plugin.c:3092
 msgid "Select an Icon"
 msgstr "选择图标"
 
-#: src/shell-plugin.c:3028
+#: src/shell-plugin.c:3037
 msgid "Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"
 msgstr "图标与图像文件 (*.svg, *.png, *.xpm, *.ico)"
 
-#: src/shell-plugin.c:3101
+#: src/shell-plugin.c:3110
 msgid "Select icon from:"
 msgstr "从以下位置选择图标："
 
-#: src/shell-plugin.c:3103
+#: src/shell-plugin.c:3112
 msgid "All Icons (Top 90 Matches)"
 msgstr "所有图标（前 90 个匹配项）"
 
-#: src/shell-plugin.c:3104
+#: src/shell-plugin.c:3113
 msgid "Application Icons"
 msgstr "应用程序图标"
 
-#: src/shell-plugin.c:3105
+#: src/shell-plugin.c:3114
 msgid "Distributor Logos, Places & System Icons"
 msgstr "发行版徽标、位置与系统图标"
 
-#: src/shell-plugin.c:3106
+#: src/shell-plugin.c:3115
 msgid "Category Icons"
 msgstr "类别图标"
 
-#: src/shell-plugin.c:3107
+#: src/shell-plugin.c:3116
 msgid "Action Icons"
 msgstr "动作图标"
 
-#: src/shell-plugin.c:3108
+#: src/shell-plugin.c:3117
 msgid "Image Files on Disk (.svg / .png)..."
 msgstr "磁盘上的图像文件 (.svg / .png)..."
 
-#: src/shell-plugin.c:3114
+#: src/shell-plugin.c:3123
 msgid "Search icon:"
 msgstr "搜索图标："
 
-#: src/shell-plugin.c:3239
+#: src/shell-plugin.c:3125
+msgid ""
+"Type to filter (e.g. debian, distributor-logo, start-here, launchpad)..."
+msgstr ""
+
+#: src/shell-plugin.c:3248
 msgid "Choose Icon..."
 msgstr "选择图标..."
 
-#: src/shell-plugin.c:3300
+#: src/shell-plugin.c:3249
+msgid "Open visual icon chooser"
+msgstr ""
+
+#: src/shell-plugin.c:3253
+#, fuzzy
+msgid "Reset to default icon"
+msgstr "将“%s”重置为默认值？"
+
+#: src/shell-plugin.c:3309
 #, c-format
 msgid "Reset “%s” to defaults?"
 msgstr "将“%s”重置为默认值？"
 
-#: src/shell-plugin.c:3300
+#: src/shell-plugin.c:3309
 msgid "this page"
 msgstr "此页面"
 
-#: src/shell-plugin.c:3302
+#: src/shell-plugin.c:3311
 msgid ""
 "Only the settings on this page go back to their defaults. The panel restarts "
 "to apply them."
-msgstr ""
-""
-"仅此页面上的设置恢复默认值。面板将重启以应用这些设置。"
-""
+msgstr "仅此页面上的设置恢复默认值。面板将重启以应用这些设置。"
 
-#: src/shell-plugin.c:3362
+#: src/shell-plugin.c:3371
 msgid "Couldn't export settings"
 msgstr "无法导出设置"
 
-#: src/shell-plugin.c:3800
+#: src/shell-plugin.c:3809
 msgid "Automatic"
 msgstr "自动"
 
-#: src/shell-plugin.c:4196
+#: src/shell-plugin.c:4200
+msgid "Theme name"
+msgstr ""
+
+#: src/shell-plugin.c:4205
 msgid "Saves the current look, including the GTK, icon and title bar themes."
 msgstr "保存当前外观，包括 GTK、图标和标题栏主题。"
 
-#: src/shell-plugin.c:4261
+#: src/shell-plugin.c:4270
 #, c-format
 msgid "Dark mode toggle - Dark: <b>%s</b>   Light: <b>%s</b>"
 msgstr "深色模式切换 - 深色：<b>%s</b>   浅色：<b>%s</b>"
 
-#: src/shell-plugin.c:4262
+#: src/shell-plugin.c:4271
 msgid "plain Dark colours"
 msgstr "纯深色配色"
 
-#: src/shell-plugin.c:4262
+#: src/shell-plugin.c:4271
 msgid "plain Light colours"
 msgstr "纯浅色配色"
 
-#: src/shell-plugin.c:4360
+#: src/shell-plugin.c:4369
 #, c-format
 msgid "Current look: <b>%s</b>%s"
 msgstr "当前外观：<b>%s</b>%s"
 
-#: src/shell-plugin.c:4361
+#: src/shell-plugin.c:4370
 msgid "Current look: <b>your own settings</b>"
 msgstr "当前外观：<b>您自己的设置</b>"
 
-#: src/shell-plugin.c:4386
+#: src/shell-plugin.c:4395
 msgid "Save your look changes to the theme?"
 msgstr "将外观更改保存到主题？"
 
-#: src/shell-plugin.c:4395
+#: src/shell-plugin.c:4404
 msgid "_Keep Without Saving"
 msgstr "不保存并保留(_K)"
 
-#: src/shell-plugin.c:4396
+#: src/shell-plugin.c:4405
 msgid "Save as _New Theme…"
 msgstr "另存为新主题(_N)…"
 
-#: src/shell-plugin.c:4397
+#: src/shell-plugin.c:4406
 msgid "_Save to Theme"
 msgstr "保存到主题(_S)"
 
-#: src/shell-plugin.c:4493
+#: src/shell-plugin.c:4451
+msgid "<b>Shell Theme</b>"
+msgstr ""
+
+#: src/shell-plugin.c:4502
 msgid ""
 "A theme holds the look only: colours, transparency, fonts, shapes, "
 "indicators, and the GTK, icon and title bar themes. Panel heights, layout "
 "and behaviour are not changed."
 msgstr ""
-""
-"主题仅包含外观：颜色、透明度、字体、形状、指示器，以及 GTK、图标和标题栏主题。面板高度、布局和行为不会改变。"
-""
-""
+"主题仅包含外观：颜色、透明度、字体、形状、指示器，以及 GTK、图标和标题栏主"
+"题。面板高度、布局和行为不会改变。"
 
-#: src/shell-plugin.c:4507
+#: src/shell-plugin.c:4516
 msgid "Colours:"
 msgstr "颜色："
 
-#: src/shell-plugin.c:4509
+#: src/shell-plugin.c:4518
 msgid "Follow GTK theme"
 msgstr "跟随 GTK 主题"
 
-#: src/shell-plugin.c:4510
+#: src/shell-plugin.c:4519
 msgid "Light"
 msgstr "浅色"
 
-#: src/shell-plugin.c:4511
+#: src/shell-plugin.c:4520
 msgid "Dark"
 msgstr "深色"
 
-#: src/shell-plugin.c:4512
+#: src/shell-plugin.c:4521
 msgid "Custom"
 msgstr "自定义"
 
-#: src/shell-plugin.c:4525
+#: src/shell-plugin.c:4534
 msgid ""
 "Follow GTK theme uses your GTK theme's colours. Light, Dark and Custom give "
 "the panel, dock, popups, menus and this window one palette. Every colour "
 "picker has a transparency slider."
 msgstr ""
-""
-"“跟随 GTK 主题”使用您 GTK 主题的颜色。浅色、深色和自定义为面板、Dock、弹出窗口、菜单和此窗口提供同一套配色。每个颜色选择器都有透明度滑块"
-"。"
-""
+"“跟随 GTK 主题”使用您 GTK 主题的颜色。浅色、深色和自定义为面板、Dock、弹出窗"
+"口、菜单和此窗口提供同一套配色。每个颜色选择器都有透明度滑块。"
 
-#: src/shell-plugin.c:4531
+#: src/shell-plugin.c:4540
 msgid "Panel & dock opacity (10 – 100 %):"
 msgstr "面板与 Dock 不透明度（10 – 100 %）："
 
-#: src/shell-plugin.c:4533
+#: src/shell-plugin.c:4542
 msgid "Popups & menus opacity (20 – 100 %):"
 msgstr "弹出窗口与菜单不透明度（20 – 100 %）："
 
-#: src/shell-plugin.c:4543
+#: src/shell-plugin.c:4552
 msgid "GTK theme:"
 msgstr "GTK 主题："
 
-#: src/shell-plugin.c:4547
+#: src/shell-plugin.c:4556
 msgid "Icon theme:"
 msgstr "图标主题："
 
-#: src/shell-plugin.c:4551
+#: src/shell-plugin.c:4560
 msgid "Window title bar style:"
 msgstr "窗口标题栏样式："
 
-#: src/shell-plugin.c:4556
+#: src/shell-plugin.c:4565
 msgid "Shell font:"
 msgstr "Shell 字体："
 
-#: src/shell-plugin.c:4559 src/windowck.c:533 src/windowck.c:537
+#: src/shell-plugin.c:4568 src/windowck.c:533 src/windowck.c:537
 msgid "Default"
 msgstr "默认"
 
-#: src/shell-plugin.c:4566
+#: src/shell-plugin.c:4575
 msgid ""
 "Corner radius of panel buttons and popups (-1 = theme default, 0 – 24 px):"
-msgstr ""
-""
-"面板按钮和弹出窗口的圆角半径（-1 = 主题默认值，0 – 24 px）："
+msgstr "面板按钮和弹出窗口的圆角半径（-1 = 主题默认值，0 – 24 px）："
 
-#: src/shell-plugin.c:4568
+#: src/shell-plugin.c:4577
 msgid "Shadow under popups and menus"
 msgstr "弹出窗口和菜单下方的阴影"
 
-#: src/shell-plugin.c:4572
+#: src/shell-plugin.c:4581
 msgid "Popup border width (-1 = theme default, 0 – 4 px):"
 msgstr "弹出窗口边框宽度（-1 = 主题默认值，0 – 4 px）："
 
-#: src/shell-plugin.c:4575
+#: src/shell-plugin.c:4584
 msgid ""
 "Hide the panel's own frame (removes the edge line, needed for rounded "
 "corners)"
-msgstr ""
-""
-"隐藏面板自身的边框（去除边缘线，圆角所需）"
-""
+msgstr "隐藏面板自身的边框（去除边缘线，圆角所需）"
 
-#: src/shell-plugin.c:4579
+#: src/shell-plugin.c:4588
 msgid "Shadow under the panel (needs the compositor)"
 msgstr "面板下方的阴影（需要合成器）"
 
-#: src/shell-plugin.c:4583
+#: src/shell-plugin.c:4592
 msgid ""
 "Let maximized windows fill the screen (terminals no longer stop short of the "
 "panel)"
-msgstr ""
-""
-"让最大化窗口填满屏幕（终端不再在面板前停下）"
-""
+msgstr "让最大化窗口填满屏幕（终端不再在面板前停下）"
 
-#: src/shell-plugin.c:4589
+#: src/shell-plugin.c:4593
+msgid ""
+"Terminals ask to be sized in whole text rows, which leaves a gap when "
+"maximized. The shell lifts that, so they fill the space; the rest becomes a "
+"few pixels of padding."
+msgstr ""
+
+#: src/shell-plugin.c:4598
 msgid "Top bar height, macOS layout (22 – 48 px):"
 msgstr "顶栏高度，macOS 布局（22 – 48 px）："
 
-#: src/shell-plugin.c:4591
+#: src/shell-plugin.c:4600
 msgid "Taskbar height, Windows layout (32 – 64 px):"
 msgstr "任务栏高度，Windows 布局（32 – 64 px）："
 
-#: src/shell-plugin.c:4594
+#: src/shell-plugin.c:4603
 msgid "Panel length (%):"
 msgstr "面板长度（%）："
 
-#: src/shell-plugin.c:4627
+#: src/shell-plugin.c:4615
+msgid ""
+"Set the panel length as a percentage of the screen width. The panel remains "
+"centered."
+msgstr ""
+
+#: src/shell-plugin.c:4636
 msgid ""
 "These settings apply to the macOS layout. You can switch layouts on the "
 "General page."
-msgstr ""
-""
-"这些设置适用于 macOS 布局。您可以在“常规”页面上切换布局。"
-""
+msgstr "这些设置适用于 macOS 布局。您可以在“常规”页面上切换布局。"
 
-#: src/shell-plugin.c:4628
+#: src/shell-plugin.c:4637
 msgid ""
 "These settings apply to the Windows layout. You can switch layouts on the "
 "General page."
-msgstr ""
-""
-"这些设置适用于 Windows 布局。您可以在“常规”页面上切换布局。"
-""
+msgstr "这些设置适用于 Windows 布局。您可以在“常规”页面上切换布局。"
 
-#: src/shell-plugin.c:4639
+#: src/shell-plugin.c:4648
 msgid "Reset This Page"
 msgstr "重置此页面"
 
-#: src/shell-plugin.c:4854
+#: src/shell-plugin.c:4837
+#, fuzzy
+msgid "Search settings…"
+msgstr "搜索菜单…"
+
+#: src/shell-plugin.c:4863
 msgid "Taskbar style (Windows layout):"
 msgstr "任务栏样式（Windows 布局）："
 
-#: src/shell-plugin.c:4856
+#: src/shell-plugin.c:4865
 msgid "Windows 11 (Rounded Card + Bottom Pill)"
 msgstr "Windows 11（圆角卡片 + 底部胶囊）"
 
-#: src/shell-plugin.c:4857
+#: src/shell-plugin.c:4866
 msgid "Windows 10 (Full-Width Bottom Accent Line)"
 msgstr "Windows 10（全宽底部强调线）"
 
-#: src/shell-plugin.c:4858
+#: src/shell-plugin.c:4867
 msgid "KDE Plasma (Top Edge Accent Line + Glow)"
 msgstr "KDE Plasma（上边缘强调线 + 发光）"
 
-#: src/shell-plugin.c:4859 src/shell-plugin.c:4872 src/systray.c:3611
+#: src/shell-plugin.c:4868 src/shell-plugin.c:4881 src/systray.c:3611
+#: src/windowck.c:281 src/windowck.c:284 src/windowck.c:288
 msgid "None"
 msgstr "无"
 
-#: src/shell-plugin.c:4866
+#: src/shell-plugin.c:4875
 msgid "Dock style (macOS layout):"
 msgstr "Dock 样式（macOS 布局）："
 
-#: src/shell-plugin.c:4868
+#: src/shell-plugin.c:4877
 msgid "macOS Dot"
 msgstr "macOS 圆点"
 
-#: src/shell-plugin.c:4869
+#: src/shell-plugin.c:4878
 msgid "Pill (wider when active)"
 msgstr "胶囊（激活时加宽）"
 
-#: src/shell-plugin.c:4870
+#: src/shell-plugin.c:4879
 msgid "One Dot per Window (up to 3)"
 msgstr "每个窗口一个圆点（最多 3 个）"
 
-#: src/shell-plugin.c:4871
+#: src/shell-plugin.c:4880
 msgid "Line"
 msgstr "线条"
 
-#: src/shell-plugin.c:4878
+#: src/shell-plugin.c:4887
 msgid "Show the indicator on open apps that are not focused"
 msgstr "在未聚焦的已打开应用上显示指示器"
 
-#: src/shell-plugin.c:4883
+#: src/shell-plugin.c:4892
 msgid "Pulse orange on apps that need attention"
 msgstr "对需要关注的应用闪烁橙色"
 
-#: src/shell-plugin.c:4919
+#: src/shell-plugin.c:4910
+#, fuzzy
+msgid "<b>Desktop Shell Paradigm</b>"
+msgstr "切换桌面 Shell 范式并注销？"
+
+#: src/shell-plugin.c:4923
+msgid "<b>Windows Taskbar Customization</b>"
+msgstr ""
+
+#: src/shell-plugin.c:4928
 msgid "Panel Layout:"
 msgstr "面板布局："
 
-#: src/shell-plugin.c:4922
+#: src/shell-plugin.c:4931
 msgid "Classic: Start + Taskbar left · Workspaces + Tray + Clock right"
 msgstr "经典：开始 + 任务栏在左 · 工作区 + 托盘 + 时钟在右"
 
-#: src/shell-plugin.c:4923
+#: src/shell-plugin.c:4932
 msgid "Workspaces left · Start + Taskbar center · Tray + Clock right"
 msgstr "工作区在左 · 开始 + 任务栏居中 · 托盘 + 时钟在右"
 
-#: src/shell-plugin.c:4924
+#: src/shell-plugin.c:4933
 msgid "Start + Workspaces left · Taskbar center · Tray + Clock right"
 msgstr "开始 + 工作区在左 · 任务栏居中 · 托盘 + 时钟在右"
 
-#: src/shell-plugin.c:4925
+#: src/shell-plugin.c:4934
 msgid "Windows 11: Start + Taskbar center · Workspaces + Tray + Clock right"
 msgstr "Windows 11：开始 + 任务栏居中 · 工作区 + 托盘 + 时钟在右"
 
-#: src/shell-plugin.c:4931
+#: src/shell-plugin.c:4940
 msgid "Show live window thumbnails on taskbar hover (Windows layout)"
 msgstr "任务栏悬停时显示实时窗口缩略图（Windows 布局）"
 
-#: src/shell-plugin.c:4937
+#: src/shell-plugin.c:4946
 msgid "Middle-Click on Taskbar/Dock Icon:"
 msgstr "中键点击任务栏/Dock 图标："
 
-#: src/shell-plugin.c:4939
+#: src/shell-plugin.c:4948
 msgid "Launch New App Instance"
 msgstr "启动新的应用实例"
 
-#: src/shell-plugin.c:4940
+#: src/shell-plugin.c:4949
 msgid "Close App Window"
 msgstr "关闭应用窗口"
 
-#: src/shell-plugin.c:4946
+#: src/shell-plugin.c:4955
 msgid "Taskbar Icon Size (16 – 48 px):"
 msgstr "任务栏图标大小（16 – 48 px）："
 
-#: src/shell-plugin.c:4948
+#: src/shell-plugin.c:4957
 msgid "Taskbar Icon Spacing (0 – 20 px):"
 msgstr "任务栏图标间距（0 – 20 px）："
 
-#: src/shell-plugin.c:4950
+#: src/shell-plugin.c:4959
 msgid "Taskbar Icon Padding (0 – 14 px):"
 msgstr "任务栏图标内边距（0 – 14 px）："
 
-#: src/shell-plugin.c:4954
+#: src/shell-plugin.c:4963
 msgid "Show Notification Bell & History Center Icon"
 msgstr "显示通知铃铛与历史中心图标"
 
-#: src/shell-plugin.c:4959
+#: src/shell-plugin.c:4968
 msgid "Show 'Show Desktop' Corner Strip (Windows Mode)"
 msgstr "显示“显示桌面”角落条（Windows 模式）"
 
-#: src/shell-plugin.c:4976
+#: src/shell-plugin.c:4980
+msgid "<b>macOS Dock Customization</b>"
+msgstr ""
+
+#: src/shell-plugin.c:4985
 msgid "Dock Style:"
 msgstr "Dock 样式："
 
-#: src/shell-plugin.c:4978
+#: src/shell-plugin.c:4987
 msgid "macOS Dock (floating, magnification)"
 msgstr "macOS Dock（悬浮，放大效果）"
 
-#: src/shell-plugin.c:4979
+#: src/shell-plugin.c:4988
 msgid "Ubuntu Dock (left edge, full height, no zoom)"
 msgstr "Ubuntu Dock（左边缘，全高，无缩放）"
 
-#: src/shell-plugin.c:4985
+#: src/shell-plugin.c:4994
 msgid "Dock Screen Position:"
 msgstr "Dock 屏幕位置："
 
-#: src/shell-plugin.c:4987
+#: src/shell-plugin.c:4996
 msgid "Bottom of Screen"
 msgstr "屏幕底部"
 
-#: src/shell-plugin.c:4988
+#: src/shell-plugin.c:4997
 msgid "Left of Screen"
 msgstr "屏幕左侧"
 
-#: src/shell-plugin.c:4989
+#: src/shell-plugin.c:4998
 msgid "Right of Screen"
 msgstr "屏幕右侧"
 
-#: src/shell-plugin.c:4996
+#: src/shell-plugin.c:5005
 msgid "Dock Auto-Hide Behavior:"
 msgstr "Dock 自动隐藏行为："
 
-#: src/shell-plugin.c:4998
+#: src/shell-plugin.c:5007
 msgid "Always Visible (Reserves Screen Space / Never Covered)"
 msgstr "始终可见（保留屏幕空间 / 从不被遮挡）"
 
-#: src/shell-plugin.c:4999
+#: src/shell-plugin.c:5008
 msgid "Intelligent Auto-Hide (Hide When Overlapped)"
 msgstr "智能自动隐藏（被遮挡时隐藏）"
 
-#: src/shell-plugin.c:5000
+#: src/shell-plugin.c:5009
 msgid "Always Auto-Hide (Show on Edge Hover)"
 msgstr "始终自动隐藏（悬停边缘时显示）"
 
-#: src/shell-plugin.c:5006
+#: src/shell-plugin.c:5015
 msgid "Dock Auto-Hide Delay (1 – 60 sec):"
 msgstr "Dock 自动隐藏延迟（1 – 60 秒）："
 
-#: src/shell-plugin.c:5009
+#: src/shell-plugin.c:5018
 msgid "Show App Title Pill on Dock Hover"
 msgstr "Dock 悬停时显示应用标题胶囊"
 
-#: src/shell-plugin.c:5014
+#: src/shell-plugin.c:5023
 msgid "Dock Icon Size (24 – 64 px):"
 msgstr "Dock 图标大小（24 – 64 px）："
 
-#: src/shell-plugin.c:5016
+#: src/shell-plugin.c:5025
 msgid "Dock Background Opacity (15 – 100 %):"
 msgstr "Dock 背景不透明度（15 – 100 %）："
 
-#: src/shell-plugin.c:5018
+#: src/shell-plugin.c:5027
 msgid "Dock Border Thickness (0 – 8 px):"
 msgstr "Dock 边框粗细（0 – 8 px）："
 
-#: src/shell-plugin.c:5022
+#: src/shell-plugin.c:5031
 msgid "Dock Border Color:"
 msgstr "Dock 边框颜色："
 
-#: src/shell-plugin.c:5032
+#: src/shell-plugin.c:5041
 msgid "Dock Border Opacity (0 – 100 %):"
 msgstr "Dock 边框不透明度（0 – 100 %）："
 
-#: src/shell-plugin.c:5034
+#: src/shell-plugin.c:5043
 msgid "Dock Rounded Border Radius (0 – 32 px):"
 msgstr "Dock 圆角半径（0 – 32 px）："
 
-#: src/shell-plugin.c:5036
+#: src/shell-plugin.c:5045
 msgid "Dock Horizontal Icon Padding (0 – 32 px):"
 msgstr "Dock 图标水平内边距（0 – 32 px）："
 
-#: src/shell-plugin.c:5038
+#: src/shell-plugin.c:5047
 msgid "Dock Vertical Icon Padding (0 – 20 px):"
 msgstr "Dock 图标垂直内边距（0 – 20 px）："
 
-#: src/shell-plugin.c:5040
+#: src/shell-plugin.c:5049
 msgid "Dock Icon Peak Zoom Scale (115 – 200 %):"
 msgstr "Dock 图标峰值缩放比例（115 – 200 %）："
 
-#: src/shell-plugin.c:5042
+#: src/shell-plugin.c:5051
 msgid "Dock Distance from Screen Edge (0 – 64 px):"
 msgstr "Dock 与屏幕边缘的距离（0 – 64 px）："
 
-#: src/shell-plugin.c:5045
+#: src/shell-plugin.c:5054
 msgid "Enable Icon & Dock Drop Shadow"
 msgstr "启用图标与 Dock 投影"
 
-#: src/shell-plugin.c:5050
+#: src/shell-plugin.c:5059
 msgid "Enable Dock Icon Magnification on Hover"
 msgstr "启用 Dock 图标悬停放大"
 
-#: src/shell-plugin.c:5055
+#: src/shell-plugin.c:5064
 msgid "Expand Dock to Full Screen Width (Panel Mode)"
 msgstr "将 Dock 扩展为全屏宽度（面板模式）"
 
-#: src/shell-plugin.c:5061
+#: src/shell-plugin.c:5070
 msgid "Full-Width Dock Icon Layout:"
 msgstr "全宽 Dock 图标布局："
 
-#: src/shell-plugin.c:5063
+#: src/shell-plugin.c:5072
 msgid "1. Launchpad + Icons + Trash Centered"
 msgstr "1. 启动台 + 图标 + 回收站居中"
 
-#: src/shell-plugin.c:5064
+#: src/shell-plugin.c:5073
 msgid "2. Launchpad + Icons Centered, Trash on Right"
 msgstr "2. 启动台 + 图标居中，回收站在右"
 
-#: src/shell-plugin.c:5065
+#: src/shell-plugin.c:5074
 msgid "3. Launchpad on Left, Icons Centered, Trash on Right"
 msgstr "3. 启动台在左，图标居中，回收站在右"
 
-#: src/shell-plugin.c:5066
+#: src/shell-plugin.c:5075
 msgid "4. Launchpad + Icons on Left, Trash on Right"
 msgstr "4. 启动台 + 图标在左，回收站在右"
 
-#: src/shell-plugin.c:5079
+#: src/shell-plugin.c:5088
 msgid "Custom Top-Bar System Menu Icon:"
 msgstr "自定义顶栏系统菜单图标："
 
-#: src/shell-plugin.c:5085
+#: src/shell-plugin.c:5094
 msgid "Top-Bar System Menu Icon Size (12 – 36 px):"
 msgstr "顶栏系统菜单图标大小（12 – 36 px）："
 
-#: src/shell-plugin.c:5088
+#: src/shell-plugin.c:5097
 msgid "Custom Launchpad Dock Icon:"
 msgstr "自定义启动台 Dock 图标："
 
-#: src/shell-plugin.c:5095
+#: src/shell-plugin.c:5104
 msgid "Show Trash Bin Icon on Dock"
 msgstr "在 Dock 上显示回收站图标"
 
-#: src/shell-plugin.c:5107
+#: src/shell-plugin.c:5112
+msgid "<b>Window Buttons (– + ×) on the Top Bar</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5116
 msgid "Enable Windowck Buttons on Top Bar (macOS Mode)"
 msgstr "在顶栏启用窗口按钮（macOS 模式）"
 
-#: src/shell-plugin.c:5113
+#: src/shell-plugin.c:5122
 msgid "Window Buttons Side:"
 msgstr "窗口按钮位置："
 
-#: src/shell-plugin.c:5115
+#: src/shell-plugin.c:5124
 msgid "Left (macOS) · after the Apple menu"
 msgstr "左侧（macOS）· 苹果菜单之后"
 
-#: src/shell-plugin.c:5116
+#: src/shell-plugin.c:5125
 msgid "Right (Windows) · far right of the top bar"
 msgstr "右侧（Windows）· 顶栏最右端"
 
-#: src/shell-plugin.c:5122
+#: src/shell-plugin.c:5131
 msgid "Also move every window's title-bar buttons to the same side"
 msgstr "同时将每个窗口的标题栏按钮移到同一侧"
 
-#: src/shell-plugin.c:5128
+#: src/shell-plugin.c:5133
+msgid "Off: your own XFCE window-button setting is restored and left alone."
+msgstr ""
+
+#: src/shell-plugin.c:5137
 msgid "Windowck Button Size (12 – 32 px):"
 msgstr "窗口按钮大小（12 – 32 px）："
 
-#: src/shell-plugin.c:5130
+#: src/shell-plugin.c:5139
 msgid "Windowck Horizontal Button Padding (0 – 16 px):"
 msgstr "窗口按钮水平内边距（0 – 16 px）："
 
-#: src/shell-plugin.c:5150
+#: src/shell-plugin.c:5154
+msgid "<b>Start Menu / Application Launcher Style</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5159
 msgid "Super (Windows) key opens the Start menu"
 msgstr "Super（Windows）键打开开始菜单"
 
-#: src/shell-plugin.c:5158 src/shell-plugin.c:5358
+#: src/shell-plugin.c:5160
+msgid ""
+"Binds Super to the start menu in Keyboard Shortcuts. A previous Super "
+"binding is restored when this is off."
+msgstr ""
+
+#: src/shell-plugin.c:5167 src/shell-plugin.c:5367
 msgid "List"
 msgstr "列表"
 
-#: src/shell-plugin.c:5159
+#: src/shell-plugin.c:5168
 msgid "Classic"
 msgstr "经典"
 
-#: src/shell-plugin.c:5160
+#: src/shell-plugin.c:5169
 msgid "Modern"
 msgstr "现代"
 
-#: src/shell-plugin.c:5161
+#: src/shell-plugin.c:5170
 msgid "Categories"
 msgstr "类别"
 
-#: src/shell-plugin.c:5163
+#: src/shell-plugin.c:5172
 msgid "Tiles"
 msgstr "磁贴"
 
-#: src/shell-plugin.c:5164
+#: src/shell-plugin.c:5173
 msgid "App Grid"
 msgstr "应用网格"
 
-#: src/shell-plugin.c:5179
+#: src/shell-plugin.c:5188
 msgid "Start Button Display (Windows Mode):"
 msgstr "开始按钮显示方式（Windows 模式）："
 
-#: src/shell-plugin.c:5181 src/shell-plugin.c:5278
+#: src/shell-plugin.c:5190 src/shell-plugin.c:5287
 msgid "Icon + Label"
 msgstr "图标 + 标签"
 
-#: src/shell-plugin.c:5182 src/shell-plugin.c:5279
+#: src/shell-plugin.c:5191 src/shell-plugin.c:5288
 msgid "Icon Only"
 msgstr "仅图标"
 
-#: src/shell-plugin.c:5183 src/shell-plugin.c:5280
+#: src/shell-plugin.c:5192 src/shell-plugin.c:5289
 msgid "Label Only"
 msgstr "仅标签"
 
-#: src/shell-plugin.c:5190
+#: src/shell-plugin.c:5199
 msgid "Start Button Text Label:"
 msgstr "开始按钮文本标签："
 
-#: src/shell-plugin.c:5198
+#: src/shell-plugin.c:5207
 msgid "Custom Start Button Icon (Windows Mode):"
 msgstr "自定义开始按钮图标（Windows 模式）："
 
-#: src/shell-plugin.c:5204
+#: src/shell-plugin.c:5213
 msgid "Start Button Icon Size (Windows Mode, 14 – 48 px):"
 msgstr "开始按钮图标大小（Windows 模式，14 – 48 px）："
 
-#: src/shell-plugin.c:5206
+#: src/shell-plugin.c:5215
 msgid "Start Menu Background Opacity (20 – 100 %):"
 msgstr "开始菜单背景不透明度（20 – 100 %）："
 
-#: src/shell-plugin.c:5216
+#: src/shell-plugin.c:5221
+msgid "<b>Selected Style Layout &amp; Sizing Options</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5225
 msgid ""
 "Resize the menu by dragging any of its edges or the ╬ corner; the size is "
 "saved for each style.\n"
 "The Fullscreen style fills the screen but leaves your panel visible, so it "
 "can't be resized."
 msgstr ""
-""
-"拖动菜单的任意边缘或 ╬ 角落来调整菜单大小；每种样式的尺寸会被单独保存。\n全屏样式会填满屏幕但保留面板可见，因此无法调整大小。"
-""
-""
-""
+"拖动菜单的任意边缘或 ╬ 角落来调整菜单大小；每种样式的尺寸会被单独保存。\n"
+"全屏样式会填满屏幕但保留面板可见，因此无法调整大小。"
 
-#: src/shell-plugin.c:5226
+#: src/shell-plugin.c:5235
 msgid "Application List Icon Size (16 – 48 px):"
 msgstr "应用列表图标大小（16 – 48 px）："
 
-#: src/shell-plugin.c:5230
+#: src/shell-plugin.c:5239
 msgid "Pinned / Grid Icon Size (24 – 72 px):"
 msgstr "固定/网格图标大小（24 – 72 px）："
 
-#: src/shell-plugin.c:5234
+#: src/shell-plugin.c:5243
 msgid "Grid Columns (3 – 10 columns):"
 msgstr "网格列数（3 – 10 列）："
 
-#: src/shell-plugin.c:5238
+#: src/shell-plugin.c:5247
 msgid "Launchpad Fullscreen Rows (2 – 8 rows):"
 msgstr "启动台全屏行数（2 – 8 行）："
 
-#: src/shell-plugin.c:5242
+#: src/shell-plugin.c:5251
 msgid "Application Label Font Size (8 – 16 pt):"
 msgstr "应用标签字号（8 – 16 pt）："
 
-#: src/shell-plugin.c:5246
+#: src/shell-plugin.c:5255
 msgid "Search Bar Position:"
 msgstr "搜索栏位置："
 
-#: src/shell-plugin.c:5248
+#: src/shell-plugin.c:5257
 msgid "Default for Style"
 msgstr "按样式默认"
 
-#: src/shell-plugin.c:5249
+#: src/shell-plugin.c:5258
 msgid "Top of Menu"
 msgstr "菜单顶部"
 
-#: src/shell-plugin.c:5250
+#: src/shell-plugin.c:5259
 msgid "Bottom of Menu"
 msgstr "菜单底部"
 
-#: src/shell-plugin.c:5256
+#: src/shell-plugin.c:5265
 msgid "Show Application Descriptions Under App Names"
 msgstr "在应用名称下方显示应用描述"
 
-#: src/shell-plugin.c:5261
+#: src/shell-plugin.c:5270
 msgid "Show pinned tiles (Windows 10 menu)"
 msgstr "显示固定的磁贴（Windows 10 菜单）"
 
-#: src/shell-plugin.c:5276
+#: src/shell-plugin.c:5272
+msgid ""
+"Off: just the A–Z list, a narrow menu like Windows 10 with no tiles pinned."
+msgstr ""
+
+#: src/shell-plugin.c:5280
+msgid "<b>Category Sidebar / Filter Bar Options</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5285
 msgid "Category Button Display Mode:"
 msgstr "类别按钮显示模式："
 
-#: src/shell-plugin.c:5286
+#: src/shell-plugin.c:5295
 msgid "Category Icon Size (14 – 36 px):"
 msgstr "类别图标大小（14 – 36 px）："
 
-#: src/shell-plugin.c:5288
+#: src/shell-plugin.c:5297
 msgid "Category Font Size (8 – 16 pt):"
 msgstr "类别字号（8 – 16 pt）："
 
-#: src/shell-plugin.c:5291
+#: src/shell-plugin.c:5300
 msgid "Category Font Weight:"
 msgstr "类别字体粗细："
 
-#: src/shell-plugin.c:5293 src/shell-plugin.c:5321 src/shell-plugin.c:5503
+#: src/shell-plugin.c:5302 src/shell-plugin.c:5330 src/shell-plugin.c:5512
+#: src/shell-plugin.c:5524
 msgid "Regular"
 msgstr "常规"
 
-#: src/shell-plugin.c:5294 src/shell-plugin.c:5322 src/shell-plugin.c:5504
+#: src/shell-plugin.c:5303 src/shell-plugin.c:5331 src/shell-plugin.c:5513
+#: src/shell-plugin.c:5525 src/start-menu.c:3667
 msgid "Medium"
 msgstr "中等"
 
-#: src/shell-plugin.c:5295 src/shell-plugin.c:5323 src/shell-plugin.c:5505
+#: src/shell-plugin.c:5304 src/shell-plugin.c:5332 src/shell-plugin.c:5514
+#: src/shell-plugin.c:5526
 msgid "Bold"
 msgstr "粗体"
 
-#: src/shell-plugin.c:5301
+#: src/shell-plugin.c:5310
 msgid "Category Item Spacing (0 – 14 px):"
 msgstr "类别项间距（0 – 14 px）："
 
-#: src/shell-plugin.c:5304
+#: src/shell-plugin.c:5313
 msgid "Switch Categories Automatically on Mouse Hover"
 msgstr "鼠标悬停时自动切换类别"
 
-#: src/shell-plugin.c:5319
+#: src/shell-plugin.c:5323
+msgid "<b>Windows 7 Right-Pane Places &amp; System Shortcuts</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5328
 msgid "Shortcuts / Places Font Weight:"
 msgstr "快捷方式/位置字体粗细："
 
-#: src/shell-plugin.c:5349
+#: src/shell-plugin.c:5358
 msgid "Show Generic Application Names Instead of Package Names"
 msgstr "显示通用应用名称而非软件包名称"
 
-#: src/shell-plugin.c:5356
+#: src/shell-plugin.c:5365
 msgid "Whisker Menu: show applications as"
 msgstr "Whisker 菜单：应用显示为"
 
-#: src/shell-plugin.c:5359
+#: src/shell-plugin.c:5368
 msgid "Icons (grid)"
 msgstr "图标（网格）"
 
-#: src/shell-plugin.c:5365
+#: src/shell-plugin.c:5374
 msgid "Show Recent & Recommended (most used and newly installed apps)"
 msgstr "显示最近与推荐（最常用和新安装的应用）"
 
-#: src/shell-plugin.c:5367
+#: src/shell-plugin.c:5376
 msgid "Include recent files"
 msgstr "包括最近使用的文件"
 
-#: src/shell-plugin.c:5374
+#: src/shell-plugin.c:5383
 msgid "Clear App History"
 msgstr "清除应用历史"
 
 #: src/shell-plugin.c:5384
+msgid "Forget how often apps were opened (used for \"Most used\")"
+msgstr ""
+
+#: src/shell-plugin.c:5393
 msgid "Enable Highlight Hover Effect on Menu Items"
 msgstr "在菜单项上启用高亮悬停效果"
 
-#: src/shell-plugin.c:5390
+#: src/shell-plugin.c:5399
 msgid "Show User Avatar & Profile Header in Start Menu"
 msgstr "在开始菜单中显示用户头像与个人资料页眉"
 
-#: src/shell-plugin.c:5422
+#: src/shell-plugin.c:5426
+msgid "<b>Clock &amp; Calendar Flyout Customization</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5431
 msgid "Calendar Flyout Style:"
 msgstr "日历弹出面板样式："
 
-#: src/shell-plugin.c:5424
+#: src/shell-plugin.c:5433
 msgid "Windows 7 (calendar + analog clock)"
 msgstr "Windows 7（日历 + 模拟时钟）"
 
-#: src/shell-plugin.c:5425
+#: src/shell-plugin.c:5434
 msgid "Windows 10 (large digital clock + calendar)"
 msgstr "Windows 10（大号数字时钟 + 日历）"
 
-#: src/shell-plugin.c:5426
+#: src/shell-plugin.c:5435
 msgid "Windows 11 (compact calendar card)"
 msgstr "Windows 11（紧凑日历卡片）"
 
-#: src/shell-plugin.c:5427
+#: src/shell-plugin.c:5436
 msgid "GNOME / macOS (notifications + calendar)"
 msgstr "GNOME / macOS（通知 + 日历）"
 
-#: src/shell-plugin.c:5434
+#: src/shell-plugin.c:5443
 msgid "Panel Clock Layout:"
 msgstr "面板时钟布局："
 
-#: src/shell-plugin.c:5436
+#: src/shell-plugin.c:5445
 msgid "Time on Top, Date Below"
 msgstr "时间在上，日期在下"
 
-#: src/shell-plugin.c:5437
+#: src/shell-plugin.c:5446
 msgid "Date on Top, Time Below"
 msgstr "日期在上，时间在下"
 
-#: src/shell-plugin.c:5438
+#: src/shell-plugin.c:5447
 msgid "Single Line: Time · Date"
 msgstr "单行：时间 · 日期"
 
-#: src/shell-plugin.c:5444
+#: src/shell-plugin.c:5453
 msgid "Use 24-Hour Military Time Format"
 msgstr "使用 24 小时制军事时间格式"
 
-#: src/shell-plugin.c:5449
+#: src/shell-plugin.c:5458
 msgid "Show Seconds in Panel Clock"
 msgstr "在面板时钟中显示秒"
 
-#: src/shell-plugin.c:5456
+#: src/shell-plugin.c:5465
 msgid "Date Format:"
 msgstr "日期格式："
 
 #: src/shell-plugin.c:5475
+msgid "strftime codes, e.g. %a %-d %b  →  Mon 16 Nov"
+msgstr ""
+
+#: src/shell-plugin.c:5484
 msgid "Space Between Time and Date (-8 – 12 px):"
 msgstr "时间与日期之间的间距（-8 – 12 px）："
 
-#: src/shell-plugin.c:5478
+#: src/shell-plugin.c:5487
 msgid "macOS layout: show the weekday (Mon)"
 msgstr "macOS 布局：显示星期（周一）"
 
-#: src/shell-plugin.c:5483
+#: src/shell-plugin.c:5492
 msgid "macOS layout: show the date (16 Nov)"
 msgstr "macOS 布局：显示日期（11月16日）"
 
-#: src/shell-plugin.c:5488
+#: src/shell-plugin.c:5497
 msgid "Show week numbers in the calendar"
 msgstr "在日历中显示周数"
 
-#: src/shell-plugin.c:5495
+#: src/shell-plugin.c:5504
 msgid "Clock Time Font Size (8 – 18 pt):"
 msgstr "时钟时间字号（8 – 18 pt）："
 
-#: src/shell-plugin.c:5497
+#: src/shell-plugin.c:5506
 msgid "Clock Date Font Size (7 – 16 pt):"
 msgstr "时钟日期字号（7 – 16 pt）："
 
-#: src/shell-plugin.c:5501
+#: src/shell-plugin.c:5510
 msgid "Clock Time Font Weight:"
 msgstr "时钟时间字体粗细："
 
-#: src/shell-plugin.c:5513
+#: src/shell-plugin.c:5522
 msgid "Clock Date Font Weight:"
 msgstr "时钟日期字体粗细："
 
-#: src/shell-plugin.c:5535
+#: src/shell-plugin.c:5540
+#, fuzzy
+msgid "<b>System Tray Items</b>"
+msgstr "系统托盘"
+
+#: src/shell-plugin.c:5544
 msgid "Always Show All System Tray Icons (Disable Overflow Chevron)"
 msgstr "始终显示所有系统托盘图标（禁用溢出箭头）"
 
-#: src/shell-plugin.c:5540
+#: src/shell-plugin.c:5549
 msgid "Enable Built-in Network Status Indicator"
 msgstr "启用内置网络状态指示器"
 
-#: src/shell-plugin.c:5545
+#: src/shell-plugin.c:5554
 msgid "Enable Built-in PulseAudio Volume & Media Flyout"
 msgstr "启用内置 PulseAudio 音量与媒体弹出面板"
 
-#: src/shell-plugin.c:5550
+#: src/shell-plugin.c:5559
 msgid "Enable Built-in Battery & Power Indicator"
 msgstr "启用内置电池与电源指示器"
 
-#: src/shell-plugin.c:5555
+#: src/shell-plugin.c:5564
 msgid "Show Battery Icon Even Without a Battery (desktops)"
 msgstr "即使没有电池也显示电池图标（台式机）"
 
-#: src/shell-plugin.c:5562
+#: src/shell-plugin.c:5571
 msgid "Enable Built-in Clipboard History Indicator"
 msgstr "启用内置剪贴板历史指示器"
 
-#: src/shell-plugin.c:5567
+#: src/shell-plugin.c:5576
 msgid "Enable Built-in Removable Drives & USB Eject Indicator"
 msgstr "启用内置可移动驱动器与 USB 弹出指示器"
 
-#: src/shell-plugin.c:5572
+#: src/shell-plugin.c:5581
 msgid "Enable Built-in Bluetooth Manager Indicator"
 msgstr "启用内置蓝牙管理器指示器"
 
-#: src/shell-plugin.c:5577
+#: src/shell-plugin.c:5586
 msgid "System Tray Icon Size (14 – 32 px):"
 msgstr "系统托盘图标大小（14 – 32 px）："
 
-#: src/shell-plugin.c:5579
+#: src/shell-plugin.c:5588
 msgid "System Tray Icon Spacing (0 – 16 px):"
 msgstr "系统托盘图标间距（0 – 16 px）："
 
-#: src/shell-plugin.c:5582
+#: src/shell-plugin.c:5591
 msgid "Hide new status tray items by default (Place in Overflow Menu)"
 msgstr "默认隐藏新的状态托盘项（放入溢出菜单）"
 
-#: src/shell-plugin.c:5587
+#: src/shell-plugin.c:5596
 msgid "Use the modern tray icon for IBus (can be moved to the overflow menu)"
 msgstr "对 IBus 使用现代托盘图标（可移到溢出菜单）"
 
-#: src/shell-plugin.c:5602
+#: src/shell-plugin.c:5598
+msgid ""
+"Restarts the IBus input-method service once. Off: IBus uses the old embedded "
+"tray icon, which has to stay on the panel."
+msgstr ""
+
+#: src/shell-plugin.c:5611
 msgid "Quick Settings (Sound, Network, Bluetooth and Power open one panel)"
 msgstr "快速设置（声音、网络、蓝牙和电源打开同一面板）"
 
-#: src/shell-plugin.c:5608
+#: src/shell-plugin.c:5617
 msgid ""
 "Menu is primary action (Left-click opens menu, Right-click hides/moves icon)"
-msgstr ""
-""
-"菜单为主操作（左键单击打开菜单，右键单击隐藏/移动图标）"
+msgstr "菜单为主操作（左键单击打开菜单，右键单击隐藏/移动图标）"
 
-#: src/shell-plugin.c:5613
+#: src/shell-plugin.c:5622
 msgid "Request symbolic icons (Use monochrome symbolic icons when available)"
 msgstr "请求符号图标（可用时使用单色符号图标）"
 
-#: src/shell-plugin.c:5641
+#: src/shell-plugin.c:5644
+msgid "<b>Global Menu</b>"
+msgstr ""
+
+#: src/shell-plugin.c:5650
 msgid ""
 "✔ Menu helper for GTK apps is installed.\n"
 "Keyboard: <b>Ctrl+Alt+M</b> opens the menu bar · <b>Help ▸ Search Menus…</b> "
 "finds any item."
 msgstr ""
-""
-"✔ 适用于 GTK 应用的菜单助手已安装。\n键盘：<b>Ctrl+Alt+M</b>"
-" 打开菜单栏 · <b>帮助 ▸ 搜索菜单…</b> 可查找任何项目。"
-""
+"✔ 适用于 GTK 应用的菜单助手已安装。\n"
+"键盘：<b>Ctrl+Alt+M</b> 打开菜单栏 · <b>帮助 ▸ 搜索菜单…</b> 可查找任何项目。"
 
-#: src/shell-plugin.c:5643
+#: src/shell-plugin.c:5652
 msgid ""
 "✘ Menu helper for GTK apps is <b>not installed</b>, so GTK apps (Thunar, "
 "Mousepad…) can't show their menus.\n"
 "Install it, then log out and back in:  <tt>sudo apt install appmenu-gtk3-"
 "module appmenu-gtk2-module</tt>"
 msgstr ""
-""
-"✘ 适用于 GTK 应用的菜单助手<b>未安装</b>，因此 GTK 应用（Thunar、Mousepad…）无法显示其菜单。\n请安装它，然后注销"
-"并重新登录：  <tt>sudo apt install appmenu"
-"-gtk3-module appmenu-gtk2-module</tt>"
-""
+"✘ 适用于 GTK 应用的菜单助手<b>未安装</b>，因此 GTK 应用（Thunar、Mousepad…）"
+"无法显示其菜单。\n"
+"请安装它，然后注销并重新登录：  <tt>sudo apt install appmenu-gtk3-module "
+"appmenu-gtk2-module</tt>"
 
-#: src/shell-plugin.c:5654
+#: src/shell-plugin.c:5660
+msgid "Desktop name on the menu bar (no window focused):"
+msgstr ""
+
+#: src/shell-plugin.c:5668
+msgid ""
+"The app name the menu bar shows when nothing is focused, and the File menu's "
+"\"New … Window\" item. Leave it empty for Finder."
+msgstr ""
+
+#: src/shell-plugin.c:5677
 msgid "Do Not Disturb (hide pop-ups, keep them in the list):"
 msgstr "免打扰（隐藏弹出通知，但保留在列表中）："
 
-#: src/shell-plugin.c:5664
+#: src/shell-plugin.c:5687
 msgid "Pop-up Duration (2 – 60 sec):"
 msgstr "弹出通知持续时间（2 – 60 秒）："
 
-#: src/shell-plugin.c:5667
+#: src/shell-plugin.c:5690
 msgid "Urgent notifications always stay until you close them."
 msgstr "紧急通知会一直保留，直到您将其关闭。"
 
-#: src/shell-plugin.c:5684
+#: src/shell-plugin.c:5702
+msgid ""
+"<b>Ultimate Shell</b> for XFCE\n"
+"macOS- and Windows-style desktop shell"
+msgstr ""
+
+#: src/shell-plugin.c:5707
 msgid "Export Settings…"
 msgstr "导出设置…"
 
-#: src/shell-plugin.c:5685
+#: src/shell-plugin.c:5708
 msgid "Import Settings…"
 msgstr "导入设置…"
 
-#: src/shell-plugin.c:5686
+#: src/shell-plugin.c:5709
 msgid "Restart Panel"
 msgstr "重启面板"
 
-#: src/shell-plugin.c:5708
+#: src/shell-plugin.c:5710
+msgid "Save all Ultimate Shell settings to a file (backup or another computer)"
+msgstr ""
+
+#: src/shell-plugin.c:5711
+msgid "Load settings from a file and restart the panel"
+msgstr ""
+
+#: src/shell-plugin.c:5712
+msgid "Same as running xfce4-panel -r"
+msgstr ""
+
+#: src/shell-plugin.c:5731
 msgid "Desktop compositing (transparency, shadows, smooth fades)"
 msgstr "桌面合成（透明、阴影、平滑淡入淡出）"
 
-#: src/shell-plugin.c:5715
+#: src/shell-plugin.c:5734
+msgid ""
+"Same switch as Window Manager Tweaks ▸ Compositor. Needed for fading popups."
+msgstr ""
+
+#: src/shell-plugin.c:5738
 msgid "Animations"
 msgstr "动画"
 
-#: src/shell-plugin.c:5722 src/shell-plugin.c:5766
+#: src/shell-plugin.c:5740
+msgid "Untick for popups and menus that open and close instantly."
+msgstr ""
+
+#: src/shell-plugin.c:5745 src/shell-plugin.c:5789
 msgid "Style:"
 msgstr "样式："
 
-#: src/shell-plugin.c:5724
+#: src/shell-plugin.c:5747
 msgid "Fade (fade in and out)"
 msgstr "淡入淡出"
 
-#: src/shell-plugin.c:5725
+#: src/shell-plugin.c:5748
 msgid "Slide (slide out of and back into the bar)"
 msgstr "滑动（从栏中滑出并滑回）"
 
-#: src/shell-plugin.c:5732
+#: src/shell-plugin.c:5755
 msgid "Animation speed:"
 msgstr "动画速度："
 
-#: src/shell-plugin.c:5760
+#: src/shell-plugin.c:5772
+msgid ""
+"<small>Popups animate only while compositing is on. Untick Animations for "
+"instant popups (good for slow machines and VMs).</small>"
+msgstr ""
+
+#: src/shell-plugin.c:5783
 msgid "Show workspace indicator"
 msgstr "显示工作区指示器"
 
-#: src/shell-plugin.c:5768
+#: src/shell-plugin.c:5791
 msgid "GNOME pills (active one wider)"
 msgstr "GNOME 胶囊（激活的较宽）"
 
-#: src/shell-plugin.c:5769
+#: src/shell-plugin.c:5792
 msgid "Dots"
 msgstr "圆点"
 
-#: src/shell-plugin.c:5770
+#: src/shell-plugin.c:5793
 msgid "Numbers"
 msgstr "数字"
 
-#: src/shell-plugin.c:5776
+#: src/shell-plugin.c:5799
 msgid "Indicator Size (4 – 14 px):"
 msgstr "指示器大小（4 – 14 px）："
 
-#: src/shell-plugin.c:5778
+#: src/shell-plugin.c:5801
 msgid "Number of Workspaces (1 – 16):"
 msgstr "工作区数量（1 – 16）："
 
-#: src/shell-plugin.c:5781
+#: src/shell-plugin.c:5804
 msgid "Scroll over the indicator to switch workspaces"
 msgstr "在指示器上滚动以切换工作区"
 
-#: src/shell-plugin.c:5786
+#: src/shell-plugin.c:5809
 msgid "Wrap around (last → first)"
 msgstr "循环（最后一个 → 第一个）"
 
-#: src/shell-plugin.c:5792
+#: src/shell-plugin.c:5815
 msgid "Hide when there is only one workspace"
 msgstr "仅有一个工作区时隐藏"
 
-#: src/shell-plugin.c:5797
+#: src/shell-plugin.c:5820
 msgid "Rename Workspaces…"
 msgstr "重命名工作区…"
 
-#: src/shell-plugin.c:5812 src/systray.c:3636
+#: src/shell-plugin.c:5835 src/systray.c:3636
 msgid "General"
 msgstr "常规"
 
-#: src/shell-plugin.c:5814
+#: src/shell-plugin.c:5837
 msgid "Dock"
 msgstr "Dock"
 
-#: src/shell-plugin.c:5818
+#: src/shell-plugin.c:5841
 msgid "Start Menu"
 msgstr "开始菜单"
 
-#: src/shell-plugin.c:5819
+#: src/shell-plugin.c:5842
 msgid "Clock & Calendar"
 msgstr "时钟与日历"
 
-#: src/shell-plugin.c:5820
+#: src/shell-plugin.c:5843
 msgid "System Tray"
 msgstr "系统托盘"
 
-#: src/shell-plugin.c:5821
+#: src/shell-plugin.c:5844
 msgid "Sound"
 msgstr "声音"
 
-#: src/shell-plugin.c:5823
+#: src/shell-plugin.c:5846
 msgid "About"
 msgstr "关于"
+
+#: src/shell-plugin.c:5968
+#, fuzzy
+msgid "Show Desktop"
+msgstr "切换显示桌面"
 
 #: src/start-menu.c:406
 #, c-format
@@ -1373,6 +1543,8 @@ msgid "Search the web"
 msgstr "在网上搜索"
 
 #: src/start-menu.c:1018 src/start-menu.c:1471 src/start-menu.c:1479
+#: src/start-menu.c:1930 src/start-menu.c:1934 src/start-menu.c:2516
+#: src/start-menu.c:2988 src/start-menu.c:4358 src/systray.c:3608
 msgid "All"
 msgstr "全部"
 
@@ -1412,7 +1584,16 @@ msgstr "✏️ 编辑启动器…"
 msgid "🗑 Uninstall…"
 msgstr "🗑 卸载…"
 
+#: src/start-menu.c:1426
+msgid "Open your app store / package manager on this app"
+msgstr ""
+
+#: src/start-menu.c:1907
+msgid "<b>Search Results</b>"
+msgstr ""
+
 #: src/start-menu.c:1912 src/start-menu.c:2636 src/start-menu.c:2852
+#: src/start-menu.c:4581
 msgid "All apps  ›"
 msgstr "所有应用  ›"
 
@@ -1424,6 +1605,10 @@ msgstr "音乐"
 #, c-format
 msgid "<span foreground='%s'>●</span> %s"
 msgstr "<span foreground='%s'>●</span> %s"
+
+#: src/start-menu.c:2151
+msgid "Newly installed"
+msgstr ""
 
 #: src/start-menu.c:2258
 msgid "New"
@@ -1442,18 +1627,36 @@ msgstr "所有程序 ▸"
 msgid "Lock Screen"
 msgstr "锁定屏幕"
 
+#: src/start-menu.c:2804
+#, fuzzy
+msgid "Log Out"
+msgstr "注销 %s..."
+
+#: src/start-menu.c:2818
+#, fuzzy
+msgid "Shut Down"
+msgstr "关机"
+
 #: src/start-menu.c:3335 src/start-menu.c:3498 src/start-menu.c:3633
 msgid "New group"
 msgstr "新建分组"
+
+#: src/start-menu.c:3376
+#, fuzzy
+msgid "Name group"
+msgstr "新建分组"
+
+#: src/start-menu.c:3393
+msgid "Click to rename this group"
+msgstr ""
 
 #: src/start-menu.c:3544
 msgid ""
 "Right-click an app and choose\n"
 "“Add to Favorites” to pin it here."
 msgstr ""
-""
-"右键单击应用并选择\n“添加到收藏夹”即可将其固定到这里。"
-""
+"右键单击应用并选择\n"
+"“添加到收藏夹”即可将其固定到这里。"
 
 #: src/start-menu.c:3664
 msgid "Resize"
@@ -1466,6 +1669,26 @@ msgstr "睡眠"
 #: src/start-menu.c:3744 src/start-menu.c:3779
 msgid "Shut down"
 msgstr "关机"
+
+#: src/start-menu.c:3782
+msgid "Switch user, Log off, Lock, Restart, Sleep"
+msgstr ""
+
+#: src/start-menu.c:3804
+msgid "Type here to search"
+msgstr ""
+
+#: src/start-menu.c:4364
+msgid "Type to search applications..."
+msgstr ""
+
+#: src/start-menu.c:4404
+msgid "Type to search"
+msgstr ""
+
+#: src/start-menu.c:4567
+msgid "Search for apps, settings, and documents"
+msgstr ""
 
 #: src/start-menu.c:5138
 msgid "Unknown processor"
@@ -1503,7 +1726,7 @@ msgstr "更多信息…"
 msgid "Do you want to force “%s” to quit?"
 msgstr "确定要强制退出“%s”吗？"
 
-#: src/start-menu.c:5358 src/start-menu.c:5372 src/taskbar.c:1141
+#: src/start-menu.c:5358 src/start-menu.c:5372 src/taskbar.c:1148
 msgid "_Force Quit"
 msgstr "强制退出(_F)"
 
@@ -1569,19 +1792,15 @@ msgid ""
 "Clipboard is empty.\n"
 "Copy any text to see it here."
 msgstr ""
-""
-"剪贴板为空。\n复制任意文本即可在此显示。"
-""
+"剪贴板为空。\n"
+"复制任意文本即可在此显示。"
 
 #: src/systray.c:2273
 #, c-format
 msgid ""
 "Battery at %d%%. Plug in now or save your work — the computer will shut down "
 "soon."
-msgstr ""
-""
-"电量剩余 %d%%。请立即接通电源或保存您的工作 — 计算机即将关机。"
-""
+msgstr "电量剩余 %d%%。请立即接通电源或保存您的工作 — 计算机即将关机。"
 
 #: src/systray.c:2280
 #, c-format
@@ -1628,9 +1847,8 @@ msgid ""
 "Battery: %s\n"
 "%s"
 msgstr ""
-""
-"电池：%s\n%s"
-""
+"电池：%s\n"
+"%s"
 
 #: src/systray.c:2468
 #, c-format
@@ -1648,6 +1866,21 @@ msgstr "已静音"
 #: src/systray.c:3084
 msgid "Applications"
 msgstr "应用程序"
+
+#: src/systray.c:3157
+#, fuzzy
+msgid "Network: Disconnected"
+msgstr "已断开"
+
+#: src/systray.c:3160
+#, fuzzy
+msgid "Network: Wi-Fi Connected"
+msgstr "🌐 网络连接"
+
+#: src/systray.c:3163
+#, fuzzy
+msgid "Network: Wired Connected"
+msgstr "🌐 网络连接"
 
 #: src/systray.c:3182
 #, c-format
@@ -1672,9 +1905,8 @@ msgid ""
 "\n"
 "Microphone in use"
 msgstr ""
-""
-"\n麦"
-"克风正在使用"
+"\n"
+"麦克风正在使用"
 
 #: src/systray.c:3248 src/systray.c:7628 src/systray.c:7799
 msgid "Connected"
@@ -1687,6 +1919,11 @@ msgstr "Wi-Fi"
 #: src/systray.c:3255
 #, c-format
 msgid "<b>Connected:</b> %s"
+msgstr "<b>已连接：</b> %s"
+
+#: src/systray.c:3261
+#, fuzzy
+msgid "<b>Not connected</b>"
 msgstr "<b>已连接：</b> %s"
 
 #: src/systray.c:3577
@@ -1717,6 +1954,11 @@ msgstr "仅输出"
 msgid "Input Only"
 msgstr "仅输入"
 
+#: src/systray.c:3619
+#, fuzzy
+msgid "<b>Sound Settings</b>"
+msgstr "Shell 声音设置…"
+
 #: src/systray.c:3624
 msgid "Audio Mixer"
 msgstr "音频混音器"
@@ -1724,6 +1966,10 @@ msgstr "音频混音器"
 #: src/systray.c:3631
 msgid "Run Audio Mixer..."
 msgstr "运行音频混音器..."
+
+#: src/systray.c:3644
+msgid "<b>Control Playback of Media Players</b>"
+msgstr ""
 
 #: src/systray.c:3653
 msgid "Enable multimedia keys for playback control"
@@ -1736,6 +1982,11 @@ msgstr "将多媒体键发送给所有播放器"
 #: src/systray.c:3665
 msgid "Enable experimental window focus support"
 msgstr "启用实验性窗口焦点支持"
+
+#: src/systray.c:3672
+#, fuzzy
+msgid "<b>Known Media Players</b>"
+msgstr "媒体播放器"
 
 #: src/systray.c:3677
 msgid "  Name"
@@ -1806,6 +2057,10 @@ msgstr "选择输出设备"
 msgid "Apps (%u)"
 msgstr "应用（%u）"
 
+#: src/systray.c:4513
+msgid "This app's volume"
+msgstr ""
+
 #: src/systray.c:4641
 #, c-format
 msgid "Open %s"
@@ -1832,6 +2087,7 @@ msgid "Disconnected"
 msgstr "已断开"
 
 #: src/systray.c:5052 src/systray.c:5256 src/systray.c:5310 src/systray.c:7142
+#: src/systray.c:7179
 msgid "Bluetooth"
 msgstr "蓝牙"
 
@@ -1846,6 +2102,25 @@ msgstr "已充满"
 #: src/systray.c:5068
 msgid "Battery & power modes"
 msgstr "电池与电源模式"
+
+#: src/systray.c:5213
+msgid "Devices and apps"
+msgstr ""
+
+#: src/systray.c:5296
+#, fuzzy
+msgid "Ultimate Shell Settings"
+msgstr "终极 Shell"
+
+#: src/systray.c:5298
+#, fuzzy
+msgid "System Settings"
+msgstr "系统设置..."
+
+#: src/systray.c:5513
+#, fuzzy
+msgid "Quick Settings"
+msgstr "桌面设置..."
 
 #: src/systray.c:5623
 msgid "Audio mixer..."
@@ -1884,22 +2159,27 @@ msgstr " [已移动]"
 #: src/systray.c:6794
 msgid ""
 "Sound, Network, Power, Bluetooth and the microphone are in Quick Settings."
-msgstr ""
-""
-"声音、网络、电源、蓝牙和麦克风位于快速设置中。"
+msgstr "声音、网络、电源、蓝牙和麦克风位于快速设置中。"
 
 #: src/systray.c:6826
 msgid "Show on Panel"
 msgstr "在面板上显示"
+
+#: src/systray.c:6829
+msgid "Older tray icon: when hidden it waits in its place and ▲ shows it."
+msgstr ""
+
+#: src/systray.c:6852
+msgid "<b>Arrange &amp; Show/Hide Status Icons:</b>"
+msgstr ""
 
 #: src/systray.c:6968
 msgid ""
 "No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
 "(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect."
 msgstr ""
-""
-"没有正在运行的蓝牙音频服务。请安装 PipeWire 蓝牙插件（libspa-0.2-bluetooth）或 pulseaudio-module-blue"
-"tooth，然后重新连接。"
+"没有正在运行的蓝牙音频服务。请安装 PipeWire 蓝牙插件（libspa-0.2-bluetooth）"
+"或 pulseaudio-module-bluetooth，然后重新连接。"
 
 #: src/systray.c:6971
 msgid "Pairing was cancelled."
@@ -1946,10 +2226,9 @@ msgid ""
 "\n"
 "<span size='xx-large' weight='bold'>%s</span>"
 msgstr ""
-""
-"在设备上输入此代码，然后按回车：\n\n<span size='xx-large' weight='b"
-"ol"
-"d'>%s</span>"
+"在设备上输入此代码，然后按回车：\n"
+"\n"
+"<span size='xx-large' weight='bold'>%s</span>"
 
 #: src/systray.c:7211 src/systray.c:7219 src/systray.c:7246 src/systray.c:7253
 #, c-format
@@ -1960,10 +2239,7 @@ msgstr "与 %s 配对？"
 msgid ""
 "Enter the PIN for this device. Many devices use 0000 or 1234, or show a PIN "
 "on their own screen."
-msgstr ""
-""
-"输入此设备的 PIN。许多设备使用 0000 或 1234，或在其屏幕上显示 PIN。"
-""
+msgstr "输入此设备的 PIN。许多设备使用 0000 或 1234，或在其屏幕上显示 PIN。"
 
 #: src/systray.c:7221
 msgid "Enter the 6-digit code shown on the device."
@@ -1976,10 +2252,9 @@ msgid ""
 "\n"
 "%06u"
 msgstr ""
-""
-"请确保设备上也显示此代码：\n\n%06u"
-""
-""
+"请确保设备上也显示此代码：\n"
+"\n"
+"%06u"
 
 #: src/systray.c:7254
 msgid "This device wants to pair with your computer."
@@ -2046,9 +2321,8 @@ msgid ""
 "<b>Bluetooth</b> — %s\n"
 "<span foreground='#e5534b'>%s</span>"
 msgstr ""
-""
-"<b>蓝牙</b> — %s\n<span fo"
-"reground='#e5534b'>%s</span>"
+"<b>蓝牙</b> — %s\n"
+"<span foreground='#e5534b'>%s</span>"
 
 #: src/systray.c:7739
 #, c-format
@@ -2072,9 +2346,21 @@ msgstr "已连接 • 电池 %d%%"
 msgid "Calls"
 msgstr "通话"
 
+#: src/systray.c:7816
+msgid "High-quality audio (no microphone)"
+msgstr ""
+
+#: src/systray.c:7817
+msgid "Headset mode with microphone (lower audio quality)"
+msgstr ""
+
 #: src/systray.c:7832
 msgid "Pair & Connect"
 msgstr "配对并连接"
+
+#: src/systray.c:7844
+msgid "Forget / Remove Device"
+msgstr ""
 
 #: src/systray.c:7857
 msgid "Searching… Put your device in pairing mode."
@@ -2085,9 +2371,8 @@ msgid ""
 "No paired devices yet.\n"
 "Click 'Scan Nearby' to discover Bluetooth devices."
 msgstr ""
-""
-"尚无已配对的设备。\n点击“扫描附近设备”以发现蓝"
-"牙设备。"
+"尚无已配对的设备。\n"
+"点击“扫描附近设备”以发现蓝牙设备。"
 
 #: src/systray.c:7975
 #, c-format
@@ -2129,9 +2414,17 @@ msgstr "未挂载 • 点击“挂载”以打开"
 msgid "⏏ Eject"
 msgstr "⏏ 弹出"
 
-#: src/systray.c:8264 src/systray.c:8357 src/taskbar.c:1211
+#: src/systray.c:8257
+msgid "Safely Sync & Eject Drive"
+msgstr ""
+
+#: src/systray.c:8264 src/systray.c:8357 src/taskbar.c:1218
 msgid "Open"
 msgstr "打开"
+
+#: src/systray.c:8274
+msgid "Safely eject / power off this drive"
+msgstr ""
 
 #: src/systray.c:8282
 msgid "Mount & Open"
@@ -2169,13 +2462,16 @@ msgid ""
 "%s\n"
 "<span foreground='%s'>%s</span>"
 msgstr ""
-""
-"%s\n<"
-"span foreground='%s'>%s</span>"
+"%s\n"
+"<span foreground='%s'>%s</span>"
 
 #: src/systray.c:8400
 msgid "No removable USB drives or SD cards connected."
 msgstr "未连接可移动 USB 驱动器或 SD 卡。"
+
+#: src/systray.c:8529
+msgid "Show Hidden Icons"
+msgstr ""
 
 #: src/systray.c:8562
 msgid "🌐 Network Connection"
@@ -2229,6 +2525,11 @@ msgstr "电源管理器设置..."
 msgid "📋 Clipboard Manager (Clipman)"
 msgstr "📋 剪贴板管理器（Clipman）"
 
+#: src/systray.c:8787
+#, fuzzy
+msgid "Clipboard History"
+msgstr "<b>📋 剪贴板历史</b>"
+
 #: src/systray.c:8801
 msgid "<b>📋 Clipboard History</b>"
 msgstr "<b>📋 剪贴板历史</b>"
@@ -2241,66 +2542,80 @@ msgstr "Clipman 设置..."
 msgid "Removable Drives & USB Eject"
 msgstr "可移动驱动器与 USB 弹出"
 
+#: src/systray.c:8848
+#, fuzzy
+msgid "Removable Drives"
+msgstr "可移动驱动器"
+
 #: src/systray.c:8894 src/systray.c:8900
 msgid "Bluetooth Manager"
 msgstr "蓝牙管理器"
 
-#: src/taskbar.c:842 src/taskbar.c:1264
+#: src/systray.c:8939
+#, fuzzy
+msgid "Bluetooth adapter"
+msgstr "蓝牙管理器"
+
+#: src/taskbar.c:849 src/taskbar.c:1271
 msgid "Close Window"
 msgstr "关闭窗口"
 
-#: src/taskbar.c:875
+#: src/taskbar.c:882
 msgid "Minimized"
 msgstr "已最小化"
 
-#: src/taskbar.c:1139
+#: src/taskbar.c:1146
 #, c-format
 msgid "Force “%s” to quit?"
 msgstr "强制退出“%s”？"
 
-#: src/taskbar.c:1216
+#: src/taskbar.c:1223
 msgid "Run as Administrator"
 msgstr "以管理员身份运行"
 
-#: src/taskbar.c:1224
+#: src/taskbar.c:1231
 msgid "Remove from Dock"
 msgstr "从 Dock 中移除"
 
-#: src/taskbar.c:1224
+#: src/taskbar.c:1231
 msgid "Keep in Dock"
 msgstr "在 Dock 中保留"
 
-#: src/taskbar.c:1225
+#: src/taskbar.c:1232
 msgid "Unpin from Taskbar"
 msgstr "从任务栏取消固定"
 
-#: src/taskbar.c:1225
+#: src/taskbar.c:1232
 msgid "Pin to Taskbar"
 msgstr "固定到任务栏"
 
-#: src/taskbar.c:1230
+#: src/taskbar.c:1237
 msgid "Edit Launcher…"
 msgstr "编辑启动器…"
 
-#: src/taskbar.c:1238
+#: src/taskbar.c:1245
 msgid "Minimize All"
 msgstr "全部最小化"
 
-#: src/taskbar.c:1241
+#: src/taskbar.c:1248
 msgid "Restore All"
 msgstr "全部还原"
 
-#: src/taskbar.c:1247
+#: src/taskbar.c:1254
 msgid "Move to Workspace"
 msgstr "移到工作区"
 
-#: src/taskbar.c:1264
+#: src/taskbar.c:1271
 msgid "Close All Windows"
 msgstr "关闭所有窗口"
 
-#: src/taskbar.c:1267
+#: src/taskbar.c:1274
 msgid "Force Quit"
 msgstr "强制退出"
+
+#: src/taskbar.c:1275
+msgid "For an app that has stopped responding"
+msgstr ""
 
 #: src/workspace-indicator.c:191
 msgid "Add Workspace"
@@ -2317,3 +2632,6 @@ msgstr "工作区名称…"
 #: src/workspace-indicator.c:203
 msgid "Workspace Indicator Settings…"
 msgstr "工作区指示器设置…"
+
+#~ msgid "New Finder Window"
+#~ msgstr "新建访达窗口"

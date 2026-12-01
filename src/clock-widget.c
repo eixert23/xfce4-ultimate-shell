@@ -535,7 +535,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         gtk_label_set_xalign(GTK_LABEL(cw->header_date_lbl), 0.0);
         gtk_container_add(GTK_CONTAINER(date_btn), cw->header_date_lbl);
         gtk_widget_set_halign(date_btn, GTK_ALIGN_START);
-        gtk_widget_set_tooltip_text(date_btn, "Go to today");
+        gtk_widget_set_tooltip_text(date_btn, _("Go to today"));
         g_signal_connect(date_btn, "clicked", G_CALLBACK(on_today_clicked), cw);
         GtkWidget *cal = make_calendar(cw, "ult-cal-win10");
         GtkWidget *foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
@@ -567,7 +567,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         gtk_image_set_pixel_size(GTK_IMAGE(bell), 64);
         gtk_widget_set_opacity(bell, 0.4);
         GtkWidget *nolbl = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(nolbl), "<span size='large'>No Notifications</span>");
+        gtk_label_set_markup(GTK_LABEL(nolbl), _("<span size='large'>No Notifications</span>"));
         gtk_widget_set_opacity(nolbl, 0.55);
         gtk_box_pack_start(GTK_BOX(cw->notif_empty), bell, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(cw->notif_empty), nolbl, FALSE, FALSE, 0);
@@ -602,7 +602,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         gtk_style_context_add_class(gtk_widget_get_style_context(right), "ult-cal-pane");
         GtkWidget *hdr_btn = gtk_button_new();
         gtk_button_set_relief(GTK_BUTTON(hdr_btn), GTK_RELIEF_NONE);
-        gtk_widget_set_tooltip_text(hdr_btn, "Go to today");
+        gtk_widget_set_tooltip_text(hdr_btn, _("Go to today"));
         g_signal_connect(hdr_btn, "clicked", G_CALLBACK(on_today_clicked), cw);
         GtkWidget *hv = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
         cw->header_day_lbl = gtk_label_new(NULL);
@@ -631,7 +631,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         gtk_button_set_relief(GTK_BUTTON(hb), GTK_RELIEF_NONE);
         cw->header_date_lbl = gtk_label_new(NULL);
         gtk_container_add(GTK_CONTAINER(hb), cw->header_date_lbl);
-        gtk_widget_set_tooltip_text(hb, "Go to today");
+        gtk_widget_set_tooltip_text(hb, _("Go to today"));
         g_signal_connect(hb, "clicked", G_CALLBACK(on_today_clicked), cw);
         gtk_box_pack_start(GTK_BOX(hdr), hb, FALSE, FALSE, 0);
         GtkWidget *cal = make_calendar(cw, "ult-cal-win11");

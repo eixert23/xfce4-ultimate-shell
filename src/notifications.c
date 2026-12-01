@@ -810,7 +810,7 @@ GtkWidget *notifications_widget_new(void) {
 
     GtkWidget *dnd_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *dnd_lbl = gtk_label_new(_("Do Not Disturb"));
-    gtk_widget_set_tooltip_text(dnd_lbl, "Hide pop-ups (urgent ones still show). Everything is kept in this list.");
+    gtk_widget_set_tooltip_text(dnd_lbl, _("Hide pop-ups (urgent ones still show). Everything is kept in this list."));
     gtk_box_pack_start(GTK_BOX(dnd_row), dnd_lbl, FALSE, FALSE, 0);
     nc->dnd_switch = gtk_switch_new();
     gtk_widget_set_valign(nc->dnd_switch, GTK_ALIGN_CENTER);
