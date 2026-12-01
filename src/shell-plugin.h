@@ -237,6 +237,7 @@ typedef struct {
     gboolean               winck_enabled;
     gint                   titlebar_btn_side; /* 0 = title bars follow the top-bar side, 3 = don't touch */
     gint                   winck_pos; /* 0 = left, after the system menu (C, H, M); 1 = far right (H, M, C) */
+    gchar                 *desktop_label;   /* global menu: name shown with no window focused ("" = Finder) */
 
     /* macOS Dock Customization Options */
     DockPositionMode       dock_pos;

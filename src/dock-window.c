@@ -59,6 +59,23 @@ static gint get_plank_side_headroom(UltimateShell *shell) {
     return (gint)(base_icon * 1.8) + 24;
 }
 
+/* Indicator colours come from the Settings colour rows, which accept alpha 0 and any hue.
+   The dock is the only indicator that honours the stored alpha, so a transparent or
+   shelf-coloured pick silently erased the dot of the app that is currently focused while the
+   dimmed dots of every other app stayed visible. Keep the dot readable instead. */
+static void set_dock_indicator_source(cairo_t *cr, const GdkRGBA *c, const GdkRGBA *shelf, gdouble a) {
+    GdkRGBA dot = *c;
+    if (!(dot.alpha > 0.05)) dot.alpha = 1.0;
+    a = CLAMP(a * dot.alpha, 0.55, 1.0);
+    gdouble lc = 0.2126 * dot.red + 0.7152 * dot.green + 0.0722 * dot.blue;
+    gdouble lb = 0.2126 * shelf->red + 0.7152 * shelf->green + 0.0722 * shelf->blue;
+    if (fabs(lc - lb) < 0.10) {
+        gdouble v = (lb < 0.5) ? 0.96 : 0.08;
+        dot.red = dot.green = dot.blue = v;
+    }
+    cairo_set_source_rgba(cr, dot.red, dot.green, dot.blue, a);
+}
+
 static void draw_shelf_rounded_rect(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdouble h, gdouble r) {
     if (w <= 0 || h <= 0) return;
     r = CLAMP(r, 0.0, MIN(w / 2.0, h / 2.0));
@@ -180,6 +197,45 @@ static void dock_label_show(UltimateShell *shell, const gchar *text, const GdkRG
 static GtkWidget   *g_dshadow = NULL;
 static GdkRectangle g_dshadow_shelf;      /* shelf rect inside the shadow window */
 static gint         g_dshadow_rad = 0;
+static GdkRectangle g_dshadow_clear;      /* part of the ring covered by grown icons */
+static UltimateShell *g_dshadow_shell = NULL;
+
+static Window g_dshadow_sibling = None;    /* the dock's frame, a child of the root like the popup */
+
+/* The shadow is an override-redirect popup, so X stacks it above the dock as soon as it
+   is mapped: its 14 px ring then painted over the dock icons (a magnified or hopping icon
+   grows past the shelf, straight into the ring). It is only a backdrop, so slide it in
+   right under the dock's frame - the dock's transparent headroom still lets it show around
+   the shelf, while the icons stay on top. Raw X because the WM reparents the dock into a
+   frame: GDK refuses to restack a popup against a window with a different parent. */
+static void dshadow_sit_under_dock(void) {
+    if (!g_dshadow || !g_dshadow_shell || !g_dshadow_shell->dock_window) return;
+    GdkWindow *sw = gtk_widget_get_window(g_dshadow);
+    GdkWindow *dw = gtk_widget_get_window(g_dshadow_shell->dock_window);
+    if (!sw || !dw) return;
+    GdkDisplay *dpy = gdk_window_get_display(sw);
+    if (!GDK_IS_X11_DISPLAY(dpy)) return;
+
+    Display *xdpy = GDK_DISPLAY_XDISPLAY(dpy);
+    Window dwin = GDK_WINDOW_XID(dw);
+    if (g_dshadow_sibling == None) {
+        Window root = DefaultRootWindow(xdpy), rroot, parent = None, *kids = NULL;
+        guint nkids = 0;
+        if (!XQueryTree(xdpy, GDK_WINDOW_XID(sw), &rroot, &parent, &kids, &nkids)) return;
+        if (kids) XFree(kids);
+        if (parent != root) return;             /* the popup is not a root child: leave the order alone */
+        if (!XQueryTree(xdpy, dwin, &rroot, &parent, &kids, &nkids)) return;
+        if (kids) XFree(kids);
+        g_dshadow_sibling = (parent == None || parent == rroot) ? dwin : parent;
+    }
+
+    gdk_x11_display_error_trap_push(dpy);
+    XWindowChanges ch;
+    ch.sibling = g_dshadow_sibling;
+    ch.stack_mode = Below;
+    XConfigureWindow(xdpy, GDK_WINDOW_XID(sw), CWSibling | CWStackMode, &ch);
+    if (gdk_x11_display_error_trap_pop(dpy) != 0) g_dshadow_sibling = None;   /* frame went away: look again */
+}
 
 static void dshadow_rrect(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdouble h, gdouble r) {
     r = MIN(r, MIN(w, h) / 2.0);
@@ -208,6 +264,10 @@ static gboolean on_dshadow_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
     cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);       /* never darken the shelf itself */
     dshadow_rrect(cr, r.x, r.y, r.width, r.height, g_dshadow_rad);
     cairo_fill(cr);
+    if (g_dshadow_clear.width > 0) {                    /* ... nor an icon that grew past it */
+        cairo_rectangle(cr, g_dshadow_clear.x, g_dshadow_clear.y, g_dshadow_clear.width, g_dshadow_clear.height);
+        cairo_fill(cr);
+    }
     return TRUE;
 }
 
@@ -217,18 +277,21 @@ static void dshadow_clickthrough(GtkWidget *w) {
     if (gtk_widget_get_window(w)) gdk_window_input_shape_combine_region(gtk_widget_get_window(w), empty, 0, 0);
     cairo_region_destroy(empty);
 }
-static void on_dshadow_map(GtkWidget *w, gpointer d) { dshadow_clickthrough(w); }
+static void on_dshadow_map(GtkWidget *w, gpointer d) { dshadow_clickthrough(w); dshadow_sit_under_dock(); }
 
 static void dock_shadow_hide(void) {
     if (g_dshadow) gtk_widget_hide(g_dshadow);
 }
 static void on_dock_unmap(GtkWidget *w, gpointer d) { dock_shadow_hide(); }
 
-/* sx..sh: shelf rect in dock-window coordinates */
-static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble sx, gdouble sy, gdouble sw, gdouble sh, gint rad) {
+/* sx..sh: shelf rect in dock-window coordinates
+   icon_over: grown-icon area to keep clear (dock-window coordinates), or NULL */
+static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble sx, gdouble sy, gdouble sw,
+                               gdouble sh, gint rad, const GdkRectangle *icon_over) {
     GdkScreen *scr = gdk_screen_get_default();
     if (!shell->ui_panel_frameless || !shell->dock_icon_shadow || !scr || !gdk_screen_is_composited(scr)
         || shell->mode != LAYOUT_MACOS || sw < 8 || sh < 8) { dock_shadow_hide(); return; }
+    g_dshadow_shell = shell;
     GtkWidget *top = gtk_widget_get_toplevel(widget);
     GdkWindow *gw = top ? gtk_widget_get_window(top) : NULL;
     if (!gw) return;
@@ -250,15 +313,27 @@ static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble 
     gint W = (gint)sw + 2 * M, H = (gint)sh + 2 * M;
     gint X = ox + (gint)sx - M, Y = oy + (gint)sy - M;
     GdkRectangle shelf = { M, M, (gint)sw, (gint)sh };
-    gboolean changed = shelf.width != g_dshadow_shelf.width || shelf.height != g_dshadow_shelf.height || rad != g_dshadow_rad;
+    GdkRectangle clear = { 0, 0, 0, 0 };
+    if (icon_over && icon_over->width > 0) {                 /* same origin shift as the shelf */
+        clear.x = M + (gint)floor(icon_over->x - sx);
+        clear.y = M + (gint)floor(icon_over->y - sy);
+        clear.width  = icon_over->width;
+        clear.height = icon_over->height;
+    }
+    gboolean changed = shelf.width != g_dshadow_shelf.width || shelf.height != g_dshadow_shelf.height
+                       || rad != g_dshadow_rad
+                       || clear.x != g_dshadow_clear.x || clear.y != g_dshadow_clear.y
+                       || clear.width != g_dshadow_clear.width || clear.height != g_dshadow_clear.height;
     g_dshadow_shelf = shelf;
     g_dshadow_rad = rad;
+    g_dshadow_clear = clear;
     gint cx, cy, cw, ch;
     gtk_window_get_position(GTK_WINDOW(g_dshadow), &cx, &cy);
     gtk_window_get_size(GTK_WINDOW(g_dshadow), &cw, &ch);
     if (cw != W || ch != H) { gtk_widget_set_size_request(g_dshadow, W, H); gtk_window_resize(GTK_WINDOW(g_dshadow), W, H); }
     if (cx != X || cy != Y) gtk_window_move(GTK_WINDOW(g_dshadow), X, Y);
     if (!gtk_widget_get_visible(g_dshadow)) gtk_widget_show(g_dshadow);
+    dshadow_sit_under_dock();
     if (changed) gtk_widget_queue_draw(g_dshadow);
 }
 
@@ -426,7 +501,53 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         alpha *= pl.bg.alpha;               /* a transparent palette background stays transparent */
     }
 
-    dock_shadow_update(shell, widget, sx, sy, sw, sh, rad);
+    /* The shadow lives in its own popup window, which always stacks above the dock: an icon
+       that grows out of the shelf (magnification, launch hop) used to be painted over by the
+       ring on that side. Collect the sliver of each grown icon that lies outside the shelf and
+       let the shadow window punch it out. Every sliver is empty while the icons are at rest,
+       so the shadow keeps its normal shape. */
+    gdouble icon_edge_gap = MAX(10.0, pad_v + 6.0);
+    gdouble shelf_bottom_y = alloc_h - icon_edge_gap;
+    GdkRectangle icon_over = { 0, 0, 0, 0 };
+    for (gint i = 0; i < total; i++) {
+        gdouble draw_sz = base_px * scale[i];
+        gdouble bounce  = items[i].bounce_offset;
+        if (draw_sz - base_px + bounce < 0.5) continue;         /* still inside the shelf */
+        gdouble ix, iy;
+        if (shell->dock_pos == DOCK_POS_LEFT) {
+            ix = icon_edge_gap + bounce;
+            iy = disp_c[i] - draw_sz / 2.0;
+        } else if (shell->dock_pos == DOCK_POS_RIGHT) {
+            ix = alloc_w - icon_edge_gap - draw_sz - bounce;
+            iy = disp_c[i] - draw_sz / 2.0;
+        } else {
+            ix = disp_c[i] - draw_sz / 2.0;
+            iy = shelf_bottom_y - draw_sz - bounce;
+        }
+        GdkRectangle sl;
+        if (shell->dock_pos == DOCK_POS_LEFT) {                 /* grows towards the screen centre */
+            sl.x = (gint)floor(sx + sw);  sl.width  = (gint)ceil(ix + draw_sz - (sx + sw));
+            sl.y = (gint)floor(iy);       sl.height = (gint)ceil(draw_sz);
+        } else if (shell->dock_pos == DOCK_POS_RIGHT) {
+            sl.x = (gint)floor(ix);       sl.width  = (gint)ceil(sx - ix);
+            sl.y = (gint)floor(iy);       sl.height = (gint)ceil(draw_sz);
+        } else {                                               /* bottom dock: icons rise */
+            sl.x = (gint)floor(ix);       sl.width  = (gint)ceil(draw_sz);
+            sl.y = (gint)floor(iy);       sl.height = (gint)ceil(sy - iy);
+        }
+        if (sl.width <= 0 || sl.height <= 0) continue;
+        if (icon_over.width <= 0) {
+            icon_over = sl;
+        } else {
+            gint x2 = MAX(icon_over.x + icon_over.width, sl.x + sl.width);
+            gint y2 = MAX(icon_over.y + icon_over.height, sl.y + sl.height);
+            icon_over.x = MIN(icon_over.x, sl.x);
+            icon_over.y = MIN(icon_over.y, sl.y);
+            icon_over.width  = x2 - icon_over.x;
+            icon_over.height = y2 - icon_over.y;
+        }
+    }
+    dock_shadow_update(shell, widget, sx, sy, sw, sh, rad, icon_over.width > 0 ? &icon_over : NULL);
     gdouble half_bw = bw / 2.0;
     draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
     cairo_set_source_rgba(cr, bg_col.red, bg_col.green, bg_col.blue, alpha);
@@ -443,9 +564,6 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     } else {
         cairo_new_path(cr);
     }
-
-    gdouble icon_edge_gap = MAX(10.0, pad_v + 6.0);
-    gdouble shelf_bottom_y = alloc_h - icon_edge_gap;
 
     /* Draw subtle macOS Dock Separator Lines (between Pinned & Unpinned apps, and before Trash) */
     for (gint i = 1; i < total; i++) {
@@ -537,11 +655,12 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
             cairo_restore(cr);
         }
 
-        /* Running-app indicator: style from Settings > Indicators */
+        /* Running-app indicator: style from Settings > Indicators. The dock always marks a
+           running app: the taskbar's "not focused" option must not leave an undocked icon
+           without its dot as soon as focus moves to another window, the desktop or a dialog. */
         gboolean urgent_i = items[i].needs_attention && shell->ind_urgent_pulse;
         gint dstyle = shell->dock_ind_style;
-        if (items[i].has_windows && (items[i].has_active || urgent_i || shell->tb_show_inactive_ind)
-            && (dstyle != DOCK_IND_NONE || urgent_i)) {
+        if (items[i].has_windows && (dstyle != DOCK_IND_NONE || urgent_i)) {
             if (dstyle == DOCK_IND_NONE) dstyle = DOCK_IND_DOT;            /* "None" still flags urgent apps */
             gboolean vert = (shell->dock_pos != DOCK_POS_BOTTOM);
             gdouble cx, cy;                                                  /* centre of the indicator */
@@ -566,14 +685,14 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
             }
             if (urgent_i) {
                 gdouble t_sec = g_get_monotonic_time() / 1000000.0;
-                gdouble pa = 0.65 + 0.35 * (0.5 + 0.5 * sin(t_sec * 6.5));
-                cairo_set_source_rgba(cr, ind_urg.red, ind_urg.green, ind_urg.blue, ind_urg.alpha * pa);
+                set_dock_indicator_source(cr, &ind_urg, &bg_col,
+                                          0.65 + 0.35 * (0.5 + 0.5 * sin(t_sec * 6.5)));
             } else if (strong) {
-                cairo_set_source_rgba(cr, ind_col.red, ind_col.green, ind_col.blue, ind_col.alpha);
+                set_dock_indicator_source(cr, &ind_col, &bg_col, 1.0);
             } else {
                 gboolean custom = shell->ind_inactive_color && shell->ind_inactive_color[0];
-                gdouble dim = custom ? 1.0 : ((dstyle == DOCK_IND_PILL) ? 0.92 : 0.55);
-                cairo_set_source_rgba(cr, ind_ina.red, ind_ina.green, ind_ina.blue, ind_ina.alpha * dim);
+                set_dock_indicator_source(cr, &ind_ina, &bg_col,
+                                          custom ? 1.0 : ((dstyle == DOCK_IND_PILL) ? 0.92 : 0.55));
             }
             cairo_fill(cr);
         }
@@ -859,6 +978,86 @@ static void update_dock_x11_struts(UltimateShell *shell) {
     gdk_x11_display_error_trap_pop_ignored(gdk_dpy);
 }
 
+/* Where the dock really draws: the union of its visible children, without the two
+   expanding spacers. The window carries a wide transparent headroom around them, so a
+   symmetric "side headroom" split no longer matches once a child is hidden - with the
+   Trash off, the window ends at the last icon and the old split left the right-hand
+   icons outside the click strip (they took no clicks at all). */
+static gboolean dock_content_bounds(UltimateShell *shell, GdkRectangle *out) {
+    if (!shell || !shell->dock_window || !GTK_IS_BOX(shell->dock_inner_box)
+        || !gtk_widget_get_visible(shell->dock_inner_box))
+        return FALSE;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
+    gboolean any = FALSE;
+    gint x0 = G_MAXINT, y0 = G_MAXINT, x1 = G_MININT, y1 = G_MININT;
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *k = GTK_WIDGET(l->data);
+        if (!GTK_IS_WIDGET(k) || !gtk_widget_get_visible(k)) continue;
+        if (k == g_dock_spacer_left || k == g_dock_spacer_right) continue;
+        GtkAllocation a;
+        gtk_widget_get_allocation(k, &a);
+        if (a.width <= 1 || a.height <= 1) continue;
+        gint kx = 0, ky = 0;
+        if (!gtk_widget_translate_coordinates(k, shell->dock_window, 0, 0, &kx, &ky)) continue;
+        x0 = MIN(x0, kx); y0 = MIN(y0, ky);
+        x1 = MAX(x1, kx + a.width); y1 = MAX(y1, ky + a.height);
+        any = TRUE;
+    }
+    g_list_free(kids);
+    if (!any || x1 <= x0 || y1 <= y0) return FALSE;
+    out->x = x0; out->y = y0;
+    out->width = x1 - x0; out->height = y1 - y0;
+    return TRUE;
+}
+
+/* The strip that takes clicks and counts as "pointer on the dock": the shelf band, plus -
+   when asked and magnification is on - the room the magnified icons grow into. Along the
+   screen edge it follows the icons, so it stays right however many children are hidden. */
+static gboolean dock_hit_rect(UltimateShell *shell, gboolean with_zoom_room, cairo_rectangle_int_t *rect) {
+    if (!shell || !shell->dock_window || !gtk_widget_get_window(shell->dock_window)) return FALSE;
+    gint ww = gtk_widget_get_allocated_width(shell->dock_window);
+    gint wh = gtk_widget_get_allocated_height(shell->dock_window);
+    if (ww <= 4 || wh <= 4) return FALSE;
+
+    gint shelf_t = get_plank_shelf_thickness(shell);
+    gint zoom_extra = 0;
+    if (with_zoom_room && shell->dock_magnify && shell->dock_style != 1) {
+        gint base = CLAMP(shell->dock_icon_size, 24, 64);
+        gdouble max_ratio = (shell->dock_zoom_scale >= 100) ? (shell->dock_zoom_scale / 100.0) : 1.0;
+        if (max_ratio > 1.0) zoom_extra = (gint)(base * (max_ratio - 1.0) + 0.5) + 12;
+    }
+    gint band = shelf_t + 6 + zoom_extra;
+
+    gboolean vert = (shell->dock_pos == DOCK_POS_LEFT || shell->dock_pos == DOCK_POS_RIGHT);
+    gint along_max = vert ? wh : ww;
+    gint along_lo = 0, along_hi = along_max;
+    gboolean zooming = g_dock_hovered || g_dock_zoom_progress > 0.01;
+    if (!shell->dock_full_width && !(with_zoom_room && zooming)) {
+        GdkRectangle c;
+        if (dock_content_bounds(shell, &c)) {
+            along_lo = MAX(0, (vert ? c.y : c.x) - 12);
+            along_hi = MIN(along_max, (vert ? c.y + c.height : c.x + c.width) + 12);
+        } else {
+            gint hr = get_plank_side_headroom(shell);
+            along_lo = MAX(0, hr - 12);
+            along_hi = MAX(along_lo + 24, along_max - along_lo);
+        }
+    }
+    if (along_hi <= along_lo) along_hi = MIN(along_max, along_lo + 24);
+    if (vert) {
+        rect->width = MIN(ww, band);
+        rect->x = (shell->dock_pos == DOCK_POS_RIGHT) ? MAX(0, ww - rect->width) : 0;
+        rect->y = along_lo;
+        rect->height = MAX(1, along_hi - along_lo);
+    } else {
+        rect->height = MIN(wh, band);
+        rect->y = MAX(0, wh - rect->height);
+        rect->x = along_lo;
+        rect->width = MAX(1, along_hi - along_lo);
+    }
+    return TRUE;
+}
+
 static void update_dock_input_shape(UltimateShell *shell) {
     if (!shell || !shell->dock_window || !gtk_widget_get_realized(shell->dock_window)) return;
     GdkWindow *gdk_win = gtk_widget_get_window(shell->dock_window);
@@ -875,8 +1074,6 @@ static void update_dock_input_shape(UltimateShell *shell) {
         return;
     }
 
-    gint shelf_t = get_plank_shelf_thickness(shell);
-    gint side_hr = get_plank_side_headroom(shell);
     /* Only grow the click area into the transparent zoom headroom when magnification
        is on. With it off nothing grows, and a full-height input area would swallow
        clicks on popups sitting just above the shelf (Start menu footer: resizer,
@@ -890,26 +1087,8 @@ static void update_dock_input_shape(UltimateShell *shell) {
         rect.y = 0;
         rect.width = ww;
         rect.height = wh;
-    } else if (shell->dock_pos == DOCK_POS_LEFT) {
-        rect.x = 0;
-        rect.y = shell->dock_full_width ? 0 : MAX(0, side_hr - 12);
-        rect.width = MIN(ww, shelf_t + 6);
-        rect.height = MAX(24, wh - 2 * rect.y);
-    } else if (shell->dock_pos == DOCK_POS_RIGHT) {
-        rect.width = MIN(ww, shelf_t + 6);
-        rect.x = MAX(0, ww - rect.width);
-        rect.y = shell->dock_full_width ? 0 : MAX(0, side_hr - 12);
-        rect.height = MAX(24, wh - 2 * rect.y);
-    } else {
-        rect.height = MIN(wh, shelf_t + 6);
-        rect.y = MAX(0, wh - rect.height);
-        if (shell->dock_full_width) {
-            rect.x = 0;
-            rect.width = ww;
-        } else {
-            rect.x = MAX(0, side_hr - 12);
-            rect.width = MAX(24, ww - 2 * rect.x);
-        }
+    } else if (!dock_hit_rect(shell, FALSE, &rect)) {
+        return;
     }
 
     cairo_region_t *region = cairo_region_create_rectangle(&rect);
@@ -1015,27 +1194,17 @@ static gboolean dock_zoom_anim_tick(gpointer user_data) {
         g_dock_cursor_y = py;
     }
 
-    gint wx = 0, wy = 0, ww = 0, wh = 0;
+    gint wx = 0, wy = 0;
     if (gtk_widget_get_window(shell->dock_window)) {
         gdk_window_get_origin(gtk_widget_get_window(shell->dock_window), &wx, &wy);
-        ww = gtk_widget_get_allocated_width(shell->dock_window);
-        wh = gtk_widget_get_allocated_height(shell->dock_window);
     }
 
-    gint shelf_h   = get_plank_shelf_thickness(shell);
-    gint side_hr   = get_plank_side_headroom(shell);
+    /* the same strip the input shape uses, with a little slack so the zoom does not flicker */
     gboolean inside_dock = FALSE;
-    if (shell->dock_pos == DOCK_POS_LEFT) {
-        inside_dock = (px >= wx - 8 && px <= wx + shelf_h + 18 &&
-                       py >= wy + side_hr - 24 && py <= wy + wh - side_hr + 24);
-    } else if (shell->dock_pos == DOCK_POS_RIGHT) {
-        inside_dock = (px >= wx + ww - shelf_h - 18 && px <= wx + ww + 8 &&
-                       py >= wy + side_hr - 24 && py <= wy + wh - side_hr + 24);
-    } else {
-        gint shelf_top = wy + wh - shelf_h - 14;
-        gint x_pad = shell->dock_full_width ? 0 : (side_hr - 24);
-        inside_dock = (px >= wx + x_pad && px <= wx + ww - x_pad &&
-                       py >= shelf_top && py <= wy + wh + 8);
+    cairo_rectangle_int_t hr;
+    if (dock_hit_rect(shell, TRUE, &hr)) {
+        inside_dock = (px >= wx + hr.x - 8 && px <= wx + hr.x + hr.width + 8 &&
+                       py >= wy + hr.y - 8 && py <= wy + hr.y + hr.height + 8);
     }
     g_dock_hovered = inside_dock;
     update_dock_input_shape(shell);
@@ -1249,22 +1418,10 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     if (!g_dock_should_hide && g_dock_hide_progress < 0.5 && gtk_widget_get_window(shell->dock_window)) {
         gint wx = 0, wy = 0;
         gdk_window_get_origin(gtk_widget_get_window(shell->dock_window), &wx, &wy);
-        gint ww = gtk_widget_get_allocated_width(shell->dock_window);
-        gint wh = gtk_widget_get_allocated_height(shell->dock_window);
-        gint shelf_h = get_plank_shelf_thickness(shell);
-        gint side_hr = get_plank_side_headroom(shell);
-
-        if (shell->dock_pos == DOCK_POS_LEFT) {
-            cursor_in_shelf = (px >= wx - 4 && px <= wx + shelf_h + 18 &&
-                               py >= wy + side_hr - 24 && py <= wy + wh - side_hr + 24);
-        } else if (shell->dock_pos == DOCK_POS_RIGHT) {
-            cursor_in_shelf = (px >= wx + ww - shelf_h - 18 && px <= wx + ww + 4 &&
-                               py >= wy + side_hr - 24 && py <= wy + wh - side_hr + 24);
-        } else {
-            gint shelf_top = wy + wh - shelf_h - 14;
-            gint x_pad = shell->dock_full_width ? 0 : (side_hr - 24);
-            cursor_in_shelf = (px >= wx + x_pad && px <= wx + ww - x_pad &&
-                               py >= shelf_top && py <= wy + wh + 8);
+        cairo_rectangle_int_t hr;
+        if (dock_hit_rect(shell, TRUE, &hr)) {
+            cursor_in_shelf = (px >= wx + hr.x - 8 && px <= wx + hr.x + hr.width + 8 &&
+                               py >= wy + hr.y - 8 && py <= wy + hr.y + hr.height + 8);
         }
     }
 
