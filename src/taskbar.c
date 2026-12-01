@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "taskbar.h"
 #include "start-menu.h"
 #include "launcher-entry.h"
@@ -837,7 +838,7 @@ static void show_preview_now(AppGroupItem *grp) {
         GdkPixbuf *mini = wnck_window_get_mini_icon(w);
         if (mini) gtk_box_pack_start(GTK_BOX(hdr), gtk_image_new_from_pixbuf(mini), FALSE, FALSE, 0);
         const gchar *wtitle = wnck_window_get_name(w);
-        GtkWidget *lbl = gtk_label_new(wtitle ? wtitle : "Window");
+        GtkWidget *lbl = gtk_label_new(wtitle ? wtitle : _("Window"));
         gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
         gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(lbl), 20);
@@ -845,7 +846,7 @@ static void show_preview_now(AppGroupItem *grp) {
         GtkWidget *close_btn = gtk_button_new_with_label("×");
         gtk_button_set_relief(GTK_BUTTON(close_btn), GTK_RELIEF_NONE);
         gtk_style_context_add_class(gtk_widget_get_style_context(close_btn), "winck-btn");
-        gtk_widget_set_tooltip_text(close_btn, "Close Window");
+        gtk_widget_set_tooltip_text(close_btn, _("Close Window"));
         g_object_set_data(G_OBJECT(close_btn), "app-group-item", grp);
         g_signal_connect(close_btn, "clicked", G_CALLBACK(on_thumb_close_clicked), w);
 
@@ -878,7 +879,7 @@ static void show_preview_now(AppGroupItem *grp) {
             }
             gtk_box_pack_start(GTK_BOX(vb), ic, TRUE, TRUE, 0);
             if (wnck_window_is_minimized(w)) {
-                GtkWidget *m = gtk_label_new("Minimized");
+                GtkWidget *m = gtk_label_new(_("Minimized"));
                 gtk_style_context_add_class(gtk_widget_get_style_context(m), "dim-label");
                 gtk_box_pack_start(GTK_BOX(vb), m, FALSE, FALSE, 0);
             }
@@ -1142,9 +1143,9 @@ static void on_ctx_force_quit(GtkMenuItem *mi, AppGroupItem *grp) {
     if (pid <= 1 || pid == getpid()) return;
     const gchar *name = grp->display_title ? grp->display_title : "this app";
     GtkWidget *d = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
-                                          "Force “%s” to quit?", name);
+                                          _("Force “%s” to quit?"), name);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "You will lose any unsaved changes.");
-    gtk_dialog_add_buttons(GTK_DIALOG(d), "_Cancel", GTK_RESPONSE_CANCEL, "_Force Quit", GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_add_buttons(GTK_DIALOG(d), "_Cancel", GTK_RESPONSE_CANCEL, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
     gtk_window_set_keep_above(GTK_WINDOW(d), TRUE);
     gint r = gtk_dialog_run(GTK_DIALOG(d));
     gtk_widget_destroy(d);
@@ -1196,7 +1197,7 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
             for (GList *l = grp->windows; l; l = l->next) {
                 WnckWindow *w = WNCK_WINDOW(l->data);
                 const gchar *t = wnck_window_get_name(w);
-                gchar *lbl = g_strdup_printf("%s%s", (w == active) ? "● " : "", (t && t[0]) ? t : "Window");
+                gchar *lbl = g_strdup_printf("%s%s", (w == active) ? "● " : "", (t && t[0]) ? t : _("Window"));
                 GtkWidget *wi = gtk_menu_item_new_with_label(lbl);
                 g_free(lbl);
                 GtkWidget *wl = gtk_bin_get_child(GTK_BIN(wi));
@@ -1214,12 +1215,12 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
 
         /* 3. Launching */
         if (grp->pinned_app) {
-            GtkWidget *launch_item = gtk_menu_item_new_with_label(grp->windows ? "New Window" : "Open");
+            GtkWidget *launch_item = gtk_menu_item_new_with_label(grp->windows ? _("New Window") : _("Open"));
             g_signal_connect(launch_item, "activate", G_CALLBACK(on_launch_pinned_clicked), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), launch_item);
         }
         if (app) {
-            GtkWidget *adm = gtk_menu_item_new_with_label("Run as Administrator");
+            GtkWidget *adm = gtk_menu_item_new_with_label(_("Run as Administrator"));
             g_signal_connect(adm, "activate", G_CALLBACK(on_ctx_run_admin), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), adm);
         }
@@ -1227,13 +1228,13 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
 
         /* 4. Pinning & launcher */
         const gchar *pin_lbl = is_mac
-            ? (grp->is_pinned ? "Remove from Dock" : "Keep in Dock")
-            : (grp->is_pinned ? "Unpin from Taskbar" : "Pin to Taskbar");
+            ? (grp->is_pinned ? _("Remove from Dock") : _("Keep in Dock"))
+            : (grp->is_pinned ? _("Unpin from Taskbar") : _("Pin to Taskbar"));
         GtkWidget *pin_item = gtk_menu_item_new_with_label(pin_lbl);
         g_signal_connect(pin_item, "activate", G_CALLBACK(on_toggle_pin_activate), grp);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), pin_item);
         if (app && G_IS_DESKTOP_APP_INFO(app) && g_desktop_app_info_get_filename(G_DESKTOP_APP_INFO(app))) {
-            GtkWidget *ed = gtk_menu_item_new_with_label("Edit Launcher…");
+            GtkWidget *ed = gtk_menu_item_new_with_label(_("Edit Launcher…"));
             g_signal_connect(ed, "activate", G_CALLBACK(on_ctx_edit_launcher), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), ed);
         }
@@ -1241,16 +1242,16 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
         /* 5. Window management */
         if (grp->windows != NULL) {
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-            GtkWidget *mn = gtk_menu_item_new_with_label("Minimize All");
+            GtkWidget *mn = gtk_menu_item_new_with_label(_("Minimize All"));
             g_signal_connect(mn, "activate", G_CALLBACK(on_ctx_minimize_all), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), mn);
-            GtkWidget *rs = gtk_menu_item_new_with_label("Restore All");
+            GtkWidget *rs = gtk_menu_item_new_with_label(_("Restore All"));
             g_signal_connect(rs, "activate", G_CALLBACK(on_ctx_restore_all), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), rs);
 
             WnckScreen *sc = grp->tb->tracker->screen;
             if (wnck_screen_get_workspace_count(sc) > 1) {
-                GtkWidget *mv = gtk_menu_item_new_with_label("Move to Workspace");
+                GtkWidget *mv = gtk_menu_item_new_with_label(_("Move to Workspace"));
                 GtkWidget *mvs = gtk_menu_new();
                 gtk_style_context_add_class(gtk_widget_get_style_context(mvs), "ultimate-themed-menu");
                 for (GList *l = wnck_screen_get_workspaces(sc); l; l = l->next) {
@@ -1267,10 +1268,10 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
             /* 6. Quitting */
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
             GtkWidget *close_item = gtk_menu_item_new_with_label(
-                g_list_length(grp->windows) > 1 ? "Close All Windows" : "Close Window");
+                g_list_length(grp->windows) > 1 ? _("Close All Windows") : _("Close Window"));
             g_signal_connect(close_item, "activate", G_CALLBACK(on_close_all_group_windows), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), close_item);
-            GtkWidget *fq = gtk_menu_item_new_with_label("Force Quit");
+            GtkWidget *fq = gtk_menu_item_new_with_label(_("Force Quit"));
             gtk_widget_set_tooltip_text(fq, "For an app that has stopped responding");
             g_signal_connect(fq, "activate", G_CALLBACK(on_ctx_force_quit), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), fq);

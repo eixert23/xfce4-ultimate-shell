@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "global-menu.h"
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
@@ -387,7 +388,7 @@ static gchar *clean_menu_label(const gchar *raw) {
 /* The Ultimate Shell settings window is treated as a normal app of its own. */
 static gboolean is_shell_settings_window(WnckWindow *w) {
     const gchar *name = w ? wnck_window_get_name(w) : NULL;
-    return name && g_str_has_prefix(name, "Ultimate Shell");
+    return name && g_str_has_prefix(name, _("Ultimate Shell"));
 }
 
 static gboolean is_shell_own_window(WnckWindow *w) {
@@ -515,7 +516,7 @@ static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
     if (!win) {
         const gchar *desk = gm_desktop_label();
         gchar *markup = g_markup_printf_escaped("<b>%s</b>", desk);
-        gchar *tip = g_strdup_printf("%s (Desktop)", desk);
+        gchar *tip = g_strdup_printf(_("%s (Desktop)"), desk);
         gtk_label_set_markup(GTK_LABEL(gm->app_name_lbl), markup);
         gtk_widget_set_tooltip_text(gm->app_name_eb, tip);
         gtk_label_set_width_chars(GTK_LABEL(gm->app_name_lbl),
@@ -530,7 +531,7 @@ static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
     const gchar *win_title = wnck_window_get_name(win);
     const gchar *cls_group = wnck_window_get_class_group_name(win);
 
-    const gchar *best = is_shell_settings_window(win) ? "Ultimate Shell"
+    const gchar *best = is_shell_settings_window(win) ? _("Ultimate Shell")
                       : app_display_name_for_window(win);
     (void)app_name; (void)cls_group;
 
@@ -874,11 +875,11 @@ static gboolean on_app_name_clicked(GtkWidget *eb, GdkEventButton *event, Global
 
     GtkWidget *menu = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
-    gchar *l_hide = g_strdup_printf("Hide %s", name);
-    gchar *l_quit = g_strdup_printf("Quit %s", name);
+    gchar *l_hide = g_strdup_printf(_("Hide %s"), name);
+    gchar *l_quit = g_strdup_printf(_("Quit %s"), name);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gm_item(l_hide, win, G_CALLBACK(on_app_hide), gm));
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gm_item("Hide Others", win, G_CALLBACK(on_app_hide_others), gm));
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gm_item("Show All", win, G_CALLBACK(on_app_show_all), gm));
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gm_item(_("Hide Others"), win, G_CALLBACK(on_app_hide_others), gm));
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gm_item(_("Show All"), win, G_CALLBACK(on_app_show_all), gm));
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gm_item(l_quit, win, G_CALLBACK(on_app_quit), gm));
     g_free(l_hide); g_free(l_quit);
@@ -911,14 +912,14 @@ static void on_win_bring_all(GtkMenuItem *mi, GlobalMenuWidget *gm) {
 }
 
 static void fill_window_menu(GlobalMenuWidget *gm, GtkWidget *sub, WnckWindow *win) {
-    gtk_menu_shell_append(GTK_MENU_SHELL(sub), gm_item("Minimize", win, G_CALLBACK(on_win_minimize), gm));
-    gtk_menu_shell_append(GTK_MENU_SHELL(sub), gm_item("Zoom", win, G_CALLBACK(on_win_zoom), gm));
+    gtk_menu_shell_append(GTK_MENU_SHELL(sub), gm_item(_("Minimize"), win, G_CALLBACK(on_win_minimize), gm));
+    gtk_menu_shell_append(GTK_MENU_SHELL(sub), gm_item(_("Zoom"), win, G_CALLBACK(on_win_zoom), gm));
     gtk_menu_shell_append(GTK_MENU_SHELL(sub), gtk_separator_menu_item_new());
     GList *ws = app_windows(gm, win);
     for (GList *l = ws; l; l = l->next) {
         WnckWindow *w = WNCK_WINDOW(l->data);
         const gchar *t = wnck_window_get_name(w);
-        GtkWidget *ci = gtk_check_menu_item_new_with_label(t && t[0] ? t : "Untitled");
+        GtkWidget *ci = gtk_check_menu_item_new_with_label(t && t[0] ? t : _("Untitled"));
         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(ci), w == win);
         g_object_set_data(G_OBJECT(ci), "gm-xid", GSIZE_TO_POINTER((gsize)wnck_window_get_xid(w)));
         g_signal_connect(ci, "activate", G_CALLBACK(on_win_activate), gm);
@@ -928,7 +929,7 @@ static void fill_window_menu(GlobalMenuWidget *gm, GtkWidget *sub, WnckWindow *w
     }
     g_list_free(ws);
     gtk_menu_shell_append(GTK_MENU_SHELL(sub), gtk_separator_menu_item_new());
-    gtk_menu_shell_append(GTK_MENU_SHELL(sub), gm_item("Bring All to Front", win, G_CALLBACK(on_win_bring_all), gm));
+    gtk_menu_shell_append(GTK_MENU_SHELL(sub), gm_item(_("Bring All to Front"), win, G_CALLBACK(on_win_bring_all), gm));
 }
 
 /* ---- Search all menu items (Help ▸ Search Menus…) ---- */
@@ -1126,28 +1127,28 @@ static void gm_decorate_menubar(GlobalMenuWidget *gm) {
     g_object_set_data(G_OBJECT(gm->menubar), "gm-decorated", GINT_TO_POINTER(1));
 
     WnckWindow *win = (gm->active_xid == 0xFFFFFFFF) ? NULL : get_valid_active_win(gm);
-    GtkWidget *help = find_top_item(gm->menubar, "Help");
+    GtkWidget *help = find_top_item(gm->menubar, _("Help"));
     if (win) gm_refresh_published_accels(gm);
 
     /* Window menu for every app (merged into the app's own "Window" menu if it has one) */
     if (win) {
-        GtkWidget *wtop = find_top_item(gm->menubar, "Window");
+        GtkWidget *wtop = find_top_item(gm->menubar, _("Window"));
         GtkWidget *wsub = NULL;
         if (wtop && gtk_menu_item_get_submenu(GTK_MENU_ITEM(wtop))) {
             wsub = gtk_menu_item_get_submenu(GTK_MENU_ITEM(wtop));
             gtk_menu_shell_append(GTK_MENU_SHELL(wsub), gtk_separator_menu_item_new());
         } else {
-            wtop = new_top_menu(gm->menubar, "Window", help ? top_item_index(gm->menubar, help) : -1);
+            wtop = new_top_menu(gm->menubar, _("Window"), help ? top_item_index(gm->menubar, help) : -1);
             wsub = gtk_menu_item_get_submenu(GTK_MENU_ITEM(wtop));
         }
         fill_window_menu(gm, wsub, win);
     }
 
     /* Help ▸ Search Menus… (first item) */
-    if (!help) help = new_top_menu(gm->menubar, "Help", -1);
+    if (!help) help = new_top_menu(gm->menubar, _("Help"), -1);
     GtkWidget *hsub = gtk_menu_item_get_submenu(GTK_MENU_ITEM(help));
     if (hsub) {
-        GtkWidget *search = gtk_menu_item_new_with_label("Search Menus…");
+        GtkWidget *search = gtk_menu_item_new_with_label(_("Search Menus…"));
         g_object_set_data(G_OBJECT(search), "gm-search-item", GINT_TO_POINTER(1));
         g_signal_connect(search, "activate", G_CALLBACK(on_search_menus_activate), gm);
         GList *hk = gtk_container_get_children(GTK_CONTAINER(hsub));
@@ -1333,7 +1334,7 @@ static void gm_sync_strip(GlobalMenuWidget *gm) {
 /* ---- Fallback bar for apps that don't share their menus ---- */
 static void on_fallback_hint_activate(GtkMenuItem *mi, gpointer data) {
     GtkWidget *d = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE,
-        "This app doesn't share its menus");
+        _("This app doesn't share its menus"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
         "GTK apps (e.g. Firefox, LibreOffice) need the app-menu helper to show their menus in the top bar.\n\n"
         "Install it, then log out and back in:\n"
@@ -1350,9 +1351,9 @@ static void gm_build_fallback(GlobalMenuWidget *gm, guint xid) {
     gm->menubar = gtk_menu_bar_new();
     gtk_widget_set_name(gm->menubar, "ultimate-global-menubar");
     apply_clean_menubar_css(gm->menubar);
-    GtkWidget *help = new_top_menu(gm->menubar, "Help", -1);
+    GtkWidget *help = new_top_menu(gm->menubar, _("Help"), -1);
     GtkWidget *hsub = gtk_menu_item_get_submenu(GTK_MENU_ITEM(help));
-    GtkWidget *hint = gtk_menu_item_new_with_label("Why are this app's menus missing?");
+    GtkWidget *hint = gtk_menu_item_new_with_label(_("Why are this app's menus missing?"));
     g_signal_connect(hint, "activate", G_CALLBACK(on_fallback_hint_activate), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(hsub), hint);
     gm_decorate_menubar(gm);                         /* adds Window + Search */
@@ -1633,39 +1634,40 @@ static void load_finder_desktop_menubar(GlobalMenuWidget *gm) {
     gtk_widget_set_name(gm->menubar, "ultimate-global-menubar");
     apply_clean_menubar_css(gm->menubar);
 
-    GtkWidget *m_file = add_finder_top_menu(gm->menubar, "File");
-    gchar *new_win_lbl = g_strdup_printf("New %s Window", gm_desktop_label());
+    GtkWidget *m_file = add_finder_top_menu(gm->menubar, _("File"));
+    /* TRANSLATORS: %s is the name of the file manager, "Finder" unless renamed in Settings */
+    gchar *new_win_lbl = g_strdup_printf(_("New %s Window"), gm_desktop_label());
     add_finder_sub_item(m_file, new_win_lbl, "exo-open --launch FileManager");
     g_free(new_win_lbl);
-    add_finder_sub_item(m_file, "New Folder on Desktop", "sh -c 'mkdir -p \"$HOME/Desktop/New Folder\"'");
+    add_finder_sub_item(m_file, _("New Folder on Desktop"), "sh -c 'mkdir -p \"$HOME/Desktop/New Folder\"'");
     gtk_menu_shell_append(GTK_MENU_SHELL(m_file), gtk_separator_menu_item_new());
-    add_finder_sub_item(m_file, "Open Terminal", "exo-open --launch TerminalEmulator");
+    add_finder_sub_item(m_file, _("Open Terminal"), "exo-open --launch TerminalEmulator");
 
-    GtkWidget *m_edit = add_finder_top_menu(gm->menubar, "Edit");
-    add_finder_sub_item(m_edit, "Preferences...", "xfce4-settings-manager");
+    GtkWidget *m_edit = add_finder_top_menu(gm->menubar, _("Edit"));
+    add_finder_sub_item(m_edit, _("Preferences..."), "xfce4-settings-manager");
 
-    GtkWidget *m_view = add_finder_top_menu(gm->menubar, "View");
-    add_finder_sub_item(m_view, "Desktop Settings...", "xfdesktop-settings");
-    add_finder_sub_item(m_view, "Display Settings...", "xfce4-display-settings");
+    GtkWidget *m_view = add_finder_top_menu(gm->menubar, _("View"));
+    add_finder_sub_item(m_view, _("Desktop Settings..."), "xfdesktop-settings");
+    add_finder_sub_item(m_view, _("Display Settings..."), "xfce4-display-settings");
 
-    GtkWidget *m_go = add_finder_top_menu(gm->menubar, "Go");
-    add_finder_sub_item(m_go, "Home", "exo-open --launch FileManager ~");
-    add_finder_sub_item(m_go, "Desktop", "sh -c 'exo-open --launch FileManager \"$HOME/Desktop\"'");
-    add_finder_sub_item(m_go, "Documents", "sh -c 'exo-open --launch FileManager \"$HOME/Documents\"'");
-    add_finder_sub_item(m_go, "Downloads", "sh -c 'exo-open --launch FileManager \"$HOME/Downloads\"'");
-    add_finder_sub_item(m_go, "Trash", "exo-open --launch FileManager trash:///");
+    GtkWidget *m_go = add_finder_top_menu(gm->menubar, _("Go"));
+    add_finder_sub_item(m_go, _("Home"), "exo-open --launch FileManager ~");
+    add_finder_sub_item(m_go, _("Desktop"), "sh -c 'exo-open --launch FileManager \"$HOME/Desktop\"'");
+    add_finder_sub_item(m_go, _("Documents"), "sh -c 'exo-open --launch FileManager \"$HOME/Documents\"'");
+    add_finder_sub_item(m_go, _("Downloads"), "sh -c 'exo-open --launch FileManager \"$HOME/Downloads\"'");
+    add_finder_sub_item(m_go, _("Trash"), "exo-open --launch FileManager trash:///");
 
-    GtkWidget *m_win = add_finder_top_menu(gm->menubar, "Window");
-    GtkWidget *it_show_desk = gtk_menu_item_new_with_label("Toggle Show Desktop");
+    GtkWidget *m_win = add_finder_top_menu(gm->menubar, _("Window"));
+    GtkWidget *it_show_desk = gtk_menu_item_new_with_label(_("Toggle Show Desktop"));
     g_signal_connect(it_show_desk, "activate", G_CALLBACK(on_finder_show_desktop), gm);
     gtk_menu_shell_append(GTK_MENU_SHELL(m_win), it_show_desk);
 
-    GtkWidget *it_restore = gtk_menu_item_new_with_label("Restore Minimized Windows");
+    GtkWidget *it_restore = gtk_menu_item_new_with_label(_("Restore Minimized Windows"));
     g_signal_connect(it_restore, "activate", G_CALLBACK(on_finder_restore_all), gm);
     gtk_menu_shell_append(GTK_MENU_SHELL(m_win), it_restore);
 
-    GtkWidget *m_help = add_finder_top_menu(gm->menubar, "Help");
-    add_finder_sub_item(m_help, "About XFCE", "xfce4-about");
+    GtkWidget *m_help = add_finder_top_menu(gm->menubar, _("Help"));
+    add_finder_sub_item(m_help, _("About XFCE"), "xfce4-about");
 
     gm_decorate_menubar(gm);
 
@@ -2864,7 +2866,7 @@ static void on_bus_acquired(GDBusConnection *connection, const gchar *name, gpoi
 
 WnckWindow *global_menu_active_app_window(void) { return g_gm ? get_valid_active_win(g_gm) : NULL; }
 const gchar *global_menu_app_name(WnckWindow *win) {
-    if (win && is_shell_settings_window(win)) return "Ultimate Shell";
+    if (win && is_shell_settings_window(win)) return _("Ultimate Shell");
     return app_display_name_for_window(win);
 }
 void global_menu_quit_app(WnckWindow *win) {

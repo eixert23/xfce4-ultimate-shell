@@ -1,0 +1,2319 @@
+# Translations for xfce4-ultimate-shell.
+# Copyright (C) 2026 the xfce4-ultimate-shell authors
+# This file is distributed under the same license as the xfce4-ultimate-shell package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-ultimate-shell 0.4.2\n"
+"Report-Msgid-Bugs-To: https://github.com/n3storm/xfce4-ultimate-shell/issues\n"
+"POT-Creation-Date: 2026-11-29 10:00+0100\n"
+"PO-Revision-Date: 2026-11-29 10:00+0100\n"
+"Last-Translator: xfce4-ultimate-shell translators <none@localhost>\n"
+"Language-Team: Arabic <arabic@li.org>\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+#: src/app-title.c:101 src/taskbar.c:1211
+msgid "New Window"
+msgstr "نافذة جديدة"
+
+#: src/app-title.c:107 src/global-menu.c:866
+#, c-format
+msgid "Quit %s"
+msgstr "إنهاء %s"
+
+#: src/clock-widget.c:214 src/clock-widget.c:261 src/clock-widget.c:262
+#, c-format
+msgid "<span font_desc='%d' weight='%s'>%s</span>"
+msgstr "<span font_desc='%d' weight='%s'>%s</span>"
+
+#: src/clock-widget.c:265
+#, c-format
+msgid ""
+"%s\n"
+"<span line_height='%s'>%s</span>"
+msgstr ""
+""
+"%s\n<"
+"span line_height='%s'>%s</span>"
+
+#: src/clock-widget.c:296
+#, c-format
+msgid "<span font_desc='34' weight='300'>%s</span>"
+msgstr "<span font_desc='34' weight='300'>%s</span>"
+
+#: src/clock-widget.c:296
+#, c-format
+msgid "<span size='large'>%s</span>"
+msgstr "<span size='large'>%s</span>"
+
+#: src/clock-widget.c:303 src/shell-plugin.c:4619 src/start-menu.c:5264
+#, c-format
+msgid "<span size='x-large' weight='bold'>%s</span>"
+msgstr "<span size='x-large' weight='bold'>%s</span>"
+
+#: src/clock-widget.c:399 src/start-menu.c:405
+msgid "Just now"
+msgstr "الآن"
+
+#: src/clock-widget.c:400
+#, c-format
+msgid "%d min ago"
+msgstr "منذ %d دقيقة"
+
+#: src/clock-widget.c:401
+#, c-format
+msgid "%d h ago"
+msgstr "منذ %d ساعة"
+
+#: src/clock-widget.c:580 src/notifications.c:812
+msgid "Do Not Disturb"
+msgstr "عدم الإزعاج"
+
+#: src/clock-widget.c:595 src/systray.c:8804
+msgid "Clear"
+msgstr "مسح"
+
+#: src/dock-window.c:288 src/shell-plugin.c:5162
+msgid "Launchpad"
+msgstr "منصة التشغيل"
+
+#: src/dock-window.c:301 src/global-menu.c:1642 src/start-menu.c:4721
+msgid "Trash"
+msgstr "المهملات"
+
+#: src/dock-window.c:1286 src/global-menu.c:384 src/global-menu.c:521
+msgid "Ultimate Shell"
+msgstr "Ultimate Shell"
+
+#: src/global-menu.c:865
+#, c-format
+msgid "Hide %s"
+msgstr "إخفاء %s"
+
+#: src/global-menu.c:868
+msgid "Hide Others"
+msgstr "إخفاء الآخرين"
+
+#: src/global-menu.c:869
+msgid "Show All"
+msgstr "إظهار الكل"
+
+#: src/global-menu.c:902
+msgid "Minimize"
+msgstr "تصغير"
+
+#: src/global-menu.c:903
+msgid "Zoom"
+msgstr "تكبير"
+
+#: src/global-menu.c:909
+msgid "Untitled"
+msgstr "بلا عنوان"
+
+#: src/global-menu.c:919
+msgid "Bring All to Front"
+msgstr "إظهار الكل في المقدمة"
+
+#: src/global-menu.c:1117 src/global-menu.c:1135 src/global-menu.c:1341
+msgid "Help"
+msgstr "تعليمات"
+
+#: src/global-menu.c:1122 src/global-menu.c:1128 src/global-menu.c:1644
+msgid "Window"
+msgstr "نافذة"
+
+#: src/global-menu.c:1138
+msgid "Search Menus…"
+msgstr "بحث في القوائم…"
+
+#: src/global-menu.c:1324
+msgid "This app doesn't share its menus"
+msgstr "هذا التطبيق لا يشارك قوائمه"
+
+#: src/global-menu.c:1343
+msgid "Why are this app's menus missing?"
+msgstr "لماذا تظهر قوائم هذا التطبيق مفقودة؟"
+
+#: src/global-menu.c:1624
+msgid "File"
+msgstr "ملف"
+
+#: src/global-menu.c:1625
+msgid "New Finder Window"
+msgstr "نافذة مدير ملفات جديدة"
+
+#: src/global-menu.c:1626
+msgid "New Folder on Desktop"
+msgstr "مجلد جديد على سطح المكتب"
+
+#: src/global-menu.c:1628
+msgid "Open Terminal"
+msgstr "فتح الطرفية"
+
+#: src/global-menu.c:1630
+msgid "Edit"
+msgstr "تحرير"
+
+#: src/global-menu.c:1631
+msgid "Preferences..."
+msgstr "التفضيلات..."
+
+#: src/global-menu.c:1633
+msgid "View"
+msgstr "عرض"
+
+#: src/global-menu.c:1634
+msgid "Desktop Settings..."
+msgstr "إعدادات سطح المكتب..."
+
+#: src/global-menu.c:1635
+msgid "Display Settings..."
+msgstr "إعدادات الشاشة..."
+
+#: src/global-menu.c:1637
+msgid "Go"
+msgstr "انتقال"
+
+#: src/global-menu.c:1638 src/start-menu.c:4715
+msgid "Home"
+msgstr "المنزل"
+
+#: src/global-menu.c:1639 src/start-menu.c:5292
+msgid "Desktop"
+msgstr "سطح المكتب"
+
+#: src/global-menu.c:1640 src/start-menu.c:1986 src/start-menu.c:3822
+msgid "Documents"
+msgstr "المستندات"
+
+#: src/global-menu.c:1641 src/start-menu.c:1989 src/start-menu.c:4717
+msgid "Downloads"
+msgstr "التنزيلات"
+
+#: src/global-menu.c:1645
+msgid "Toggle Show Desktop"
+msgstr "إظهار/إخفاء سطح المكتب"
+
+#: src/global-menu.c:1649
+msgid "Restore Minimized Windows"
+msgstr "استعادة النوافذ المصغّرة"
+
+#: src/global-menu.c:1654
+msgid "About XFCE"
+msgstr "حول XFCE"
+
+#: src/notifications.c:340 src/notifications.c:499
+#, c-format
+msgid "<b>%s</b>  <span size='small' alpha='60%%'>%s</span>"
+msgstr "<b>%s</b>  <span size='small' alpha='60%%'>%s</span>"
+
+#: src/notifications.c:341 src/notifications.c:500
+msgid "Notification"
+msgstr "إشعار"
+
+#: src/notifications.c:440 src/notifications.c:466
+msgid "System"
+msgstr "النظام"
+
+#: src/notifications.c:450
+#, c-format
+msgid "<span size='small' weight='bold' alpha='70%%'>%s</span>"
+msgstr "<span size='small' weight='bold' alpha='70%%'>%s</span>"
+
+#: src/notifications.c:602
+msgid "Notifications (Do Not Disturb)"
+msgstr "الإشعارات (عدم الإزعاج)"
+
+#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:5822
+msgid "Notifications"
+msgstr "الإشعارات"
+
+#: src/notifications.c:806
+msgid "Clear All"
+msgstr "مسح الكل"
+
+#: src/notifications.c:825
+msgid "No notifications"
+msgstr "لا توجد إشعارات"
+
+#: src/shell-plugin.c:254
+#, c-format
+msgid ""
+" #ultimate-macos-dock, #ultimate-dock-box {   background: transparent;   "
+"background-color: transparent;   background-image: none;   border: none;   "
+"box-shadow: none;   padding: 0px %dpx; } #ultimate-dock-box button.taskbar-"
+"item-btn, #ultimate-dock-box button.taskbar-item-btn:hover, #ultimate-dock-"
+"box button.taskbar-item-btn:active, #ultimate-dock-box button.taskbar-item-"
+"btn:checked, #ultimate-dock-box button.taskbar-item-btn:focus "
+"{   background: transparent;   background-color: transparent;   background-"
+"image: none;   border-color: transparent;   box-shadow: none;   outline: "
+"none;   padding: 2px %dpx; } #ultimate-dock-box image {   -gtk-icon-shadow: "
+"%s; } #ultimate-global-menubar { border: none; border-bottom: none; box-"
+"shadow: none; background: transparent; background-image: none;    padding: "
+"0px;   margin: 0px; } #ultimate-global-menubar > menuitem {   padding: 2px "
+"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-"
+"btn:hover, button.winck-btn:active, button.winck-btn:checked, button.winck-"
+"btn:focus {   background: transparent; background-color: transparent; "
+"background-image: none;   border: none; border-color: transparent; box-"
+"shadow: none; outline: none;   min-width: 0px; min-height: 0px; padding: "
+"0px; margin: 0px %dpx; } .ultimate-popup-win entry, .ultimate-popup-win "
+"entry placeholder, entry.win11-search-pill {   font-weight: %d; } .ultimate-"
+"popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-"
+"launchpad.background {   border-radius: 0px;   border: none;   box-shadow: "
+"none; } calendar:indeterminate, GtkCalendar:indeterminate, "
+"calendar.view:indeterminate {   color: rgba(0,0,0,0);   background: "
+"transparent;   background-color: transparent;   text-shadow: none; }"
+msgstr ""
+""
+" #ultimate-macos-dock, #ultimate-dock-box {   background: transparent;   "
+"background-color: transparent;   background-image: none;   border: none;   "
+"box-shadow: none;   padding: 0px %dpx; } #ultimate-dock-box button.taskbar-"
+"item-btn, #ultimate-dock-box button.taskbar-item-btn:hover, #ultimate-dock-"
+"box button.taskbar-item-btn:active, #ultimate-dock-box button.taskbar-item-"
+"btn:checked, #ultimate-dock-box button.taskbar-item-btn:focus "
+"{   background: transparent;   background-color: transparent;   background-"
+"image: none;   border-color: transparent;   box-shadow: none;   outline: "
+"none;   padding: 2px %dpx; } #ultimate-dock-box image {   -gtk-icon-shadow: "
+"%s; } #ultimate-global-menubar { border: none; border-bottom: none; box-"
+"shadow: none; background: transparent; background-image: none;    padding: "
+"0px;   margin: 0px; } #ultimate-global-menubar > menuitem {   padding: 2px "
+"7px;   margin: 0px;   min-width: 0px; } button.winck-btn, button.winck-"
+"btn:hover, button.winck-btn:active, button.winck-btn:checked, button.winck-"
+"btn:focus {   background: transparent; background-color: transparent; "
+"background-image: none;   border: none; border-color: transparent; box-"
+"shadow: none; outline: none;   min-width: 0px; min-height: 0px; padding: "
+"0px; margin: 0px %dpx; } .ultimate-popup-win entry, .ultimate-popup-win "
+"entry placeholder, entry.win11-search-pill {   font-weight: %d; } .ultimate-"
+"popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-"
+"launchpad.background {   border-radius: 0px;   border: none;   box-shadow: "
+"none; } calendar:indeterminate, GtkCalendar:indeterminate, "
+"calendar.view:indeterminate {   color: rgba(0,0,0,0);   background: "
+"transparent;   background-color: transparent;   text-shadow: none; }"
+
+#: src/shell-plugin.c:1007
+#, c-format
+msgid ""
+"button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
+"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-"
+"dot, .ap-icon-btn, scale slider, switch, switch slider { transition-"
+"duration: %dms; transition-timing-function: ease-out; }"
+msgstr ""
+""
+"button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
+"btn, #ultimate-clock-btn, .winck-btn, .app-grid-tile, .win10-tile, .ap-"
+"dot, .ap-icon-btn, scale slider, switch, switch slider { transition-"
+"duration: %dms; transition-timing-function: ease-out; }"
+
+#: src/shell-plugin.c:1813
+msgid "Switch Desktop Shell Paradigm & Log Out?"
+msgstr "تبديل نمط قشرة سطح المكتب وتسجيل الخروج؟"
+
+#: src/shell-plugin.c:1820 src/shell-plugin.c:4908
+msgid "GNOME Top Bar + Bottom Dock Layout"
+msgstr "تخطيط الشريط العلوي GNOME + الرصيف السفلي"
+
+#: src/shell-plugin.c:1822 src/shell-plugin.c:4906
+msgid "macOS Menu Bar + Bottom Dock Layout"
+msgstr "تخطيط شريط قوائم macOS + رصيف سفلي"
+
+#: src/shell-plugin.c:1823 src/shell-plugin.c:4907
+msgid "Windows 11 / 10 / Plasma Taskbar Layout"
+msgstr "تخطيط شريط مهام Windows 11 / 10 / Plasma"
+
+#: src/shell-plugin.c:1828
+msgid "_Switch & Log Out"
+msgstr "_تبديل وتسجيل الخروج"
+
+#: src/shell-plugin.c:2803
+#, c-format
+msgid "Range: %s"
+msgstr "النطاق: %s"
+
+#: src/shell-plugin.c:2929 src/shell-plugin.c:3070 src/shell-plugin.c:3083
+msgid "Select an Icon"
+msgstr "اختيار رمز"
+
+#: src/shell-plugin.c:3028
+msgid "Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"
+msgstr "ملفات الرموز والصور (*.svg, *.png, *.xpm, *.ico)"
+
+#: src/shell-plugin.c:3101
+msgid "Select icon from:"
+msgstr "اختيار الرمز من:"
+
+#: src/shell-plugin.c:3103
+msgid "All Icons (Top 90 Matches)"
+msgstr "كل الرموز (أفضل 90 نتيجة)"
+
+#: src/shell-plugin.c:3104
+msgid "Application Icons"
+msgstr "رموز التطبيقات"
+
+#: src/shell-plugin.c:3105
+msgid "Distributor Logos, Places & System Icons"
+msgstr "شعارات الموزّعين والمواقع ورموز النظام"
+
+#: src/shell-plugin.c:3106
+msgid "Category Icons"
+msgstr "رموز الفئات"
+
+#: src/shell-plugin.c:3107
+msgid "Action Icons"
+msgstr "رموز الإجراءات"
+
+#: src/shell-plugin.c:3108
+msgid "Image Files on Disk (.svg / .png)..."
+msgstr "ملفات صور على القرص (.svg / .png)..."
+
+#: src/shell-plugin.c:3114
+msgid "Search icon:"
+msgstr "البحث عن رمز:"
+
+#: src/shell-plugin.c:3239
+msgid "Choose Icon..."
+msgstr "اختيار رمز..."
+
+#: src/shell-plugin.c:3300
+#, c-format
+msgid "Reset “%s” to defaults?"
+msgstr "إعادة تعيين “%s” إلى الإعدادات الافتراضية؟"
+
+#: src/shell-plugin.c:3300
+msgid "this page"
+msgstr "هذه الصفحة"
+
+#: src/shell-plugin.c:3302
+msgid ""
+"Only the settings on this page go back to their defaults. The panel restarts "
+"to apply them."
+msgstr ""
+""
+"ستُعاد الإعدادات الموجودة في هذه الصفحة فقط إلى قيمها الافتراضية. ستُعاد اللو"
+"حة للتشغيل لتطبيقها."
+
+#: src/shell-plugin.c:3362
+msgid "Couldn't export settings"
+msgstr "تعذّر تصدير الإعدادات"
+
+#: src/shell-plugin.c:3800
+msgid "Automatic"
+msgstr "تلقائي"
+
+#: src/shell-plugin.c:4196
+msgid "Saves the current look, including the GTK, icon and title bar themes."
+msgstr "يحفظ المظهر الحالي، بما في ذلك سمات GTK والرموز وشريط عنوان النافذة."
+
+#: src/shell-plugin.c:4261
+#, c-format
+msgid "Dark mode toggle - Dark: <b>%s</b>   Light: <b>%s</b>"
+msgstr "مفتاح الوضع الداكن - داكن: <b>%s</b>   فاتح: <b>%s</b>"
+
+#: src/shell-plugin.c:4262
+msgid "plain Dark colours"
+msgstr "ألوان داكنة بسيطة"
+
+#: src/shell-plugin.c:4262
+msgid "plain Light colours"
+msgstr "ألوان فاتحة بسيطة"
+
+#: src/shell-plugin.c:4360
+#, c-format
+msgid "Current look: <b>%s</b>%s"
+msgstr "المظهر الحالي: <b>%s</b>%s"
+
+#: src/shell-plugin.c:4361
+msgid "Current look: <b>your own settings</b>"
+msgstr "المظهر الحالي: <b>إعداداتك الخاصة</b>"
+
+#: src/shell-plugin.c:4386
+msgid "Save your look changes to the theme?"
+msgstr "هل تريد حفظ تغييرات المظهر في السمة؟"
+
+#: src/shell-plugin.c:4395
+msgid "_Keep Without Saving"
+msgstr "الإب_قاء دون حفظ"
+
+#: src/shell-plugin.c:4396
+msgid "Save as _New Theme…"
+msgstr "الحفظ كسمة _جديدة…"
+
+#: src/shell-plugin.c:4397
+msgid "_Save to Theme"
+msgstr "_حفظ في السمة"
+
+#: src/shell-plugin.c:4493
+msgid ""
+"A theme holds the look only: colours, transparency, fonts, shapes, "
+"indicators, and the GTK, icon and title bar themes. Panel heights, layout "
+"and behaviour are not changed."
+msgstr ""
+""
+"تحتوي السمة على المظهر فقط: الألوان والشفافية والخطوط والأشكال والم"
+"ؤشرات، وسمات GTK والرموز وشريط عنوان النافذة. لا يتم تغيير ارتفاعات اللوحة"
+" أو تخطيطها أو سلوكها."
+
+#: src/shell-plugin.c:4507
+msgid "Colours:"
+msgstr "الألوان:"
+
+#: src/shell-plugin.c:4509
+msgid "Follow GTK theme"
+msgstr "اتّباع سمة GTK"
+
+#: src/shell-plugin.c:4510
+msgid "Light"
+msgstr "فاتح"
+
+#: src/shell-plugin.c:4511
+msgid "Dark"
+msgstr "داكن"
+
+#: src/shell-plugin.c:4512
+msgid "Custom"
+msgstr "مخصّص"
+
+#: src/shell-plugin.c:4525
+msgid ""
+"Follow GTK theme uses your GTK theme's colours. Light, Dark and Custom give "
+"the panel, dock, popups, menus and this window one palette. Every colour "
+"picker has a transparency slider."
+msgstr ""
+""
+"يستخدم خيار “اتّباع سمة GTK” ألوان سمة GTK الخاصة بك. يمنح كل من فاتح وداكن "
+"ومخصّص اللوحة والرصيف والنوافذ المنبثقة والقوائم وهذه النافذة لوحة ألوان "
+"واحدة. يحتوي كل منتقي ألوان على شريط تمرير للشفافية."
+
+#: src/shell-plugin.c:4531
+msgid "Panel & dock opacity (10 – 100 %):"
+msgstr "عتامة اللوحة والرصيف (10 – 100 %):"
+
+#: src/shell-plugin.c:4533
+msgid "Popups & menus opacity (20 – 100 %):"
+msgstr "عتامة النوافذ المنبثقة والقوائم (20 – 100 %):"
+
+#: src/shell-plugin.c:4543
+msgid "GTK theme:"
+msgstr "سمة GTK:"
+
+#: src/shell-plugin.c:4547
+msgid "Icon theme:"
+msgstr "سمة الرموز:"
+
+#: src/shell-plugin.c:4551
+msgid "Window title bar style:"
+msgstr "نمط شريط عنوان النافذة:"
+
+#: src/shell-plugin.c:4556
+msgid "Shell font:"
+msgstr "خط القشرة:"
+
+#: src/shell-plugin.c:4559 src/windowck.c:533 src/windowck.c:537
+msgid "Default"
+msgstr "افتراضي"
+
+#: src/shell-plugin.c:4566
+msgid ""
+"Corner radius of panel buttons and popups (-1 = theme default, 0 – 24 px):"
+msgstr ""
+""
+"نصف قطر زوايا أزرار اللوحة والنوافذ المنبثقة (-1 = افتراضي السمة، 0 – 24 بكسل):"
+
+#: src/shell-plugin.c:4568
+msgid "Shadow under popups and menus"
+msgstr "ظل أسفل النوافذ المنبثقة والقوائم"
+
+#: src/shell-plugin.c:4572
+msgid "Popup border width (-1 = theme default, 0 – 4 px):"
+msgstr "عرض حدود النوافذ المنبثقة (-1 = افتراضي السمة، 0 – 4 بكسل):"
+
+#: src/shell-plugin.c:4575
+msgid ""
+"Hide the panel's own frame (removes the edge line, needed for rounded "
+"corners)"
+msgstr ""
+""
+"إخفاء إطار اللوحة الخاص (يزيل خط الحافة المطلوب للزوايا المستديرة)"
+""
+
+#: src/shell-plugin.c:4579
+msgid "Shadow under the panel (needs the compositor)"
+msgstr "ظل أسفل اللوحة (يتطلب المركّب)"
+
+#: src/shell-plugin.c:4583
+msgid ""
+"Let maximized windows fill the screen (terminals no longer stop short of the "
+"panel)"
+msgstr ""
+""
+"السماح للنوافذ المكبّرة بملء الشاشة (تتوقف الطرفيات عند حافة اللوحة ولم تعد ت"
+"ختصر المسافة)"
+
+#: src/shell-plugin.c:4589
+msgid "Top bar height, macOS layout (22 – 48 px):"
+msgstr "ارتفاع الشريط العلوي، تخطيط macOS (22 – 48 بكسل):"
+
+#: src/shell-plugin.c:4591
+msgid "Taskbar height, Windows layout (32 – 64 px):"
+msgstr "ارتفاع شريط المهام، تخطيط Windows (32 – 64 بكسل):"
+
+#: src/shell-plugin.c:4594
+msgid "Panel length (%):"
+msgstr "طول اللوحة (%):"
+
+#: src/shell-plugin.c:4627
+msgid ""
+"These settings apply to the macOS layout. You can switch layouts on the "
+"General page."
+msgstr ""
+""
+"تُطبّق هذه الإعدادات على تخطيط macOS. يمكنك تبديل التخطيطات من صفحة عام."
+""
+
+#: src/shell-plugin.c:4628
+msgid ""
+"These settings apply to the Windows layout. You can switch layouts on the "
+"General page."
+msgstr ""
+""
+"تُطبّق هذه الإعدادات على تخطيط Windows. يمكنك تبديل التخطيطات من صفحة عام."
+""
+
+#: src/shell-plugin.c:4639
+msgid "Reset This Page"
+msgstr "إعادة تعيين هذه الصفحة"
+
+#: src/shell-plugin.c:4854
+msgid "Taskbar style (Windows layout):"
+msgstr "نمط شريط المهام (تخطيط Windows):"
+
+#: src/shell-plugin.c:4856
+msgid "Windows 11 (Rounded Card + Bottom Pill)"
+msgstr "Windows 11 (بطاقة مستديرة + كبسولة سفلية)"
+
+#: src/shell-plugin.c:4857
+msgid "Windows 10 (Full-Width Bottom Accent Line)"
+msgstr "Windows 10 (خط تمييز سفلي بعرض كامل)"
+
+#: src/shell-plugin.c:4858
+msgid "KDE Plasma (Top Edge Accent Line + Glow)"
+msgstr "KDE Plasma (خط تمييز على الحافة العلوية + توهج)"
+
+#: src/shell-plugin.c:4859 src/shell-plugin.c:4872 src/systray.c:3611
+msgid "None"
+msgstr "بلا"
+
+#: src/shell-plugin.c:4866
+msgid "Dock style (macOS layout):"
+msgstr "نمط الرصيف (تخطيط macOS):"
+
+#: src/shell-plugin.c:4868
+msgid "macOS Dot"
+msgstr "نقطة macOS"
+
+#: src/shell-plugin.c:4869
+msgid "Pill (wider when active)"
+msgstr "كبسولة (أعرض عند النشاط)"
+
+#: src/shell-plugin.c:4870
+msgid "One Dot per Window (up to 3)"
+msgstr "نقطة لكل نافذة (حتى 3)"
+
+#: src/shell-plugin.c:4871
+msgid "Line"
+msgstr "خط"
+
+#: src/shell-plugin.c:4878
+msgid "Show the indicator on open apps that are not focused"
+msgstr "إظهار المؤشر على التطبيقات المفتوحة غير النشطة"
+
+#: src/shell-plugin.c:4883
+msgid "Pulse orange on apps that need attention"
+msgstr "نبض باللون البرتقالي على التطبيقات التي تتطلب الانتباه"
+
+#: src/shell-plugin.c:4919
+msgid "Panel Layout:"
+msgstr "تخطيط اللوحة:"
+
+#: src/shell-plugin.c:4922
+msgid "Classic: Start + Taskbar left · Workspaces + Tray + Clock right"
+msgstr "كلاسيكي: ابدأ + شريط المهام على اليسار · مساحات العمل + علبة النظام + الساعة على اليمين"
+
+#: src/shell-plugin.c:4923
+msgid "Workspaces left · Start + Taskbar center · Tray + Clock right"
+msgstr "مساحات العمل على اليسار · ابدأ + شريط المهام في الوسط · علبة النظام + الساعة على اليمين"
+
+#: src/shell-plugin.c:4924
+msgid "Start + Workspaces left · Taskbar center · Tray + Clock right"
+msgstr "ابدأ + مساحات العمل على اليسار · شريط المهام في الوسط · علبة النظام + الساعة على اليمين"
+
+#: src/shell-plugin.c:4925
+msgid "Windows 11: Start + Taskbar center · Workspaces + Tray + Clock right"
+msgstr "Windows 11: ابدأ + شريط المهام في الوسط · مساحات العمل + علبة النظام + الساعة على اليمين"
+
+#: src/shell-plugin.c:4931
+msgid "Show live window thumbnails on taskbar hover (Windows layout)"
+msgstr "إظهار مصغّرات النوافذ الحية عند تمرير المؤشر فوق شريط المهام (تخطيط Windows)"
+
+#: src/shell-plugin.c:4937
+msgid "Middle-Click on Taskbar/Dock Icon:"
+msgstr "النقر الأوسط على أيقونة شريط المهام/الرصيف:"
+
+#: src/shell-plugin.c:4939
+msgid "Launch New App Instance"
+msgstr "تشغيل نسخة جديدة من التطبيق"
+
+#: src/shell-plugin.c:4940
+msgid "Close App Window"
+msgstr "إغلاق نافذة التطبيق"
+
+#: src/shell-plugin.c:4946
+msgid "Taskbar Icon Size (16 – 48 px):"
+msgstr "حجم أيقونات شريط المهام (16 – 48 بكسل):"
+
+#: src/shell-plugin.c:4948
+msgid "Taskbar Icon Spacing (0 – 20 px):"
+msgstr "تباعد أيقونات شريط المهام (0 – 20 بكسل):"
+
+#: src/shell-plugin.c:4950
+msgid "Taskbar Icon Padding (0 – 14 px):"
+msgstr "حشو أيقونات شريط المهام (0 – 14 بكسل):"
+
+#: src/shell-plugin.c:4954
+msgid "Show Notification Bell & History Center Icon"
+msgstr "إظهار أيقونة جرس الإشعارات ومركز السجل"
+
+#: src/shell-plugin.c:4959
+msgid "Show 'Show Desktop' Corner Strip (Windows Mode)"
+msgstr "إظهار شريط زاوية “إظهار سطح المكتب” (وضع Windows)"
+
+#: src/shell-plugin.c:4976
+msgid "Dock Style:"
+msgstr "نمط الرصيف:"
+
+#: src/shell-plugin.c:4978
+msgid "macOS Dock (floating, magnification)"
+msgstr "رصيف macOS (عائم، بتكبير)"
+
+#: src/shell-plugin.c:4979
+msgid "Ubuntu Dock (left edge, full height, no zoom)"
+msgstr "رصيف Ubuntu (الحافة اليسرى، ارتفاع كامل، بلا تكبير)"
+
+#: src/shell-plugin.c:4985
+msgid "Dock Screen Position:"
+msgstr "موضع الرصيف في الشاشة:"
+
+#: src/shell-plugin.c:4987
+msgid "Bottom of Screen"
+msgstr "أسفل الشاشة"
+
+#: src/shell-plugin.c:4988
+msgid "Left of Screen"
+msgstr "يسار الشاشة"
+
+#: src/shell-plugin.c:4989
+msgid "Right of Screen"
+msgstr "يمين الشاشة"
+
+#: src/shell-plugin.c:4996
+msgid "Dock Auto-Hide Behavior:"
+msgstr "سلوك الإخفاء التلقائي للرصيف:"
+
+#: src/shell-plugin.c:4998
+msgid "Always Visible (Reserves Screen Space / Never Covered)"
+msgstr "ظاهر دائمًا (يحتفظ بمساحة في الشاشة / لا تُغطّيه النوافذ أبدًا)"
+
+#: src/shell-plugin.c:4999
+msgid "Intelligent Auto-Hide (Hide When Overlapped)"
+msgstr "إخفاء تلقائي ذكي (يختفي عند التغطية)"
+
+#: src/shell-plugin.c:5000
+msgid "Always Auto-Hide (Show on Edge Hover)"
+msgstr "إخفاء تلقائي دائم (يظهر عند تمرير المؤشر على الحافة)"
+
+#: src/shell-plugin.c:5006
+msgid "Dock Auto-Hide Delay (1 – 60 sec):"
+msgstr "تأخير الإخفاء التلقائي للرصيف (1 – 60 ثانية):"
+
+#: src/shell-plugin.c:5009
+msgid "Show App Title Pill on Dock Hover"
+msgstr "إظهار عنوان التطبيق ككبسولة عند تمرير المؤشر على الرصيف"
+
+#: src/shell-plugin.c:5014
+msgid "Dock Icon Size (24 – 64 px):"
+msgstr "حجم أيقونات الرصيف (24 – 64 بكسل):"
+
+#: src/shell-plugin.c:5016
+msgid "Dock Background Opacity (15 – 100 %):"
+msgstr "عتامة خلفية الرصيف (15 – 100 %):"
+
+#: src/shell-plugin.c:5018
+msgid "Dock Border Thickness (0 – 8 px):"
+msgstr "سماكة حدود الرصيف (0 – 8 بكسل):"
+
+#: src/shell-plugin.c:5022
+msgid "Dock Border Color:"
+msgstr "لون حدود الرصيف:"
+
+#: src/shell-plugin.c:5032
+msgid "Dock Border Opacity (0 – 100 %):"
+msgstr "عتامة حدود الرصيف (0 – 100 %):"
+
+#: src/shell-plugin.c:5034
+msgid "Dock Rounded Border Radius (0 – 32 px):"
+msgstr "نصف قطر استدارة حدود الرصيف (0 – 32 بكسل):"
+
+#: src/shell-plugin.c:5036
+msgid "Dock Horizontal Icon Padding (0 – 32 px):"
+msgstr "الحشو الأفقي لأيقونات الرصيف (0 – 32 بكسل):"
+
+#: src/shell-plugin.c:5038
+msgid "Dock Vertical Icon Padding (0 – 20 px):"
+msgstr "الحشو العمودي لأيقونات الرصيف (0 – 20 بكسل):"
+
+#: src/shell-plugin.c:5040
+msgid "Dock Icon Peak Zoom Scale (115 – 200 %):"
+msgstr "أقصى نسبة تكبير لأيقونات الرصيف (115 – 200 %):"
+
+#: src/shell-plugin.c:5042
+msgid "Dock Distance from Screen Edge (0 – 64 px):"
+msgstr "مسافة الرصيف عن حافة الشاشة (0 – 64 بكسل):"
+
+#: src/shell-plugin.c:5045
+msgid "Enable Icon & Dock Drop Shadow"
+msgstr "تمكين الظل الساقط للأيقونات والرصيف"
+
+#: src/shell-plugin.c:5050
+msgid "Enable Dock Icon Magnification on Hover"
+msgstr "تمكين تكبير أيقونات الرصيف عند تمرير المؤشر"
+
+#: src/shell-plugin.c:5055
+msgid "Expand Dock to Full Screen Width (Panel Mode)"
+msgstr "توسيع الرصيف ليشمل عرض الشاشة الكامل (وضع اللوحة)"
+
+#: src/shell-plugin.c:5061
+msgid "Full-Width Dock Icon Layout:"
+msgstr "تخطيط أيقونات الرصيف بعرض كامل:"
+
+#: src/shell-plugin.c:5063
+msgid "1. Launchpad + Icons + Trash Centered"
+msgstr "1. منصة التشغيل + الأيقونات + المهملات في الوسط"
+
+#: src/shell-plugin.c:5064
+msgid "2. Launchpad + Icons Centered, Trash on Right"
+msgstr "2. منصة التشغيل + الأيقونات في الوسط، المهملات على اليمين"
+
+#: src/shell-plugin.c:5065
+msgid "3. Launchpad on Left, Icons Centered, Trash on Right"
+msgstr "3. منصة التشغيل على اليسار، الأيقونات في الوسط، المهملات على اليمين"
+
+#: src/shell-plugin.c:5066
+msgid "4. Launchpad + Icons on Left, Trash on Right"
+msgstr "4. منصة التشغيل + الأيقونات على اليسار، المهملات على اليمين"
+
+#: src/shell-plugin.c:5079
+msgid "Custom Top-Bar System Menu Icon:"
+msgstr "أيقونة قائمة النظام المخصّصة في الشريط العلوي:"
+
+#: src/shell-plugin.c:5085
+msgid "Top-Bar System Menu Icon Size (12 – 36 px):"
+msgstr "حجم أيقونة قائمة النظام في الشريط العلوي (12 – 36 بكسل):"
+
+#: src/shell-plugin.c:5088
+msgid "Custom Launchpad Dock Icon:"
+msgstr "أيقونة منصة التشغيل المخصّصة في الرصيف:"
+
+#: src/shell-plugin.c:5095
+msgid "Show Trash Bin Icon on Dock"
+msgstr "إظهار أيقونة سلة المهملات في الرصيف"
+
+#: src/shell-plugin.c:5107
+msgid "Enable Windowck Buttons on Top Bar (macOS Mode)"
+msgstr "تمكين أزرار النوافذ على الشريط العلوي (وضع macOS)"
+
+#: src/shell-plugin.c:5113
+msgid "Window Buttons Side:"
+msgstr "جانب أزرار النافذة:"
+
+#: src/shell-plugin.c:5115
+msgid "Left (macOS) · after the Apple menu"
+msgstr "يسار (macOS) · بعد قائمة Apple"
+
+#: src/shell-plugin.c:5116
+msgid "Right (Windows) · far right of the top bar"
+msgstr "يمين (Windows) · أقصى يمين الشريط العلوي"
+
+#: src/shell-plugin.c:5122
+msgid "Also move every window's title-bar buttons to the same side"
+msgstr "نقل أزرار شريط عنوان كل نافذة إلى الجانب نفسه أيضًا"
+
+#: src/shell-plugin.c:5128
+msgid "Windowck Button Size (12 – 32 px):"
+msgstr "حجم أزرار النوافذ (12 – 32 بكسل):"
+
+#: src/shell-plugin.c:5130
+msgid "Windowck Horizontal Button Padding (0 – 16 px):"
+msgstr "الحشو الأفقي لأزرار النوافذ (0 – 16 بكسل):"
+
+#: src/shell-plugin.c:5150
+msgid "Super (Windows) key opens the Start menu"
+msgstr "مفتاح Super (Windows) يفتح قائمة ابدأ"
+
+#: src/shell-plugin.c:5158 src/shell-plugin.c:5358
+msgid "List"
+msgstr "قائمة"
+
+#: src/shell-plugin.c:5159
+msgid "Classic"
+msgstr "كلاسيكي"
+
+#: src/shell-plugin.c:5160
+msgid "Modern"
+msgstr "عصري"
+
+#: src/shell-plugin.c:5161
+msgid "Categories"
+msgstr "الفئات"
+
+#: src/shell-plugin.c:5163
+msgid "Tiles"
+msgstr "بلاطات"
+
+#: src/shell-plugin.c:5164
+msgid "App Grid"
+msgstr "شبكة التطبيقات"
+
+#: src/shell-plugin.c:5179
+msgid "Start Button Display (Windows Mode):"
+msgstr "عرض زر ابدأ (وضع Windows):"
+
+#: src/shell-plugin.c:5181 src/shell-plugin.c:5278
+msgid "Icon + Label"
+msgstr "أيقونة + تسمية"
+
+#: src/shell-plugin.c:5182 src/shell-plugin.c:5279
+msgid "Icon Only"
+msgstr "أيقونة فقط"
+
+#: src/shell-plugin.c:5183 src/shell-plugin.c:5280
+msgid "Label Only"
+msgstr "تسمية فقط"
+
+#: src/shell-plugin.c:5190
+msgid "Start Button Text Label:"
+msgstr "نص تسمية زر ابدأ:"
+
+#: src/shell-plugin.c:5198
+msgid "Custom Start Button Icon (Windows Mode):"
+msgstr "أيقونة زر ابدأ المخصّصة (وضع Windows):"
+
+#: src/shell-plugin.c:5204
+msgid "Start Button Icon Size (Windows Mode, 14 – 48 px):"
+msgstr "حجم أيقونة زر ابدأ (وضع Windows، 14 – 48 بكسل):"
+
+#: src/shell-plugin.c:5206
+msgid "Start Menu Background Opacity (20 – 100 %):"
+msgstr "عتامة خلفية قائمة ابدأ (20 – 100 %):"
+
+#: src/shell-plugin.c:5216
+msgid ""
+"Resize the menu by dragging any of its edges or the ╬ corner; the size is "
+"saved for each style.\n"
+"The Fullscreen style fills the screen but leaves your panel visible, so it "
+"can't be resized."
+msgstr ""
+""
+"غيّر حجم القائمة بسحب أي من حوافها أو زاوية ╬؛ يُحفظ الحجم لكل نمط.\nيملأ ن"
+"مط ملء الشاشة الشاشة مع"
+" إبقاء اللوحة ظاهرة، لذا لا يمكن تغيير حجمه."
+""
+
+#: src/shell-plugin.c:5226
+msgid "Application List Icon Size (16 – 48 px):"
+msgstr "حجم أيقونات قائمة التطبيقات (16 – 48 بكسل):"
+
+#: src/shell-plugin.c:5230
+msgid "Pinned / Grid Icon Size (24 – 72 px):"
+msgstr "حجم أيقونات المثبّتة / الشبكة (24 – 72 بكسل):"
+
+#: src/shell-plugin.c:5234
+msgid "Grid Columns (3 – 10 columns):"
+msgstr "أعمدة الشبكة (3 – 10 أعمدة):"
+
+#: src/shell-plugin.c:5238
+msgid "Launchpad Fullscreen Rows (2 – 8 rows):"
+msgstr "صفوف منصة التشغيل بملء الشاشة (2 – 8 صفوف):"
+
+#: src/shell-plugin.c:5242
+msgid "Application Label Font Size (8 – 16 pt):"
+msgstr "حجم خط تسمية التطبيقات (8 – 16 نقطة):"
+
+#: src/shell-plugin.c:5246
+msgid "Search Bar Position:"
+msgstr "موضع شريط البحث:"
+
+#: src/shell-plugin.c:5248
+msgid "Default for Style"
+msgstr "افتراضي بالنسبة للنمط"
+
+#: src/shell-plugin.c:5249
+msgid "Top of Menu"
+msgstr "أعلى القائمة"
+
+#: src/shell-plugin.c:5250
+msgid "Bottom of Menu"
+msgstr "أسفل القائمة"
+
+#: src/shell-plugin.c:5256
+msgid "Show Application Descriptions Under App Names"
+msgstr "إظهار أوصاف التطبيقات تحت أسماء التطبيقات"
+
+#: src/shell-plugin.c:5261
+msgid "Show pinned tiles (Windows 10 menu)"
+msgstr "إظهار البلاطات المثبّتة (قائمة Windows 10)"
+
+#: src/shell-plugin.c:5276
+msgid "Category Button Display Mode:"
+msgstr "وضع عرض زر الفئة:"
+
+#: src/shell-plugin.c:5286
+msgid "Category Icon Size (14 – 36 px):"
+msgstr "حجم رمز الفئة (14 – 36 بكسل):"
+
+#: src/shell-plugin.c:5288
+msgid "Category Font Size (8 – 16 pt):"
+msgstr "حجم خط الفئة (8 – 16 نقطة):"
+
+#: src/shell-plugin.c:5291
+msgid "Category Font Weight:"
+msgstr "سماكة خط الفئة:"
+
+#: src/shell-plugin.c:5293 src/shell-plugin.c:5321 src/shell-plugin.c:5503
+msgid "Regular"
+msgstr "عادي"
+
+#: src/shell-plugin.c:5294 src/shell-plugin.c:5322 src/shell-plugin.c:5504
+msgid "Medium"
+msgstr "متوسط"
+
+#: src/shell-plugin.c:5295 src/shell-plugin.c:5323 src/shell-plugin.c:5505
+msgid "Bold"
+msgstr "عريض"
+
+#: src/shell-plugin.c:5301
+msgid "Category Item Spacing (0 – 14 px):"
+msgstr "تباعد عناصر الفئة (0 – 14 بكسل):"
+
+#: src/shell-plugin.c:5304
+msgid "Switch Categories Automatically on Mouse Hover"
+msgstr "تبديل الفئات تلقائيًا عند تمرير مؤشر الفأرة"
+
+#: src/shell-plugin.c:5319
+msgid "Shortcuts / Places Font Weight:"
+msgstr "سماكة خط الاختصارات / المواقع:"
+
+#: src/shell-plugin.c:5349
+msgid "Show Generic Application Names Instead of Package Names"
+msgstr "إظهار أسماء التطبيقات العامة بدلًا من أسماء الحزم"
+
+#: src/shell-plugin.c:5356
+msgid "Whisker Menu: show applications as"
+msgstr "قائمة Whisker: عرض التطبيقات على شكل"
+
+#: src/shell-plugin.c:5359
+msgid "Icons (grid)"
+msgstr "أيقونات (شبكة)"
+
+#: src/shell-plugin.c:5365
+msgid "Show Recent & Recommended (most used and newly installed apps)"
+msgstr "إظهار الحديث والموصى به (التطبيقات الأكثر استخدامًا والمثبّتة حديثًا)"
+
+#: src/shell-plugin.c:5367
+msgid "Include recent files"
+msgstr "تضمين الملفات الحديثة"
+
+#: src/shell-plugin.c:5374
+msgid "Clear App History"
+msgstr "مسح سجل التطبيقات"
+
+#: src/shell-plugin.c:5384
+msgid "Enable Highlight Hover Effect on Menu Items"
+msgstr "تمكين تأثير الإبراز عند التمرير على عناصر القائمة"
+
+#: src/shell-plugin.c:5390
+msgid "Show User Avatar & Profile Header in Start Menu"
+msgstr "إظهار صورة المستخدم ورأس الملف الشخصي في قائمة ابدأ"
+
+#: src/shell-plugin.c:5422
+msgid "Calendar Flyout Style:"
+msgstr "نمط القائمة المنبثقة للتقويم:"
+
+#: src/shell-plugin.c:5424
+msgid "Windows 7 (calendar + analog clock)"
+msgstr "Windows 7 (تقويم + ساعة تناظرية)"
+
+#: src/shell-plugin.c:5425
+msgid "Windows 10 (large digital clock + calendar)"
+msgstr "Windows 10 (ساعة رقمية كبيرة + تقويم)"
+
+#: src/shell-plugin.c:5426
+msgid "Windows 11 (compact calendar card)"
+msgstr "Windows 11 (بطاقة تقويم مدمجة)"
+
+#: src/shell-plugin.c:5427
+msgid "GNOME / macOS (notifications + calendar)"
+msgstr "GNOME / macOS (إشعارات + تقويم)"
+
+#: src/shell-plugin.c:5434
+msgid "Panel Clock Layout:"
+msgstr "تخطيط ساعة اللوحة:"
+
+#: src/shell-plugin.c:5436
+msgid "Time on Top, Date Below"
+msgstr "الوقت في الأعلى، التاريخ أدناه"
+
+#: src/shell-plugin.c:5437
+msgid "Date on Top, Time Below"
+msgstr "التاريخ في الأعلى، الوقت أدناه"
+
+#: src/shell-plugin.c:5438
+msgid "Single Line: Time · Date"
+msgstr "سطر واحد: الوقت · التاريخ"
+
+#: src/shell-plugin.c:5444
+msgid "Use 24-Hour Military Time Format"
+msgstr "استخدام تنسيق الوقت العسكري 24 ساعة"
+
+#: src/shell-plugin.c:5449
+msgid "Show Seconds in Panel Clock"
+msgstr "إظهار الثواني في ساعة اللوحة"
+
+#: src/shell-plugin.c:5456
+msgid "Date Format:"
+msgstr "تنسيق التاريخ:"
+
+#: src/shell-plugin.c:5475
+msgid "Space Between Time and Date (-8 – 12 px):"
+msgstr "المسافة بين الوقت والتاريخ (-8 – 12 بكسل):"
+
+#: src/shell-plugin.c:5478
+msgid "macOS layout: show the weekday (Mon)"
+msgstr "تخطيط macOS: إظهار يوم الأسبوع (الاثنين)"
+
+#: src/shell-plugin.c:5483
+msgid "macOS layout: show the date (16 Nov)"
+msgstr "تخطيط macOS: إظهار التاريخ (16 نوفمبر)"
+
+#: src/shell-plugin.c:5488
+msgid "Show week numbers in the calendar"
+msgstr "إظهار أرقام الأسابيع في التقويم"
+
+#: src/shell-plugin.c:5495
+msgid "Clock Time Font Size (8 – 18 pt):"
+msgstr "حجم خط وقت الساعة (8 – 18 نقطة):"
+
+#: src/shell-plugin.c:5497
+msgid "Clock Date Font Size (7 – 16 pt):"
+msgstr "حجم خط تاريخ الساعة (7 – 16 نقطة):"
+
+#: src/shell-plugin.c:5501
+msgid "Clock Time Font Weight:"
+msgstr "سماكة خط وقت الساعة:"
+
+#: src/shell-plugin.c:5513
+msgid "Clock Date Font Weight:"
+msgstr "سماكة خط تاريخ الساعة:"
+
+#: src/shell-plugin.c:5535
+msgid "Always Show All System Tray Icons (Disable Overflow Chevron)"
+msgstr "إظهار كل أيقونات علبة النظام دائمًا (تعطيل سهم الفائض)"
+
+#: src/shell-plugin.c:5540
+msgid "Enable Built-in Network Status Indicator"
+msgstr "تمكين مؤشر حالة الشبكة المدمج"
+
+#: src/shell-plugin.c:5545
+msgid "Enable Built-in PulseAudio Volume & Media Flyout"
+msgstr "تمكين القائمة المنبثقة المدمجة لصوت PulseAudio والوسائط"
+
+#: src/shell-plugin.c:5550
+msgid "Enable Built-in Battery & Power Indicator"
+msgstr "تمكين مؤشر البطارية والطاقة المدمج"
+
+#: src/shell-plugin.c:5555
+msgid "Show Battery Icon Even Without a Battery (desktops)"
+msgstr "إظهار أيقونة البطارية حتى في غياب البطارية (لأجهزة سطح المكتب)"
+
+#: src/shell-plugin.c:5562
+msgid "Enable Built-in Clipboard History Indicator"
+msgstr "تمكين مؤشر سجل الحافظة المدمج"
+
+#: src/shell-plugin.c:5567
+msgid "Enable Built-in Removable Drives & USB Eject Indicator"
+msgstr "تمكين مؤشر الأقراص القابلة للإزالة وإخراج USB المدمج"
+
+#: src/shell-plugin.c:5572
+msgid "Enable Built-in Bluetooth Manager Indicator"
+msgstr "تمكين مؤشر مدير البلوتوث المدمج"
+
+#: src/shell-plugin.c:5577
+msgid "System Tray Icon Size (14 – 32 px):"
+msgstr "حجم أيقونات علبة النظام (14 – 32 بكسل):"
+
+#: src/shell-plugin.c:5579
+msgid "System Tray Icon Spacing (0 – 16 px):"
+msgstr "تباعد أيقونات علبة النظام (0 – 16 بكسل):"
+
+#: src/shell-plugin.c:5582
+msgid "Hide new status tray items by default (Place in Overflow Menu)"
+msgstr "إخفاء عناصر علبة الحالة الجديدة افتراضيًا (وضعها في قائمة الفائض)"
+
+#: src/shell-plugin.c:5587
+msgid "Use the modern tray icon for IBus (can be moved to the overflow menu)"
+msgstr "استخدام أيقونة علبة النظام الحديثة لـ IBus (يمكن نقلها إلى قائمة الفائض)"
+
+#: src/shell-plugin.c:5602
+msgid "Quick Settings (Sound, Network, Bluetooth and Power open one panel)"
+msgstr "الإعدادات السريعة (يفتح الصوت والشبكة والبلوتوث والطاقة لوحة واحدة)"
+
+#: src/shell-plugin.c:5608
+msgid ""
+"Menu is primary action (Left-click opens menu, Right-click hides/moves icon)"
+msgstr ""
+""
+"القائمة هي الإجراء الأساسي (النقر الأيسر يفتح القائمة، والنقر الأيمن يخفي/ينقل الأيقونة)"
+
+#: src/shell-plugin.c:5613
+msgid "Request symbolic icons (Use monochrome symbolic icons when available)"
+msgstr "طلب الأيقونات الرمزية (استخدام الأيقونات الرمزية أحادية اللون عند توفرها)"
+
+#: src/shell-plugin.c:5641
+msgid ""
+"✔ Menu helper for GTK apps is installed.\n"
+"Keyboard: <b>Ctrl+Alt+M</b> opens the menu bar · <b>Help ▸ Search Menus…</b> "
+"finds any item."
+msgstr ""
+""
+"✔ تم تثبيت مساعد القوائم لتطبيقات GTK.\nلوح"
+"ة المفاتيح: <b>Ctrl+Alt+M</b> يفتح شريط القوائم · <b>تعليمات ▸ بحث في القوائم"
+"…</b> للعثور على أي عنصر."
+
+#: src/shell-plugin.c:5643
+msgid ""
+"✘ Menu helper for GTK apps is <b>not installed</b>, so GTK apps (Thunar, "
+"Mousepad…) can't show their menus.\n"
+"Install it, then log out and back in:  <tt>sudo apt install appmenu-gtk3-"
+"module appmenu-gtk2-module</tt>"
+msgstr ""
+""
+"✘ مساعد القوائم لتطبيقات GTK <b>غير مثبَّت</b>، لذا لا يمكن لتطبيقات GTK "
+"(Thunar، Mousepad…) عرض قوائمها.\nثبّ"
+"ته، ثم سجّل الخروج وسجّل الدخول من جديد:  <tt>sudo apt install appmenu-gt"
+"k3-module appmenu-gtk2-module</tt>"
+
+#: src/shell-plugin.c:5654
+msgid "Do Not Disturb (hide pop-ups, keep them in the list):"
+msgstr "عدم الإزعاج (إخفاء الإشعارات المنبثقة مع إبقائها في القائمة):"
+
+#: src/shell-plugin.c:5664
+msgid "Pop-up Duration (2 – 60 sec):"
+msgstr "مدة الإشعار المنبثق (2 – 60 ثانية):"
+
+#: src/shell-plugin.c:5667
+msgid "Urgent notifications always stay until you close them."
+msgstr "تبقى الإشعارات العاجلة دائمًا حتى تغلقها."
+
+#: src/shell-plugin.c:5684
+msgid "Export Settings…"
+msgstr "تصدير الإعدادات…"
+
+#: src/shell-plugin.c:5685
+msgid "Import Settings…"
+msgstr "استيراد الإعدادات…"
+
+#: src/shell-plugin.c:5686
+msgid "Restart Panel"
+msgstr "إعادة تشغيل اللوحة"
+
+#: src/shell-plugin.c:5708
+msgid "Desktop compositing (transparency, shadows, smooth fades)"
+msgstr "تركيب سطح المكتب (الشفافية والظلال والتلاشي الأملس)"
+
+#: src/shell-plugin.c:5715
+msgid "Animations"
+msgstr "الرسوم المتحركة"
+
+#: src/shell-plugin.c:5722 src/shell-plugin.c:5766
+msgid "Style:"
+msgstr "النمط:"
+
+#: src/shell-plugin.c:5724
+msgid "Fade (fade in and out)"
+msgstr "تلاشٍ (ظهور وتلاشٍ)"
+
+#: src/shell-plugin.c:5725
+msgid "Slide (slide out of and back into the bar)"
+msgstr "انزلاق (ينزلق خارج الشريط وإليه)"
+
+#: src/shell-plugin.c:5732
+msgid "Animation speed:"
+msgstr "سرعة الحركة:"
+
+#: src/shell-plugin.c:5760
+msgid "Show workspace indicator"
+msgstr "إظهار مؤشر مساحات العمل"
+
+#: src/shell-plugin.c:5768
+msgid "GNOME pills (active one wider)"
+msgstr "كبسولات GNOME (الأكثر عرضًا هو النشط)"
+
+#: src/shell-plugin.c:5769
+msgid "Dots"
+msgstr "نقاط"
+
+#: src/shell-plugin.c:5770
+msgid "Numbers"
+msgstr "أرقام"
+
+#: src/shell-plugin.c:5776
+msgid "Indicator Size (4 – 14 px):"
+msgstr "حجم المؤشر (4 – 14 بكسل):"
+
+#: src/shell-plugin.c:5778
+msgid "Number of Workspaces (1 – 16):"
+msgstr "عدد مساحات العمل (1 – 16):"
+
+#: src/shell-plugin.c:5781
+msgid "Scroll over the indicator to switch workspaces"
+msgstr "مرّر فوق المؤشر للتبديل بين مساحات العمل"
+
+#: src/shell-plugin.c:5786
+msgid "Wrap around (last → first)"
+msgstr "الالتفاف (الأخيرة ← الأولى)"
+
+#: src/shell-plugin.c:5792
+msgid "Hide when there is only one workspace"
+msgstr "الإخفاء عند وجود مساحة عمل واحدة فقط"
+
+#: src/shell-plugin.c:5797
+msgid "Rename Workspaces…"
+msgstr "إعادة تسمية مساحات العمل…"
+
+#: src/shell-plugin.c:5812 src/systray.c:3636
+msgid "General"
+msgstr "عام"
+
+#: src/shell-plugin.c:5814
+msgid "Dock"
+msgstr "الرصيف"
+
+#: src/shell-plugin.c:5818
+msgid "Start Menu"
+msgstr "قائمة ابدأ"
+
+#: src/shell-plugin.c:5819
+msgid "Clock & Calendar"
+msgstr "الساعة والتقويم"
+
+#: src/shell-plugin.c:5820
+msgid "System Tray"
+msgstr "علبة النظام"
+
+#: src/shell-plugin.c:5821
+msgid "Sound"
+msgstr "الصوت"
+
+#: src/shell-plugin.c:5823
+msgid "About"
+msgstr "حول"
+
+#: src/start-menu.c:406
+#, c-format
+msgid "%d hours ago"
+msgstr "منذ %d ساعة"
+
+#: src/start-menu.c:408
+#, c-format
+msgid "%d days ago"
+msgstr "منذ %d يوم"
+
+#: src/start-menu.c:457
+#, c-format
+msgid "Opened %d time%s"
+msgstr "فتُح %d مرة%s"
+
+#: src/start-menu.c:480
+#, c-format
+msgid "New · %s"
+msgstr "جديد · %s"
+
+#: src/start-menu.c:517
+msgid "Apps you open often and newly installed apps will show up here."
+msgstr "ستظهر هنا التطبيقات التي تفتحها كثيرًا والتطبيقات المثبّتة حديثًا."
+
+#: src/start-menu.c:743
+#, c-format
+msgid "<b>= %s</b>   <small>Enter copies the result</small>"
+msgstr "<b>= %s</b>   <small>مفتاح Enter ينسخ النتيجة</small>"
+
+#: src/start-menu.c:753
+#, c-format
+msgid "Search the web for “%s”"
+msgstr "البحث في الويب عن “%s”"
+
+#: src/start-menu.c:802
+msgid "Copy"
+msgstr "نسخ"
+
+#: src/start-menu.c:808
+msgid "Search the web"
+msgstr "البحث في الويب"
+
+#: src/start-menu.c:1018 src/start-menu.c:1471 src/start-menu.c:1479
+msgid "All"
+msgstr "الكل"
+
+#: src/start-menu.c:1391
+msgid "📌 Unpin from top"
+msgstr "📌 إلغاء التثبيت من الأعلى"
+
+#: src/start-menu.c:1391
+msgid "📌 Pin to top"
+msgstr "📌 التثبيت في الأعلى"
+
+#: src/start-menu.c:1392
+msgid "❌ Remove from Favorites"
+msgstr "❌ إزالة من المفضلة"
+
+#: src/start-menu.c:1392
+msgid "⭐ Add to Favorites"
+msgstr "⭐ إضافة إلى المفضلة"
+
+#: src/start-menu.c:1398
+msgid "📌 Pin to Taskbar / Dock"
+msgstr "📌 التثبيت في شريط المهام / الرصيف"
+
+#: src/start-menu.c:1403
+msgid "🖥️ Add to Desktop"
+msgstr "🖥️ إضافة إلى سطح المكتب"
+
+#: src/start-menu.c:1409
+msgid "⚡ Run as Administrator (pkexec)"
+msgstr "⚡ التشغيل بصلاحيات المسؤول (pkexec)"
+
+#: src/start-menu.c:1420
+msgid "✏️ Edit Launcher…"
+msgstr "✏️ تحرير المشغّل…"
+
+#: src/start-menu.c:1425
+msgid "🗑 Uninstall…"
+msgstr "🗑 إلغاء التثبيت…"
+
+#: src/start-menu.c:1912 src/start-menu.c:2636 src/start-menu.c:2852
+msgid "All apps  ›"
+msgstr "كل التطبيقات  ›"
+
+#: src/start-menu.c:1995 src/start-menu.c:4719 src/systray.c:7814
+msgid "Music"
+msgstr "الموسيقى"
+
+#: src/start-menu.c:2148
+#, c-format
+msgid "<span foreground='%s'>●</span> %s"
+msgstr "<span foreground='%s'>●</span> %s"
+
+#: src/start-menu.c:2258
+msgid "New"
+msgstr "جديد"
+
+#: src/start-menu.c:2402
+#, c-format
+msgid "<span weight='bold' size='large'>%s</span>"
+msgstr "<span weight='bold' size='large'>%s</span>"
+
+#: src/start-menu.c:2523 src/start-menu.c:4684
+msgid "All Programs ▸"
+msgstr "كل البرامج ▸"
+
+#: src/start-menu.c:2797 src/start-menu.c:5529
+msgid "Lock Screen"
+msgstr "قفل الشاشة"
+
+#: src/start-menu.c:3335 src/start-menu.c:3498 src/start-menu.c:3633
+msgid "New group"
+msgstr "مجموعة جديدة"
+
+#: src/start-menu.c:3544
+msgid ""
+"Right-click an app and choose\n"
+"“Add to Favorites” to pin it here."
+msgstr ""
+""
+"انقر بزر الفأرة الأيمن على تطبي"
+"ق واختر\n“إضافة إلى المفضلة” لتثبيته هنا."
+
+#: src/start-menu.c:3664
+msgid "Resize"
+msgstr "تغيير الحجم"
+
+#: src/start-menu.c:3744 src/start-menu.c:3764 src/start-menu.c:5515
+msgid "Sleep"
+msgstr "سكون"
+
+#: src/start-menu.c:3744 src/start-menu.c:3779
+msgid "Shut down"
+msgstr "إيقاف التشغيل"
+
+#: src/start-menu.c:5138
+msgid "Unknown processor"
+msgstr "معالج غير معروف"
+
+#: src/start-menu.c:5140
+#, c-format
+msgid "%s (%d threads)"
+msgstr "%s (%d خيوط)"
+
+#: src/start-menu.c:5155 src/start-menu.c:5167 src/start-menu.c:5175
+msgid "Unknown"
+msgstr "غير معروف"
+
+#: src/start-menu.c:5180
+#, c-format
+msgid "%s available of %s"
+msgstr "%s متاح من %s"
+
+#: src/start-menu.c:5204
+#, c-format
+msgid "distributor-logo-%s"
+msgstr "distributor-logo-%s"
+
+#: src/start-menu.c:5245 src/start-menu.c:5480
+msgid "About This Computer"
+msgstr "حول هذا الحاسوب"
+
+#: src/start-menu.c:5296
+msgid "More Info…"
+msgstr "مزيد من المعلومات…"
+
+#: src/start-menu.c:5355
+#, c-format
+msgid "Do you want to force “%s” to quit?"
+msgstr "هل تريد إجبار “%s” على الإنهاء؟"
+
+#: src/start-menu.c:5358 src/start-menu.c:5372 src/taskbar.c:1141
+msgid "_Force Quit"
+msgstr "إنهاء _قسري"
+
+#: src/start-menu.c:5381
+msgid "If an app doesn't respond for a while, select it and click Force Quit."
+msgstr "إذا لم يستجب أحد التطبيقات لفترة، فحدّده وانقر “إنهاء قسري”."
+
+#: src/start-menu.c:5450
+msgid "No recent items"
+msgstr "لا توجد عناصر حديثة"
+
+#: src/start-menu.c:5455
+msgid "Clear Menu"
+msgstr "مسح القائمة"
+
+#: src/start-menu.c:5486
+msgid "System Settings..."
+msgstr "إعدادات النظام..."
+
+#: src/start-menu.c:5492
+msgid "App Store / Package Manager..."
+msgstr "متجر التطبيقات / مدير الحزم..."
+
+#: src/start-menu.c:5497
+msgid "Applications (Launchpad)..."
+msgstr "التطبيقات (منصة التشغيل)..."
+
+#: src/start-menu.c:5503
+msgid "Recent Items"
+msgstr "العناصر الحديثة"
+
+#: src/start-menu.c:5509
+msgid "Force Quit..."
+msgstr "إنهاء قسري..."
+
+#: src/start-menu.c:5519
+msgid "Restart..."
+msgstr "إعادة التشغيل..."
+
+#: src/start-menu.c:5523
+msgid "Shut Down..."
+msgstr "إيقاف التشغيل..."
+
+#: src/start-menu.c:5533
+#, c-format
+msgid "Log Out %s..."
+msgstr "تسجيل خروج %s..."
+
+#: src/start-menu.c:5859
+msgid "Sh_ut down or sign out"
+msgstr "إي_قاف التشغيل أو تسجيل الخروج"
+
+#: src/systray.c:713
+msgid "Choose Playlist"
+msgstr "اختيار قائمة تشغيل"
+
+#: src/systray.c:815 src/systray.c:922
+msgid "Not currently playing"
+msgstr "لا يوجد تشغيل حاليًا"
+
+#: src/systray.c:1944
+msgid ""
+"Clipboard is empty.\n"
+"Copy any text to see it here."
+msgstr ""
+""
+"الحافظة فارغة.\nانسخ أ"
+"ي نص لتراه هنا."
+
+#: src/systray.c:2273
+#, c-format
+msgid ""
+"Battery at %d%%. Plug in now or save your work — the computer will shut down "
+"soon."
+msgstr ""
+""
+"مستوى البطارية %d%%. أوصِل الشاحن الآن أو احفظ عملك — سيُوقف الحاسوب قريبًا."
+""
+
+#: src/systray.c:2280
+#, c-format
+msgid "Battery at %d%%. Plug in your charger soon."
+msgstr "مستوى البطارية %d%%. أوصِل الشاحن قريبًا."
+
+#: src/systray.c:2430
+msgid "Plugged in (no battery)"
+msgstr "موصول بالمصدر (لا توجد بطارية)"
+
+#: src/systray.c:2438
+#, c-format
+msgid "%d%%  •  Charging"
+msgstr "%d%%  •  جارٍ الشحن"
+
+#: src/systray.c:2440
+#, c-format
+msgid "%s until full"
+msgstr "%s حتى الامتلاء"
+
+#: src/systray.c:2444
+#, c-format
+msgid "%d%%  •  Fully charged"
+msgstr "%d%%  •  ممتلئة بالكامل"
+
+#: src/systray.c:2449
+#, c-format
+msgid "%d%%  •  Plugged in, not charging"
+msgstr "%d%%  •  موصولة، لا تشحن"
+
+#: src/systray.c:2455
+#, c-format
+msgid "%d%%  •  On battery"
+msgstr "%d%%  •  على البطارية"
+
+#: src/systray.c:2457
+#, c-format
+msgid "%s remaining"
+msgstr "متبقٍ %s"
+
+#: src/systray.c:2468
+#, c-format
+msgid ""
+"Battery: %s\n"
+"%s"
+msgstr ""
+""
+"البطارية: %s\n"
+"%s"
+
+#: src/systray.c:2468
+#, c-format
+msgid "Battery: %s"
+msgstr "البطارية: %s"
+
+#: src/systray.c:2618
+msgid "Microphone muted"
+msgstr "الميكروفون مكتوم"
+
+#: src/systray.c:2618
+msgid "Muted"
+msgstr "مكتوم"
+
+#: src/systray.c:3084
+msgid "Applications"
+msgstr "التطبيقات"
+
+#: src/systray.c:3182
+#, c-format
+msgid "Microphone in use by %s"
+msgstr "الميكروفون قيد الاستخدام بواسطة %s"
+
+#: src/systray.c:3183
+msgid "Microphone in use"
+msgstr "الميكروفون قيد الاستخدام"
+
+#: src/systray.c:3183
+msgid "Microphone not in use"
+msgstr "الميكروفون غير قيد الاستخدام"
+
+#: src/systray.c:3206
+#, c-format
+msgid "Volume: %d%%%s%s"
+msgstr "مستوى الصوت: %d%%%s%s"
+
+#: src/systray.c:3207
+msgid ""
+"\n"
+"Microphone in use"
+msgstr ""
+""
+"\nا"
+"لميكروفون قيد الاستخدام"
+
+#: src/systray.c:3248 src/systray.c:7628 src/systray.c:7799
+msgid "Connected"
+msgstr "متصل"
+
+#: src/systray.c:3251
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: src/systray.c:3255
+#, c-format
+msgid "<b>Connected:</b> %s"
+msgstr "<b>متصل:</b> %s"
+
+#: src/systray.c:3577
+msgid "Enable keyboard shortcuts for volume control"
+msgstr "تمكين اختصارات لوحة المفاتيح للتحكم في مستوى الصوت"
+
+#: src/systray.c:3583
+msgid "Always display the recording indicator"
+msgstr "عرض مؤشر التسجيل دائمًا"
+
+#: src/systray.c:3590
+msgid "Volume step:"
+msgstr "خطوة الصوت:"
+
+#: src/systray.c:3598
+msgid "Maximum volume:"
+msgstr "أقصى مستوى صوت:"
+
+#: src/systray.c:3606
+msgid "Show volume notifications:"
+msgstr "إظهار إشعارات الصوت:"
+
+#: src/systray.c:3609
+msgid "Output Only"
+msgstr "الإخراج فقط"
+
+#: src/systray.c:3610
+msgid "Input Only"
+msgstr "الإدخال فقط"
+
+#: src/systray.c:3624
+msgid "Audio Mixer"
+msgstr "مازج الصوت"
+
+#: src/systray.c:3631
+msgid "Run Audio Mixer..."
+msgstr "تشغيل مازج الصوت..."
+
+#: src/systray.c:3653
+msgid "Enable multimedia keys for playback control"
+msgstr "تمكين مفاتيح الوسائط المتعددة للتحكم في التشغيل"
+
+#: src/systray.c:3659
+msgid "Send multimedia keys to all players"
+msgstr "إرسال مفاتيح الوسائط إلى كل المشغّلات"
+
+#: src/systray.c:3665
+msgid "Enable experimental window focus support"
+msgstr "تمكين دعم تركيز النوافذ التجريبي"
+
+#: src/systray.c:3677
+msgid "  Name"
+msgstr "  الاسم"
+
+#: src/systray.c:3678
+msgid "Ignored "
+msgstr "متجاهَل "
+
+#: src/systray.c:3679
+msgid "Persistent  "
+msgstr "دائم  "
+
+#: src/systray.c:3694
+msgid "Clear Known Items"
+msgstr "مسح العناصر المعروفة"
+
+#: src/systray.c:3699
+msgid "Media Players"
+msgstr "مشغّلات الوسائط"
+
+#: src/systray.c:3953
+msgid "Unmute microphone"
+msgstr "إلغاء كتم الميكروفون"
+
+#: src/systray.c:3953
+msgid "Mute microphone"
+msgstr "كتم الميكروفون"
+
+#: src/systray.c:3964
+msgid "Output"
+msgstr "الإخراج"
+
+#: src/systray.c:3965
+msgid "Input"
+msgstr "الإدخال"
+
+#: src/systray.c:3965
+msgid "No microphone"
+msgstr "لا يوجد ميكروفون"
+
+#: src/systray.c:4049
+msgid "Input Device"
+msgstr "جهاز الإدخال"
+
+#: src/systray.c:4049 src/systray.c:4805
+msgid "Output Device"
+msgstr "جهاز الإخراج"
+
+#: src/systray.c:4057
+msgid "No input devices"
+msgstr "لا توجد أجهزة إدخال"
+
+#: src/systray.c:4057
+msgid "No output devices"
+msgstr "لا توجد أجهزة إخراج"
+
+#: src/systray.c:4111
+msgid "Choose input device"
+msgstr "اختيار جهاز الإدخال"
+
+#: src/systray.c:4111
+msgid "Choose output device"
+msgstr "اختيار جهاز الإخراج"
+
+#: src/systray.c:4222
+#, c-format
+msgid "Apps (%u)"
+msgstr "التطبيقات (%u)"
+
+#: src/systray.c:4641
+#, c-format
+msgid "Open %s"
+msgstr "فتح %s"
+
+#: src/systray.c:4751
+msgid "The microphone is being used"
+msgstr "الميكروفون مستخدم حاليًا"
+
+#: src/systray.c:4786
+msgid "Shell Sound Settings…"
+msgstr "إعدادات صوت القشرة…"
+
+#: src/systray.c:4787
+msgid "Mixer…"
+msgstr "المازج…"
+
+#: src/systray.c:5029 src/systray.c:7803
+msgid "Available"
+msgstr "متاح"
+
+#: src/systray.c:5029
+msgid "Disconnected"
+msgstr "غير متصل"
+
+#: src/systray.c:5052 src/systray.c:5256 src/systray.c:5310 src/systray.c:7142
+msgid "Bluetooth"
+msgstr "البلوتوث"
+
+#: src/systray.c:5052
+msgid "Bluetooth off"
+msgstr "البلوتوث مغلق"
+
+#: src/systray.c:5068
+msgid "Fully charged"
+msgstr "ممتلئة بالكامل"
+
+#: src/systray.c:5068
+msgid "Battery & power modes"
+msgstr "أوضاع البطارية والطاقة"
+
+#: src/systray.c:5623
+msgid "Audio mixer..."
+msgstr "مازج الصوت..."
+
+#: src/systray.c:5627
+msgid "Properties / More Options..."
+msgstr "خصائص / مزيد من الخيارات..."
+
+#: src/systray.c:5634 src/systray.c:5899 src/systray.c:5984
+msgid "📥 Hide in Overflow Menu"
+msgstr "📥 إخفاء في قائمة الفائض"
+
+#: src/systray.c:5634 src/systray.c:5899 src/systray.c:5984
+msgid "📌 Move to Main Panel"
+msgstr "📌 نقل إلى اللوحة الرئيسية"
+
+#: src/systray.c:5747 src/systray.c:5760 src/systray.c:5771
+#, c-format
+msgid "%s-symbolic"
+msgstr "%s-symbolic"
+
+#: src/systray.c:5967
+#, c-format
+msgid "☰ %s menu"
+msgstr "قائمة ☰ %s"
+
+#: src/systray.c:5976
+msgid "🗔 Open / Toggle App Window"
+msgstr "🗔 فتح / إظهار نافذة التطبيق"
+
+#: src/systray.c:6534
+msgid " [moved]"
+msgstr " [منقول]"
+
+#: src/systray.c:6794
+msgid ""
+"Sound, Network, Power, Bluetooth and the microphone are in Quick Settings."
+msgstr ""
+""
+"تقع أدوات الصوت والشبكة والطاقة والبلوتوث والميكروفون في الإعدادات السريعة."
+
+#: src/systray.c:6826
+msgid "Show on Panel"
+msgstr "إظهار على اللوحة"
+
+#: src/systray.c:6968
+msgid ""
+"No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
+"(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect."
+msgstr ""
+""
+"لا توجد خدمة صوت بلوتوث قيد التشغيل. ثبّت إضافة PipeWire للبلوتوث (libspa-0.2"
+"-bluetooth) أو pulseaudio-module-bluetooth، ثم أعد الاتصال."
+
+#: src/systray.c:6971
+msgid "Pairing was cancelled."
+msgstr "تم إلغاء الاقتران."
+
+#: src/systray.c:6973
+msgid "Pairing was rejected."
+msgstr "تم رفض الاقتران."
+
+#: src/systray.c:6975
+msgid "Pairing failed. The code didn't match or the device refused."
+msgstr "فشل الاقتران. لم يتطابق الرمز أو رفض الجهاز الطلب."
+
+#: src/systray.c:6979
+msgid "The device didn't respond in time. Make sure it is in pairing mode."
+msgstr "لم يستجب الجهاز في الوقت المناسب. تأكد من أنه في وضع الاقتران."
+
+#: src/systray.c:6982
+msgid "Couldn't reach the device. Is it switched on and in range?"
+msgstr "تعذّر الوصول إلى الجهاز. هل هو مشغّل وداخل نطاق التغطية؟"
+
+#: src/systray.c:6984
+msgid "Already working on it. Please wait a moment."
+msgstr "جارٍ العمل على ذلك بالفعل. يُرجى الانتظار لحظة."
+
+#: src/systray.c:6986
+msgid "Bluetooth is still starting up. Try again in a few seconds."
+msgstr "لا يزال البلوتوث قيد التشغيل. أعد المحاولة بعد بضع ثوانٍ."
+
+#: src/systray.c:6990
+#, c-format
+msgid "Bluetooth error: %s"
+msgstr "خطأ في البلوتوث: %s"
+
+#: src/systray.c:7174
+#, c-format
+msgid "Pairing with %s"
+msgstr "جارٍ الاقتران مع %s"
+
+#: src/systray.c:7176
+#, c-format
+msgid ""
+"Type this code on the device, then press Enter:\n"
+"\n"
+"<span size='xx-large' weight='bold'>%s</span>"
+msgstr ""
+""
+"اكتب هذا الرمز على الجهاز، ثم اضغط Enter:\n\n<span "
+"si"
+"ze='xx-large' weight='bold'>%s</span>"
+
+#: src/systray.c:7211 src/systray.c:7219 src/systray.c:7246 src/systray.c:7253
+#, c-format
+msgid "Pair with %s?"
+msgstr "هل تريد الاقتران مع %s؟"
+
+#: src/systray.c:7213
+msgid ""
+"Enter the PIN for this device. Many devices use 0000 or 1234, or show a PIN "
+"on their own screen."
+msgstr ""
+""
+"أدخل رقم PIN هذا الجهاز. تستخدم أجهزة كثيرة 0000 أو 1234 أو تعرض رقم PIN على"
+" شاشتها."
+
+#: src/systray.c:7221
+msgid "Enter the 6-digit code shown on the device."
+msgstr "أدخل الرمز المكون من 6 أرقام المعروض على الجهاز."
+
+#: src/systray.c:7247
+#, c-format
+msgid ""
+"Make sure this code is shown on the device too:\n"
+"\n"
+"%06u"
+msgstr ""
+""
+"تأكد من عرض هذا الرمز على الجهاز أيضًا:\n\n%06u"
+""
+""
+
+#: src/systray.c:7254
+msgid "This device wants to pair with your computer."
+msgstr "يريد هذا الجهاز الاقتران مع حاسوبك."
+
+#: src/systray.c:7263
+#, c-format
+msgid "Allow %s to connect?"
+msgstr "هل تسمح لـ %s بالاتصال؟"
+
+#: src/systray.c:7265
+msgid "This device is asking to use a Bluetooth service on your computer."
+msgstr "يطلب هذا الجهاز استخدام خدمة بلوتوث على حاسوبك."
+
+#: src/systray.c:7402 src/systray.c:7832
+msgid "Connect"
+msgstr "اتصال"
+
+#: src/systray.c:7455 src/systray.c:7832
+msgid "Disconnect"
+msgstr "قطع الاتصال"
+
+#: src/systray.c:7505
+#, c-format
+msgid "bluez_card.%s"
+msgstr "bluez_card.%s"
+
+#: src/systray.c:7693
+msgid "Bluetooth: Off / No Adapter"
+msgstr "البلوتوث: مغلق / لا يوجد مهايئ"
+
+#: src/systray.c:7694
+msgid "Bluetooth: Powered Off"
+msgstr "البلوتوث: الطاقة مقطوعة"
+
+#: src/systray.c:7695
+#, c-format
+msgid "Bluetooth: Connected to %s"
+msgstr "البلوتوث: متصل بـ %s"
+
+#: src/systray.c:7696
+msgid "Bluetooth: On (Not Connected)"
+msgstr "البلوتوث: مفعّل (غير متصل)"
+
+#: src/systray.c:7726
+msgid "Stop Scan"
+msgstr "إيقاف البحث"
+
+#: src/systray.c:7726 src/systray.c:8925
+msgid "Scan Nearby"
+msgstr "البحث عن أجهزة قريبة"
+
+#: src/systray.c:7729
+msgid "Service / Adapter Inactive"
+msgstr "الخدمة / المهايئ غير نشط"
+
+#: src/systray.c:7730
+msgid "Powered Off"
+msgstr "الطاقة مقطوعة"
+
+#: src/systray.c:7736
+#, c-format
+msgid ""
+"<b>Bluetooth</b> — %s\n"
+"<span foreground='#e5534b'>%s</span>"
+msgstr ""
+""
+"<b>البلوتوث</b> — %s\n<s"
+"pan foreground='#e5534b'>%s</span>"
+
+#: src/systray.c:7739
+#, c-format
+msgid "<b>Bluetooth</b> — %s"
+msgstr "<b>البلوتوث</b> — %s"
+
+#: src/systray.c:7753
+msgid "Turn on the switch above to enable Bluetooth."
+msgstr "شغّل المفتاح أعلاه لتمكين البلوتوث."
+
+#: src/systray.c:7754
+msgid "No active Bluetooth hardware adapter found."
+msgstr "لم يُعثر على مهايئ بلوتوث عتادي نشط."
+
+#: src/systray.c:7797
+#, c-format
+msgid "Connected • Battery %d%%"
+msgstr "متصل • البطارية %d%%"
+
+#: src/systray.c:7815
+msgid "Calls"
+msgstr "المكالمات"
+
+#: src/systray.c:7832
+msgid "Pair & Connect"
+msgstr "اقتران واتصال"
+
+#: src/systray.c:7857
+msgid "Searching… Put your device in pairing mode."
+msgstr "جارٍ البحث… ضع جهازك في وضع الاقتران."
+
+#: src/systray.c:7858
+msgid ""
+"No paired devices yet.\n"
+"Click 'Scan Nearby' to discover Bluetooth devices."
+msgstr ""
+""
+"لا توجد أجهزة مقترنة بعد"
+".\nانقر “البحث عن أجهزة قريبة” لاكتشاف أجهزة البلوتوث."
+
+#: src/systray.c:7975
+#, c-format
+msgid "%s is busy. Close any open files or windows using it, then try again."
+msgstr "%s مشغول. أغلق أي ملفات مفتوحة أو نوافذ تستخدمه، ثم أعد المحاولة."
+
+#: src/systray.c:7977
+#, c-format
+msgid "Couldn't %s %s: %s"
+msgstr "تعذّر %s %s: %s"
+
+#: src/systray.c:8065 src/systray.c:8081 src/systray.c:8125
+#, c-format
+msgid "You can now safely remove %s."
+msgstr "يمكنك الآن إزالة %s بأمان."
+
+#: src/systray.c:8164
+#, c-format
+msgid "%s free of %s"
+msgstr "%s متاح من %s"
+
+#: src/systray.c:8200
+msgid "USB Drive"
+msgstr "محرك USB"
+
+#: src/systray.c:8218
+msgid "Removable Drive"
+msgstr "قرص قابل للإزالة"
+
+#: src/systray.c:8235 src/systray.c:8240
+msgid "Mounted"
+msgstr "تم التحميل"
+
+#: src/systray.c:8243
+msgid "Unmounted • Click Mount to open"
+msgstr "غير محمّل • انقر “تحميل” للفتح"
+
+#: src/systray.c:8256 src/systray.c:8350
+msgid "⏏ Eject"
+msgstr "⏏ إخراج"
+
+#: src/systray.c:8264 src/systray.c:8357 src/taskbar.c:1211
+msgid "Open"
+msgstr "فتح"
+
+#: src/systray.c:8282
+msgid "Mount & Open"
+msgstr "تحميل وفتح"
+
+#: src/systray.c:8309 src/systray.c:8327
+msgid "External Media"
+msgstr "الوسائط الخارجية"
+
+#: src/systray.c:8341
+msgid "Mounted Media"
+msgstr "الوسائط المحمّلة"
+
+#: src/systray.c:8376
+#, c-format
+msgid "Removable Drives (%d): %s"
+msgstr "الأقراص القابلة للإزالة (%d): %s"
+
+#: src/systray.c:8377
+msgid "Removable Drives: None Connected"
+msgstr "الأقراص القابلة للإزالة: لا يوجد شيء متصل"
+
+#: src/systray.c:8384
+#, c-format
+msgid "<b>Removable Drives</b> (%d connected)"
+msgstr "<b>الأقراص القابلة للإزالة</b> (%d متصل)"
+
+#: src/systray.c:8385 src/systray.c:8867
+msgid "<b>Removable Drives &amp; USB Media</b>"
+msgstr "<b>Removable Drives &amp;amp; USB Media</b>"
+
+#: src/systray.c:8388
+#, c-format
+msgid ""
+"%s\n"
+"<span foreground='%s'>%s</span>"
+msgstr ""
+""
+"%s\n<"
+"span foreground='%s'>%s</span>"
+
+#: src/systray.c:8400
+msgid "No removable USB drives or SD cards connected."
+msgstr "لا توجد محركات USB أو بطاقات SD قابلة للإزالة متصلة."
+
+#: src/systray.c:8562
+msgid "🌐 Network Connection"
+msgstr "🌐 اتصال الشبكة"
+
+#: src/systray.c:8590
+msgid "Network Connections & Settings..."
+msgstr "اتصالات الشبكة والإعدادات..."
+
+#: src/systray.c:8600
+msgid "🔊 Audio Control"
+msgstr "🔊 التحكم في الصوت"
+
+#: src/systray.c:8616
+msgid "🎤 Microphone in Use"
+msgstr "🎤 الميكروفون قيد الاستخدام"
+
+#: src/systray.c:8654
+msgid "Analog Output / Amplifier"
+msgstr "الإخراج التناظري / مكبّر الصوت"
+
+#: src/systray.c:8671
+msgid "Microphone / Microphone 1"
+msgstr "الميكروفون / الميكروفون 1"
+
+#: src/systray.c:8688
+msgid "_Audio mixer..."
+msgstr "_مازج الصوت..."
+
+#: src/systray.c:8692
+msgid "More Options / Audio Settings..."
+msgstr "مزيد من الخيارات / إعدادات الصوت..."
+
+#: src/systray.c:8708
+msgid "🔋 Battery & Power"
+msgstr "🔋 البطارية والطاقة"
+
+#: src/systray.c:8725
+msgid "<b>Battery &amp; Power</b>"
+msgstr "<b>Battery &amp;amp; Power</b>"
+
+#: src/systray.c:8740
+msgid "Power mode"
+msgstr "وضع الطاقة"
+
+#: src/systray.c:8770
+msgid "Power Manager Settings..."
+msgstr "إعدادات مدير الطاقة..."
+
+#: src/systray.c:8781
+msgid "📋 Clipboard Manager (Clipman)"
+msgstr "📋 مدير الحافظة (Clipman)"
+
+#: src/systray.c:8801
+msgid "<b>📋 Clipboard History</b>"
+msgstr "<b>📋 سجل الحافظة</b>"
+
+#: src/systray.c:8823
+msgid "Clipman Settings..."
+msgstr "إعدادات Clipman..."
+
+#: src/systray.c:8842
+msgid "Removable Drives & USB Eject"
+msgstr "الأقراص القابلة للإزالة وإخراج USB"
+
+#: src/systray.c:8894 src/systray.c:8900
+msgid "Bluetooth Manager"
+msgstr "مدير البلوتوث"
+
+#: src/taskbar.c:842 src/taskbar.c:1264
+msgid "Close Window"
+msgstr "إغلاق النافذة"
+
+#: src/taskbar.c:875
+msgid "Minimized"
+msgstr "مصغّرة"
+
+#: src/taskbar.c:1139
+#, c-format
+msgid "Force “%s” to quit?"
+msgstr "إجبار “%s” على الإنهاء؟"
+
+#: src/taskbar.c:1216
+msgid "Run as Administrator"
+msgstr "التشغيل بصلاحيات المسؤول"
+
+#: src/taskbar.c:1224
+msgid "Remove from Dock"
+msgstr "إزالة من الرصيف"
+
+#: src/taskbar.c:1224
+msgid "Keep in Dock"
+msgstr "إبقاء في الرصيف"
+
+#: src/taskbar.c:1225
+msgid "Unpin from Taskbar"
+msgstr "إلغاء التثبيت من شريط المهام"
+
+#: src/taskbar.c:1225
+msgid "Pin to Taskbar"
+msgstr "التثبيت في شريط المهام"
+
+#: src/taskbar.c:1230
+msgid "Edit Launcher…"
+msgstr "تحرير المشغّل…"
+
+#: src/taskbar.c:1238
+msgid "Minimize All"
+msgstr "تصغير الكل"
+
+#: src/taskbar.c:1241
+msgid "Restore All"
+msgstr "استعادة الكل"
+
+#: src/taskbar.c:1247
+msgid "Move to Workspace"
+msgstr "نقل إلى مساحة عمل"
+
+#: src/taskbar.c:1264
+msgid "Close All Windows"
+msgstr "إغلاق كل النوافذ"
+
+#: src/taskbar.c:1267
+msgid "Force Quit"
+msgstr "إنهاء قسري"
+
+#: src/workspace-indicator.c:191
+msgid "Add Workspace"
+msgstr "إضافة مساحة عمل"
+
+#: src/workspace-indicator.c:195
+msgid "Remove Last Workspace"
+msgstr "إزالة مساحة العمل الأخيرة"
+
+#: src/workspace-indicator.c:200
+msgid "Workspace Names…"
+msgstr "أسماء مساحات العمل…"
+
+#: src/workspace-indicator.c:203
+msgid "Workspace Indicator Settings…"
+msgstr "إعدادات مؤشر مساحة العمل…"
