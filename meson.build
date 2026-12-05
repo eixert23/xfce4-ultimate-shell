@@ -1,5 +1,5 @@
 project('xfce4-ultimate-shell', 'c',
-  version: '0.4.2',
+  version: '0.4.3',
   license: 'GPL-2.0-or-later',
   default_options: ['c_std=gnu11', 'warning_level=2']
 )
@@ -56,6 +56,12 @@ shared_module('ultimateshell',
 
 install_data('ultimateshell.desktop',
   install_dir: desktop_dir
+)
+
+icon_dir = get_option('prefix') / get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps'
+
+install_data('icons/ultimateshell.svg',
+  install_dir: icon_dir
 )
 
 # Small GTK3 module that publishes each app's menu shortcuts for the global menu

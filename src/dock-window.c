@@ -1311,6 +1311,15 @@ static gboolean is_any_shell_popup_open(UltimateShell *shell, gboolean *out_fs_l
     /* Check if any top-level GTK window belonging to our process (Start Menu, Thumbnail Preview, Context Menu) is mapped & visible */
     GList *toplevels = gtk_window_list_toplevels();
     gboolean popup_open = FALSE;
+    GdkRectangle dock_zone = {0, 0, 0, 0};
+    gboolean have_zone = FALSE;
+    if (shell && shell->dock_window && gtk_widget_get_window(shell->dock_window)) {
+        gdk_window_get_origin(gtk_widget_get_window(shell->dock_window), &dock_zone.x, &dock_zone.y);
+        dock_zone.width  = gtk_widget_get_allocated_width(shell->dock_window);
+        dock_zone.height = gtk_widget_get_allocated_height(shell->dock_window);
+        dock_zone.x -= 24; dock_zone.y -= 24; dock_zone.width += 48; dock_zone.height += 48;
+        have_zone = TRUE;
+    }
     for (GList *l = toplevels; l != NULL; l = l->next) {
         GtkWidget *w = GTK_WIDGET(l->data);
         if (!gtk_widget_get_visible(w)) continue;
@@ -1320,6 +1329,17 @@ static gboolean is_any_shell_popup_open(UltimateShell *shell, gboolean *out_fs_l
         if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "is-fullscreen-start")) == 1) {
             if (out_fs_launchpad) *out_fs_launchpad = TRUE;
             continue;
+        }
+
+        /* Only popups at the dock keep it open. Top-bar popups (calendar, quick settings,
+           Start menu opened from the top bar) are far away and must not pull the dock up. */
+        if (have_zone && gtk_widget_get_window(w)) {
+            GdkRectangle pr;
+            gdk_window_get_origin(gtk_widget_get_window(w), &pr.x, &pr.y);
+            pr.width  = gdk_window_get_width(gtk_widget_get_window(w));
+            pr.height = gdk_window_get_height(gtk_widget_get_window(w));
+            if (!gdk_rectangle_intersect(&pr, &dock_zone, NULL)) continue;
+            if (shell->mode == LAYOUT_MACOS && shell->dock_pos == DOCK_POS_BOTTOM && pr.y <= dock_zone.y - 200) continue;
         }
 
         /* Any visible GtkMenu popup or compact shell popup window (Start Menu, App Preview) */
@@ -1431,62 +1451,49 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     gboolean want_hide = FALSE;
     gboolean window_overlaps_dock = fs_launchpad_open;
 
-    /* Check if the active window (or its parent app window when a dialog/prefs window is focused)
-       is maximized or overlaps the dock zone */
-    WnckWindow *active = wnck_screen_get_active_window(shell->tracker->screen);
-    WnckWindowType atype = active ? wnck_window_get_window_type(active) : WNCK_WINDOW_DESKTOP;
-    if (active &&
-        (atype == WNCK_WINDOW_NORMAL || atype == WNCK_WINDOW_DIALOG || atype == WNCK_WINDOW_UTILITY) &&
-        !wnck_window_is_minimized(active)) {
-        const gchar *aname = wnck_window_get_name(active);
-        const gchar *acls  = wnck_window_get_class_group_name(active);
-        gboolean is_prefs_win = (aname && g_str_has_prefix(aname, _("Ultimate Shell")));
-        gboolean is_shell_win = !is_prefs_win &&
-                                (acls && (g_ascii_strcasecmp(acls, "Wrapper-2.0") == 0 ||
-                                          g_ascii_strcasecmp(acls, "xfce4-panel") == 0));
-        if (!is_shell_win) {
-            WnckApplication *a_app = wnck_window_get_application(active);
-            int a_pid = wnck_window_get_pid(active);
-            WnckWindow *a_trans = wnck_window_get_transient(active);
-            WnckWorkspace *active_ws = wnck_screen_get_active_workspace(shell->tracker->screen);
-            gint reserve_zone = get_plank_shelf_thickness(shell) + CLAMP(shell->dock_edge_dist, 0, 64) + 6;
+    /* Intelligent hide = "window dodge": hide when ANY real window on this workspace
+       intersects the dock's rectangle. The rectangle is the shelf in its shown position,
+       stretched to the screen edge, so a window that is merely low on the screen, or on
+       another monitor, no longer counts - only one that really covers the dock. */
+    if (!window_overlaps_dock && gtk_widget_get_window(shell->dock_window)) {
+        cairo_rectangle_int_t hr;
+        gint ox = 0, oy = 0;
+        gdk_window_get_origin(gtk_widget_get_window(shell->dock_window), &ox, &oy);
+        if (dock_hit_rect(shell, FALSE, &hr)) {
+            GdkRectangle dr = { ox + hr.x, oy + hr.y, hr.width, hr.height };
+            if (shell->dock_pos == DOCK_POS_BOTTOM)     dr.height = geom.y + geom.height - dr.y;
+            else if (shell->dock_pos == DOCK_POS_LEFT)  { dr.width += dr.x - geom.x; dr.x = geom.x; }
+            else                                        dr.width = geom.x + geom.width - dr.x;
+            dr.x -= 6; dr.y -= 6; dr.width += 12; dr.height += 12;
 
+            WnckWorkspace *active_ws = wnck_screen_get_active_workspace(shell->tracker->screen);
             for (GList *l = wnck_screen_get_windows(shell->tracker->screen); l != NULL; l = l->next) {
                 WnckWindow *w = WNCK_WINDOW(l->data);
                 if (!w || wnck_window_is_minimized(w)) continue;
                 if (active_ws && !wnck_window_is_on_workspace(w, active_ws)) continue;
 
-                /* Only real app windows can overlap the dock. The dock itself (notification
-                   type), panels (dock type) and other shell surfaces share a process/class
-                   with the Ultimate Shell settings window and must never count. */
+                /* Only real app windows can cover the dock; the dock itself (notification
+                   type), panels (dock type) and other shell surfaces never count. */
                 WnckWindowType wtype = wnck_window_get_window_type(w);
                 if (wtype != WNCK_WINDOW_NORMAL && wtype != WNCK_WINDOW_DIALOG &&
                     wtype != WNCK_WINDOW_UTILITY) continue;
-                if (w != active) {
-                    const gchar *wcls = wnck_window_get_class_group_name(w);
-                    if (wcls && (g_ascii_strcasecmp(wcls, "Wrapper-2.0") == 0 ||
-                                 g_ascii_strcasecmp(wcls, "xfce4-panel") == 0)) continue;
-                }
-                if (gtk_widget_get_window(shell->dock_window) &&
-                    wnck_window_get_xid(w) == GDK_WINDOW_XID(gtk_widget_get_window(shell->dock_window))) continue;
+                if (wnck_window_get_xid(w) == GDK_WINDOW_XID(gtk_widget_get_window(shell->dock_window))) continue;
 
-                gboolean belongs_to_active = (w == active) || (w == a_trans) ||
-                    (a_app && wnck_window_get_application(w) == a_app) ||
-                    (a_pid > 0 && wnck_window_get_pid(w) == a_pid) ||
-                    (acls && acls[0] != '\0' && wnck_window_get_class_group_name(w) &&
-                     g_ascii_strcasecmp(acls, wnck_window_get_class_group_name(w)) == 0);
+                /* The Ultimate Shell settings window shares a class with the panel wrapper
+                   but is a real window; everything else of that class is a shell surface. */
+                const gchar *wname = wnck_window_get_name(w);
+                const gchar *wcls  = wnck_window_get_class_group_name(w);
+                gboolean is_prefs_win = (wname && g_str_has_prefix(wname, _("Ultimate Shell")));
+                if (!is_prefs_win && wcls &&
+                    (g_ascii_strcasecmp(wcls, "Wrapper-2.0") == 0 ||
+                     g_ascii_strcasecmp(wcls, "xfce4-panel") == 0)) continue;
 
-                if (!belongs_to_active) continue;
-
-                if (wnck_window_is_maximized(w) || wnck_window_is_fullscreen(w)) {
+                gint wx, wy, ww, wh;
+                wnck_window_get_geometry(w, &wx, &wy, &ww, &wh);
+                if (wx < dr.x + dr.width && wx + ww > dr.x &&
+                    wy < dr.y + dr.height && wy + wh > dr.y) {
                     window_overlaps_dock = TRUE;
                     break;
-                } else {
-                    gint wx, wy, ww, wh;
-                    wnck_window_get_geometry(w, &wx, &wy, &ww, &wh);
-                    if (shell->dock_pos == DOCK_POS_BOTTOM && (wy + wh >= geom.y + geom.height - reserve_zone)) { window_overlaps_dock = TRUE; break; }
-                    if (shell->dock_pos == DOCK_POS_LEFT   && (wx <= geom.x + reserve_zone))                    { window_overlaps_dock = TRUE; break; }
-                    if (shell->dock_pos == DOCK_POS_RIGHT  && (wx + ww >= geom.x + geom.width - reserve_zone))  { window_overlaps_dock = TRUE; break; }
                 }
             }
         }

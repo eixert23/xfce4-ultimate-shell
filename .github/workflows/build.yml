@@ -18,6 +18,7 @@ jobs:
         include:
           - { name: ubuntu-24.04-noble, image: "ubuntu:24.04" }
           - { name: ubuntu-26.04, image: "ubuntu:26.04" }
+          - { name: debian-12-bookworm, image: "debian:bookworm" }
           - { name: debian-13-trixie, image: "debian:trixie" }
           - { name: debian-forky, image: "debian:forky" }
     steps:
@@ -55,7 +56,7 @@ jobs:
           meson setup build -Dwerror=false
           ninja -C build
 
-  # Tag v0.4.2 (or any v*) and every .deb from above is attached to the release.
+  # Tag v0.4.3 (or any v*) and every .deb from above is attached to the release.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: deb
@@ -82,6 +83,7 @@ jobs:
             |---|---|
             | Ubuntu 24.04 / Xubuntu 24.04 | `~noble_` |
             | Ubuntu 26.04 / Xubuntu 26.04 | `~resolute_` |
+            | Debian 12 | `~bookworm_` |
             | Debian 13 | `~trixie_` |
             | Debian testing (forky) | `~forky_` |
 

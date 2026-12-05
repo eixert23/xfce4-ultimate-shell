@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.3 — 2026-12-05
+
+### Quick Settings & Sound
+- Added **Quick Settings look** setting (*System Tray ▸ Features*): **Automatic** (follows the layout), **Windows 11**, **macOS**, and **GNOME**.
+- **macOS look**: connectivity card (Network, Bluetooth, Caffeine rows), wide Do Not Disturb tile, Dark mode and Night light tiles, thick 22 px sliders, and Music card below.
+- **GNOME look**: top row with battery pill and round action buttons, brightness and volume/mic sliders, 2-column split/plain pills (Network, Bluetooth, Power Mode with active profile subtitle, Night Light, Dark Style, Caffeine, Airplane Mode, Do Not Disturb), and Music card below.
+- Added a **Screenshot** button (`xfce4-screenshooter`, hidden when not installed) to all three Quick Settings looks.
+- Quick Settings now shows the **Shell Sound Settings… / Mixer…** footer across all styles.
+- **Mixer…** now opens a dedicated `< Mixer` sub-page inside Quick Settings and the volume flyout (keeping the same dimensions), listing per-app volume sliders or *"No apps playing"* when idle.
+- Removed the redundant mini volume slider from the now-playing media card.
+- Unified slider styling across all shell windows: round white 22 px handle with theme arrow-mark shapes cleared, slim 4 px track for Windows 11 / GNOME / flyout / settings, and thick 22 px track for macOS Quick Settings.
+
+### Dock
+- Rewrote Intelligent Auto-Hide as a true window-dodge: tests actual rectangle intersection with the dock's shelf area on its own monitor (multi-monitor safe) for any non-minimized window on the active workspace.
+- Top-bar popups (Calendar, Quick Settings, top-bar Start menu) no longer pull the bottom dock up.
+
+### Clock
+- Fixed **Clock Time Font Weight** and **Clock Date Font Weight** having no effect (always rendering bold): mapped saved CSS weights (`400`/`500`/`600`/`700`) to numeric Pango weights, saved *Medium* as `500`, and removed `_()` around the Pango markup strings.
+
+### Internationalisation
+- The interface is now translatable: gettext groundwork, marked user-visible strings, and
+  initial catalogues for English, Spanish, French, Chinese (Simplified), Hindi and Arabic -
+  contributed by [@n3storm](https://github.com/n3storm) in
+  [#2](https://github.com/eixert23/xfce4-ultimate-shell/pull/2).
+- Translated the remaining interface strings and wired the catalogues into the build and the
+  `.deb`.
+
+### Packaging
+- Added **Debian 12 (bookworm)** to the build matrix: CI now builds five `.deb`s and the
+  release table lists `~bookworm`.
+
+### Docs
+- Added a Troubleshooting note to *Build & install* in `README.md` for missing `git`, Meson's `/usr/local` default prefix, and reconfiguring an existing `build/` directory.
+
 ## 0.4.2 — 2026-11-28
 
 ### Start menu
@@ -9,7 +43,7 @@
 
 ### Packaging
 - One `.deb` per distro, with the suite in both the version and the file name -
-  `0.4.2-1~noble`, `~trixie`, `~resolute`, `~bookworm`. CI builds all four and attaches them to
+  `0.4.2-1~noble`, `~trixie`, `~resolute`, `~forky`. CI builds all four and attaches them to
   the release on a `v*` tag; `packaging/build-deb.sh` takes the suite from `/etc/os-release`.
 - `libxfce4panel-2.0 >= 4.18` is now required explicitly.
 

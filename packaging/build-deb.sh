@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build a .deb of Ultimate Shell, stamped for the distro you run this on.
-#   sh packaging/build-deb.sh             -> xfce4-ultimate-shell_0.4.2-1~noble_amd64.deb
-#   sh packaging/build-deb.sh forky       -> xfce4-ultimate-shell_0.4.2-1~forky_amd64.deb
+#   sh packaging/build-deb.sh             -> xfce4-ultimate-shell_0.4.3-1~noble_amd64.deb
+#   sh packaging/build-deb.sh forky       -> xfce4-ultimate-shell_0.4.3-1~forky_amd64.deb
 # Needs the build dependencies from README.md plus:  sudo apt install dpkg-dev
 #
 # Build it on the distro it is meant for. The panel ABI (4.18 vs 4.20) and the
@@ -50,9 +50,17 @@ install -m644 "$SRC/CHANGELOG.md" "$DOC/CHANGELOG.md"
 {
     echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
     echo "Upstream-Name: $PKG"
+    echo "Upstream-Contact: eixert23 <https://github.com/eixert23/xfce4-ultimate-shell>"
     echo
     echo "Files: *"
+    echo "Copyright: 2026 eixert23 and the Ultimate Shell contributors"
     echo "License: GPL-2+"
+    echo " On Debian systems the full text is in /usr/share/common-licenses/GPL-2."
+    echo
+    echo "Files: po/*"
+    echo "Copyright: 2026 Nestor Diaz <nestor@freepress.coop> (n3storm) and the translators"
+    echo "License: GPL-2+"
+    echo " Initial gettext support and catalogues contributed via pull request #2."
     echo " On Debian systems the full text is in /usr/share/common-licenses/GPL-2."
 } > "$DOC/copyright"
 

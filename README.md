@@ -11,7 +11,7 @@ desktop shell, in three styles you can switch between at any time:
 - **GNOME style** — top bar with the workspace pill and the focused app's name, the clock
   in the centre and Quick Settings on the right, with a macOS or Ubuntu-style dock.
 
-> **Status: beta (0.4.2).** It is used daily and tested on XFCE 4.20 / Debian, but expect
+> **Status: beta (0.4.3).** It is used daily and tested on XFCE 4.20 / Debian, but expect
 > rough edges. X11 only — Wayland is not supported.
 >
 > **How this is made:** I started the project and wrote the first code; it's since been
@@ -134,6 +134,23 @@ xfce4-panel -r
 > Building inside a VirtualBox shared folder? Build into a folder in your home instead
 > (`meson setup ~/build-ultimate`) to avoid clock-skew errors.
 
+> **Troubleshooting**
+> - `git: command not found` → `sudo apt install git`. If you are already inside the project
+>   folder, skip the `git clone` and `cd` lines.
+> - Meson's default prefix is `/usr/local`, and an existing `build/` folder keeps the prefix it
+>   was first configured with (you will see "Directory already configured"). If the installer
+>   prints `/usr/local/...` paths, or the plugin does not show up in **Add New Items**,
+>   reconfigure and reinstall:
+>   ```sh
+>   meson setup --reconfigure build --prefix=/usr   # or: meson setup --wipe build --prefix=/usr
+>   ninja -C build
+>   sudo ninja -C build install
+>   sudo rm -f /usr/local/share/xfce4/panel/plugins/ultimateshell.desktop
+>   xfce4-panel -r
+>   ```
+>   The `.desktop` file should end up in `/usr/share/xfce4/panel/plugins` and the library in
+>   `/usr/lib/<arch>/xfce4/panel/plugins` (e.g. `x86_64-linux-gnu` on Debian).
+
 Then: right-click the panel ▸ **Panel ▸ Add New Items…** ▸ **Ultimate Shell**.
 
 ### Debian / Ubuntu packages (.deb)
@@ -142,20 +159,21 @@ Every release carries one package per distro. Install the one that matches your 
 
 | System | Package |
 |---|---|
-| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.4.2-1~noble_amd64.deb` |
-| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.4.2-1~resolute_amd64.deb` |
-| Debian 13 (trixie) | `xfce4-ultimate-shell_0.4.2-1~trixie_amd64.deb` |
-| Debian testing (forky) | `xfce4-ultimate-shell_0.4.2-1~forky_amd64.deb` |
+| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.4.3-1~noble_amd64.deb` |
+| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.4.3-1~resolute_amd64.deb` |
+| Debian 12 (bookworm) | `xfce4-ultimate-shell_0.4.3-1~bookworm_amd64.deb` |
+| Debian 13 (trixie) | `xfce4-ultimate-shell_0.4.3-1~trixie_amd64.deb` |
+| Debian testing (forky) | `xfce4-ultimate-shell_0.4.3-1~forky_amd64.deb` |
 
 ```sh
-sudo apt install ./xfce4-ultimate-shell_0.4.2-1~noble_amd64.deb
+sudo apt install ./xfce4-ultimate-shell_0.4.3-1~noble_amd64.deb
 xfce4-panel -r
 ```
 
 Use `apt install ./file.deb`, never `dpkg -i`: apt also resolves the library dependencies.
 
 **Why one package per distro.** The plugin links against the panel of the distro it was built
-on (`libxfce4panel-2.0` 4.18 on noble, newer on trixie, forky and resolute) and against
+on (`libxfce4panel-2.0` 4.18 on bookworm and noble, newer on trixie, forky and resolute) and against
 that distro's `libx11`, `libxtst` and `libwnck`. A package built elsewhere can then refuse to
 install over a version it cannot satisfy - that is the `libxtst6 (>= 2:1.2.6)` failure you get
 from installing the noble package on trixie.

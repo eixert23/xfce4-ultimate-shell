@@ -4,11 +4,11 @@
 # 
 msgid ""
 msgstr ""
-"Project-Id-Version: xfce4-ultimate-shell 0.4.2\n"
+"Project-Id-Version: xfce4-ultimate-shell 0.4.3\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-02 01:21+0800\n"
 "PO-Revision-Date: 2026-11-29 10:00+0100\n"
-"Last-Translator: xfce4-ultimate-shell translators <none@localhost>\n"
+"Last-Translator: Nestor Diaz <nestor@freepress.coop>\n"
 "Language-Team: Spanish <es@li.org>\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"

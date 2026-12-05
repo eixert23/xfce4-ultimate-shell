@@ -210,6 +210,7 @@ typedef struct {
     gboolean       tray_menu_is_primary;
     gboolean       tray_quick_settings;   /* Sound / Network / Power (+ Bluetooth, mic) as one Quick Settings panel */
     gboolean       tray_qs_bluetooth;     /* Bluetooth icon joins the Quick Settings group */
+    gint           tray_qs_style;         /* Quick Settings look: 0 = automatic (follows the layout), 1 = Windows 11, 2 = macOS, 3 = GNOME */
     gboolean       tray_request_symbolic;
     gboolean               tray_hide_new_default;
     gboolean               tray_enable_network;
