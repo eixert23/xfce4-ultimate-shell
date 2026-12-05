@@ -150,6 +150,11 @@ xfce4-panel -r
 >   ```
 >   The `.desktop` file should end up in `/usr/share/xfce4/panel/plugins` and the library in
 >   `/usr/lib/<arch>/xfce4/panel/plugins` (e.g. `x86_64-linux-gnu` on Debian).
+> - The interface is in English although your system is in another language → the plugin
+>   follows `LANG`/`LC_MESSAGES`, there is no language setting. Check that the catalogue was
+>   installed (`ls /usr/share/locale/es/LC_MESSAGES/xfce4-ultimate-shell.mo`) and that `locale`
+>   reports the language you expect. Translations need `gettext` (`msgfmt`) **at build time**;
+>   they were also added after 0.4.2, so pull and rebuild if your checkout is older.
 
 Then: right-click the panel ▸ **Panel ▸ Add New Items…** ▸ **Ultimate Shell**.
 

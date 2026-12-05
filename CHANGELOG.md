@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Build
+- `meson setup` now fails with a clear error when `msgfmt` (gettext) is missing, instead of
+  warning and quietly building an English-only plugin.
+
+### Docs
+- Troubleshooting: what to check when the interface stays in English on a non-English system.
+
 ## 0.4.3 — 2026-12-05
 
 ### Quick Settings & Sound
