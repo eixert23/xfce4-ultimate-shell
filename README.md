@@ -11,6 +11,8 @@ desktop shell, in three styles you can switch between at any time:
 - **GNOME style** — top bar with the workspace pill and the focused app's name, the clock
   in the centre and Quick Settings on the right, with a macOS or Ubuntu-style dock.
 
+  ![banner](docs/ultimate-shell-for-xfce.png) 
+
 > **Status: beta (0.4.3).** It is used daily and tested on XFCE 4.20 / Debian, but expect
 > rough edges. X11 only — Wayland is not supported.
 >
