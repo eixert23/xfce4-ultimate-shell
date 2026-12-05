@@ -30,14 +30,12 @@ typedef struct {
 
 static ClockWidget *g_clock_widget = NULL;
 
+/* The settings store CSS weights (400 / 500 / 600 / 700); Pango takes the same numbers. */
 static const gchar *weight_idx_to_pango_str(gint w) {
-    switch (w) {
-        case 0: return "normal";
-        case 1: return "medium";
-        case 3: return "heavy";
-        case 2:
-        default: return "bold";
-    }
+    if (w >= 700) return "700";
+    if (w >= 600) return "600";
+    if (w >= 500) return "500";
+    return "400";
 }
 
 /* index = Clock & Calendar ▸ Date Format (0–4 kept from before, so saved choices stay) */
@@ -211,7 +209,7 @@ static gchar *fmt_time(ClockWidget *cw, GDateTime *now, gboolean secs) {
 
 static void set_label_markup(GtkWidget *lbl, gint pt, const gchar *weight, const gchar *text) {
     gchar *esc = g_markup_escape_text(text ? text : "", -1);
-    gchar *mk = g_strdup_printf(_("<span font_desc='%d' weight='%s'>%s</span>"), pt, weight, esc);
+    gchar *mk = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", pt, weight, esc);
     gtk_label_set_markup(GTK_LABEL(lbl), mk);
     g_free(mk); g_free(esc);
 }
@@ -258,8 +256,8 @@ static void update_panel(ClockWidget *cw, GDateTime *now) {
                 gdouble lh = CLAMP(1.0 + 2.0 * sp / line_px, 0.4, 1.0);
                 gchar *et = g_markup_escape_text(t ? t : "", -1);
                 gchar *ed = g_markup_escape_text(d ? d : "", -1);
-                gchar *mt = g_strdup_printf(_("<span font_desc='%d' weight='%s'>%s</span>"), time_pt, tw, et);
-                gchar *md = g_strdup_printf(_("<span font_desc='%d' weight='%s'>%s</span>"), date_pt, dw, ed);
+                gchar *mt = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", time_pt, tw, et);
+                gchar *md = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", date_pt, dw, ed);
                 gchar lhs[G_ASCII_DTOSTR_BUF_SIZE];
                 g_ascii_formatd(lhs, sizeof lhs, "%.2f", lh);
                 gchar *mk = g_strdup_printf(_("%s\n<span line_height='%s'>%s</span>"),

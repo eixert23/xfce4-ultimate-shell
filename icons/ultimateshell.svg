@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Ultimate Shell</title>
+  <desc>Icon for the Ultimate Shell XFCE panel plugin: a window above a dock.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33333B"/>
+      <stop offset="1" stop-color="#0A0A0C"/>
+    </linearGradient>
+  </defs>
+  <!-- squircle tile -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <!-- rim: keeps the edge visible on dark panels -->
+  <rect x="9" y="9" width="238" height="238" rx="55" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2"/>
+  <!-- window -->
+  <rect x="54" y="50" width="148" height="94" rx="17" fill="none" stroke="#ffffff" stroke-width="14"/>
+  <rect x="72" y="68" width="42" height="10" rx="5" fill="#ffffff"/>
+  <!-- dock bar with three apps -->
+  <rect x="44" y="166" width="168" height="44" rx="22" fill="#ffffff"/>
+  <circle cx="92" cy="188" r="7" fill="#101014"/>
+  <circle cx="128" cy="188" r="7" fill="#101014"/>
+  <circle cx="164" cy="188" r="7" fill="#101014"/>
+</svg>

@@ -469,6 +469,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_menu_is_primary", shell->tray_menu_is_primary);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_quick_settings", shell->tray_quick_settings);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_qs_bluetooth", shell->tray_qs_bluetooth);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tray_qs_style", shell->tray_qs_style);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gnome_style", shell->gnome_style);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/super_key_start", shell->super_key_start);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", shell->tray_request_symbolic);
@@ -700,6 +701,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->tray_menu_is_primary = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_menu_is_primary", FALSE) : FALSE;
     shell->tray_quick_settings = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_quick_settings", FALSE) : FALSE;
     shell->tray_qs_bluetooth = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_qs_bluetooth", FALSE) : FALSE;
+    shell->tray_qs_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_qs_style", 0), 0, 3) : 0;
     shell->gnome_style = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE) : FALSE;
     shell->super_key_start = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/super_key_start", TRUE) : TRUE;
     shell->tray_request_symbolic = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", FALSE) : FALSE;
@@ -2634,7 +2636,7 @@ static void on_clock_date_pt_spin(GtkSpinButton *spin, UltimateShell *shell) {
 
 static void on_clock_time_weight_changed(GtkComboBox *combo, UltimateShell *shell) {
     gint idx = gtk_combo_box_get_active(combo);
-    shell->clock_time_weight = (idx == 2) ? 700 : ((idx == 1) ? 600 : 400);
+    shell->clock_time_weight = (idx == 2) ? 700 : ((idx == 1) ? 500 : 400);
     clock_widget_rebuild_style(shell);
     shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
@@ -2642,7 +2644,7 @@ static void on_clock_time_weight_changed(GtkComboBox *combo, UltimateShell *shel
 
 static void on_clock_date_weight_changed(GtkComboBox *combo, UltimateShell *shell) {
     gint idx = gtk_combo_box_get_active(combo);
-    shell->clock_date_weight = (idx == 2) ? 700 : ((idx == 1) ? 600 : 400);
+    shell->clock_date_weight = (idx == 2) ? 700 : ((idx == 1) ? 500 : 400);
     clock_widget_rebuild_style(shell);
     shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
@@ -3290,6 +3292,15 @@ static void on_restart_panel_clicked(GtkButton *btn, gpointer data) {
     settings_restart_panel();
 }
 
+/* Quick Settings look. The panel is built once per session, so the new look applies with a panel restart. */
+static void on_tray_qs_style_changed(GtkComboBox *combo, UltimateShell *shell) {
+    gint idx = gtk_combo_box_get_active(combo);
+    if (idx < 0 || idx > 3 || idx == shell->tray_qs_style) return;
+    shell->tray_qs_style = idx;
+    save_settings_to_xfconf(shell);
+    settings_restart_panel();
+}
+
 static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar *body, const gchar *ok) {
     GtkWidget *top = gtk_widget_get_toplevel(any);
     GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
@@ -3423,9 +3434,45 @@ static void on_import_clicked(GtkButton *btn, UltimateShell *shell) {
  * Appearance overrides (General tab) + Shell themes
  * ========================================================================= */
 
+/* Every slider in the shell's own windows (Quick Settings, volume flyout, power, settings ...) gets the
+   same round white 22 px handle. The GTK theme may draw an arrow-shaped handle when the scale has marks
+   (the 100 % tick), so its images are cleared too. Loaded once, above the palette / appearance rules. */
+static void shell_apply_slider_css(void) {
+    static gboolean done = FALSE;
+    if (done) return;
+    done = TRUE;
+    GtkCssProvider *prov = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(prov,
+        ".ultimate-popup-win scale slider, .ultimate-popup-win scale.marks-before slider,"
+        " .ultimate-popup-win scale.marks-after slider,"
+        ".ultimate-settings-win scale slider, .ultimate-settings-win scale.marks-before slider,"
+        " .ultimate-settings-win scale.marks-after slider,"
+        "menu.ultimate-themed-menu scale slider {"
+        " min-width: 22px; min-height: 22px; margin: -9px; padding: 0; border-radius: 99px;"
+        " background-color: #FFFFFF; background-image: none; border-image: none; -gtk-icon-source: none;"
+        " border: 1px solid alpha(black, 0.15); box-shadow: 0 1px 3px alpha(black, 0.35); }"
+        /* Slim 4 px track (Windows 11 look). The -9 px handle margin makes the 22 px circle count as only
+           ~4 px of height, so the track stays slim and the circle overhangs; the scale's own 9 px margin
+           keeps that overhang clear of the labels, icons and percentages around it. */
+        ".ultimate-popup-win scale, .ultimate-settings-win scale, menu.ultimate-themed-menu scale { margin: 9px; }"
+        ".ultimate-popup-win scale trough, .ultimate-settings-win scale trough,"
+        " menu.ultimate-themed-menu scale trough { min-height: 4px; min-width: 4px; border-radius: 99px; }"
+        ".ultimate-popup-win scale highlight, .ultimate-settings-win scale highlight,"
+        " menu.ultimate-themed-menu scale highlight { border-radius: 99px; }"
+        /* macOS Quick Settings: thick 22 px track, the circle sits inside it, no overhang */
+        ".ultimate-popup-win .qs-mac scale { margin: 0; }"
+        ".ultimate-popup-win .qs-mac scale slider, .ultimate-popup-win .qs-mac scale.marks-before slider,"
+        " .ultimate-popup-win .qs-mac scale.marks-after slider { margin: 0; }"
+        ".ultimate-popup-win .qs-mac scale trough { min-height: 22px; border-radius: 99px; }", -1, NULL);
+    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(prov),
+                                              GTK_STYLE_PROVIDER_PRIORITY_USER + 130);
+    g_object_unref(prov);
+}
+
 /* Extra look settings on top of the base theme CSS: font, corner radius,
    borders, shadow and hover colour. Empty / -1 = leave the default look. */
 void shell_apply_appearance_css(UltimateShell *shell) {
+    shell_apply_slider_css();
     static GtkCssProvider *prov = NULL;
     if (!prov) {
         prov = gtk_css_provider_new();
@@ -5612,6 +5659,18 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(qs), shell->tray_quick_settings);
         g_signal_connect(qs, "toggled", G_CALLBACK(on_tray_quick_settings_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_tray), qs, FALSE, FALSE, 0);
+
+        GtkWidget *qs_style_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_box_pack_start(GTK_BOX(qs_style_hbox), gtk_label_new(_("Quick Settings look (the panel restarts to apply):")), FALSE, FALSE, 0);
+        GtkWidget *qs_style_combo = gtk_combo_box_text_new();
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("Automatic (follows the layout)"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("Windows 11"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("macOS"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("GNOME"));
+        gtk_combo_box_set_active(GTK_COMBO_BOX(qs_style_combo), CLAMP(shell->tray_qs_style, 0, 3));
+        g_signal_connect(qs_style_combo, "changed", G_CALLBACK(on_tray_qs_style_changed), shell);
+        gtk_box_pack_end(GTK_BOX(qs_style_hbox), qs_style_combo, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_tray), qs_style_hbox, FALSE, FALSE, 0);
     }
 
     GtkWidget *t_mp = gtk_check_button_new_with_label(_("Menu is primary action (Left-click opens menu, Right-click hides/moves icon)"));
