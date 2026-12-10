@@ -1,0 +1,2263 @@
+/* Workspace View — a Windows 11 Task View style surface:
+   - a button with a hover flyout of workspace cards
+   - a full overview of the current workspace's windows with a workspace strip
+   Built on the same pieces as the taskbar previews and the GNOME overview. */
+#include "i18n.h"
+#include "workspace-view.h"
+#include <gdk/gdkx.h>
+#include <cairo-xlib.h>
+#include <math.h>
+
+#define WSVIEW_MAX_WORKSPACES 32
+
+typedef struct {
+    UltimateShell *shell;
+    WnckScreen    *screen;
+    GtkWidget     *btn;
+    GtkWidget     *icon_area;
+
+    /* hover flyout */
+    GtkWidget     *flyout;
+    guint          hover_id;
+    guint          leave_id;
+
+    /* full overview */
+    GtkWidget     *overlay;
+    GtkWidget     *overlay_bg;
+    GtkWidget     *title_lbl;
+    GtkWidget     *sub_lbl;
+    GtkWidget     *grid_flow;
+    GtkWidget     *strip_box;
+    GtkWidget     *strip_scroll;
+    GtkWidget     *strip_add;     /* pinned outside the scroller, so always reachable */
+    GtkWidget     *strip_active;  /* card of the current workspace, for scroll + focus */
+    guint          refresh_id;
+    guint          live_id;
+    gboolean       toggling;      /* we are changing the button ourselves */
+    GdkRectangle   mon_geom;      /* full monitor geometry for pixel-aligned wallpaper */
+    GdkRectangle   view_rect;     /* area the overview covers, from wsview_compute_rect */
+    gint           card_w, card_h;/* window card size chosen for this layout */
+    gulong         kb_focus_xid;  /* window whose card had the focus, kept across rebuilds */
+    gulong         open_focus_xid;/* window that was active when the overview opened */
+    gint           grid_last_idx; /* card the grid cursor was on, for coming back from the strip */
+    gboolean       force_grid;    /* opening: rebuild even if the window list is unchanged */
+} WsView;
+
+static WsView *g_wsview = NULL;
+static WnckWindow *g_drag_win = NULL;
+
+static void wsview_schedule_refresh(WsView *v, guint ms);
+static gboolean wsview_focus_window_card(WsView *v, WnckWindow *target);
+static WnckWindow *wsview_window_by_xid(WsView *v, gulong xid);
+static gboolean wsview_focus_in_strip(WsView *v);
+static GtkWidget *wsview_focus_widget(WsView *v);
+static void on_wsview_obj_changed(gpointer obj, gpointer data);
+
+/* Selecting a window leaves the overview: hide it and let the button rest. */
+static void wsview_close_from_selection(void) {
+    WsView *v = g_wsview;
+    if (!v) return;
+    if (v->overlay) shell_popup_hide(v->overlay);
+    if (v->btn) {
+        v->toggling = TRUE;
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->btn), FALSE);
+        v->toggling = FALSE;
+    }
+}
+
+static const GtkTargetEntry g_ws_drag_targets[] = {
+    { (gchar *)"application/x-ultimate-wsview-window", 0, 0 }
+};
+
+/* ------------------------------------------------------------------ */
+/* small drawing helpers                                               */
+/* ------------------------------------------------------------------ */
+static void wsview_rounded(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdouble h, gdouble r) {
+    r = MIN(r, MIN(w, h) / 2.0);
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -G_PI / 2, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, G_PI / 2);
+    cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
+    cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
+    cairo_close_path(cr);
+}
+
+/* light text on top of the dimmed wallpaper (Pango keeps it readable no matter
+   what the GTK theme's foreground colour is) */
+static void wsview_white(GtkWidget *w, gdouble alpha) {
+    if (!GTK_IS_LABEL(w)) return;
+    PangoAttrList *old = gtk_label_get_attributes(GTK_LABEL(w));
+    PangoAttrList *attrs = old ? pango_attr_list_copy(old) : pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_foreground_new(65535, 65535, 65535));
+    pango_attr_list_insert(attrs,
+        pango_attr_foreground_alpha_new((guint16)(CLAMP(alpha, 0.0, 1.0) * 65535.0)));
+    gtk_label_set_attributes(GTK_LABEL(w), attrs);
+    pango_attr_list_unref(attrs);
+}
+
+/* ------------------------------------------------------------------ */
+/* scrolling helpers                                                   */
+/* ------------------------------------------------------------------ */
+/* The workspace strips scroll horizontally only. GTK 3 redirects a wheel to the
+   other axis for smooth-scroll events but not for discrete wheel clicks, which is
+   what an ordinary mouse on X11 usually sends, so map it here instead of relying
+   on a scrollbar the pointer would have to leave the flyout to reach. */
+static gboolean on_wsview_hscroll(GtkWidget *sc, GdkEventScroll *ev, gpointer d) {
+    (void)d;
+    if (!GTK_IS_SCROLLED_WINDOW(sc)) return FALSE;
+    GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(sc));
+    if (!adj) return FALSE;
+
+    gdouble page = gtk_adjustment_get_page_size(adj);
+    gdouble step = MAX(60.0, page * 0.45);
+    gdouble delta = 0.0;
+
+    switch (ev->direction) {
+        case GDK_SCROLL_UP:
+        case GDK_SCROLL_LEFT:   delta = -step; break;
+        case GDK_SCROLL_DOWN:
+        case GDK_SCROLL_RIGHT:  delta =  step; break;
+        case GDK_SCROLL_SMOOTH: {
+            gdouble dx = 0.0, dy = 0.0;
+            gdk_event_get_scroll_deltas((GdkEvent *)ev, &dx, &dy);
+            delta = (dx != 0.0 ? dx : dy) * step;
+            break;
+        }
+        default: return FALSE;
+    }
+    if (delta == 0.0) return FALSE;
+
+    gdouble lo = gtk_adjustment_get_lower(adj);
+    gdouble hi = MAX(lo, gtk_adjustment_get_upper(adj) - page);
+    gdouble now = gtk_adjustment_get_value(adj);
+    if ((delta < 0 && now <= lo) || (delta > 0 && now >= hi)) return TRUE;
+    gtk_adjustment_set_value(adj, CLAMP(now + delta, lo, hi));
+    return TRUE;
+}
+
+typedef struct {
+    GtkWidget *scroll;
+    GtkWidget *card;
+} WsScrollTo;
+
+static void wsscrollto_free(gpointer data) {
+    WsScrollTo *st = data;
+    if (st->scroll) g_object_unref(st->scroll);
+    if (st->card)   g_object_unref(st->card);
+    g_free(st);
+}
+
+/* Run once the strip has been allocated, otherwise there are no coordinates yet. */
+static gboolean wsview_scroll_to_card_tick(gpointer data) {
+    WsScrollTo *st = data;
+    if (!GTK_IS_SCROLLED_WINDOW(st->scroll) || !GTK_IS_WIDGET(st->card)) return G_SOURCE_REMOVE;
+    if (!gtk_widget_get_realized(st->scroll) || !gtk_widget_get_parent(st->card)) return G_SOURCE_REMOVE;
+
+    GtkWidget *child = gtk_bin_get_child(GTK_BIN(st->scroll));
+    GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(st->scroll));
+    if (!GTK_IS_WIDGET(child) || !adj) return G_SOURCE_REMOVE;
+
+    gint cx = 0, cy = 0;
+    if (!gtk_widget_translate_coordinates(st->card, child, 0, 0, &cx, &cy)) return G_SOURCE_REMOVE;
+
+    GtkAllocation a;
+    gtk_widget_get_allocation(st->card, &a);
+    gdouble page = gtk_adjustment_get_page_size(adj);
+    gdouble lo = gtk_adjustment_get_lower(adj);
+    gdouble hi = MAX(lo, gtk_adjustment_get_upper(adj) - page);
+    gtk_adjustment_set_value(adj, CLAMP(cx + a.width / 2.0 - page / 2.0, lo, hi));
+    return G_SOURCE_REMOVE;
+}
+
+/* Open showing the workspace you are on, not always the first one. */
+static void wsview_scroll_to_card(GtkWidget *scroll, GtkWidget *card) {
+    if (!GTK_IS_WIDGET(scroll) || !GTK_IS_WIDGET(card)) return;
+    WsScrollTo *st = g_new0(WsScrollTo, 1);
+    st->scroll = g_object_ref(scroll);
+    st->card   = g_object_ref(card);
+    g_timeout_add_full(G_PRIORITY_DEFAULT_IDLE, 60, wsview_scroll_to_card_tick, st, wsscrollto_free);
+}
+
+/* Geometry of the monitor the button sits on. */
+static void wsview_monitor_rect(WsView *v, GdkRectangle *out) {
+    GdkDisplay *dpy = gdk_display_get_default();
+    GdkMonitor *mon = NULL;
+    if (v && v->btn && gtk_widget_get_window(v->btn)) {
+        gint bx = 0, by = 0;
+        gdk_window_get_origin(gtk_widget_get_window(v->btn), &bx, &by);
+        mon = gdk_display_get_monitor_at_point(dpy, bx, by);
+    }
+    if (!mon) mon = gdk_display_get_primary_monitor(dpy);
+    if (mon) gdk_monitor_get_geometry(mon, out);
+    else *out = (GdkRectangle){ 0, 0, 1280, 720 };
+}
+
+static gint wsview_monitor_width(WsView *v) {
+    GdkRectangle r;
+    wsview_monitor_rect(v, &r);
+    return r.width;
+}
+
+/* ------------------------------------------------------------------ */
+/* wallpaper + window pictures                                        */
+/* ------------------------------------------------------------------ */
+/* xfdesktop's own image styles, as stored in xfce4-desktop image-style. */
+typedef enum {
+    WS_BD_NONE = 0,
+    WS_BD_CENTERED,
+    WS_BD_TILED,
+    WS_BD_STRETCHED,
+    WS_BD_SCALED,
+    WS_BD_ZOOMED,
+    WS_BD_SPANNING
+} WsBackdropStyle;
+
+typedef struct {
+    gchar *path;        /* image file for this workspace, NULL when there is none */
+    gint   style;       /* WsBackdropStyle */
+} WsBackdrop;
+
+static XfconfChannel *g_wsview_desk_ch   = NULL;
+static GHashTable    *g_wsview_bd_cache  = NULL;  /* "prefix#ws" -> WsBackdrop */
+static GHashTable    *g_wsview_surf_cache = NULL; /* "path#style#WxH@s" -> cairo_surface_t */
+static gchar         *g_wsview_mon_prefix = NULL;
+static gint           g_wsview_single_state = -1;   /* -1 unknown, 0 off, 1 on */
+static gint           g_wsview_single_num   = 0;
+
+static void wsview_bd_free(gpointer d) {
+    WsBackdrop *b = d;
+    if (!b) return;
+    g_free(b->path);
+    g_free(b);
+}
+
+/* Everything derived from the desktop channel, dropped when it changes. */
+static void wsview_wall_forget(void) {
+    if (g_wsview_bd_cache) g_hash_table_remove_all(g_wsview_bd_cache);
+    if (g_wsview_surf_cache) g_hash_table_remove_all(g_wsview_surf_cache);
+    g_clear_pointer(&g_wsview_mon_prefix, g_free);
+    g_wsview_single_state = -1;
+}
+
+static void wsview_queue_wall_redraw(void);
+
+static void on_wsview_desktop_changed(XfconfChannel *ch, const gchar *prop,
+                                      const GValue *val, gpointer d) {
+    (void)ch; (void)val; (void)d;
+    if (prop && !g_str_has_prefix(prop, "/backdrop")) return;
+    wsview_wall_forget();
+    wsview_queue_wall_redraw();
+}
+
+static void wsview_wall_init(void) {
+    if (!g_wsview_bd_cache)
+        g_wsview_bd_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, wsview_bd_free);
+    if (!g_wsview_surf_cache)
+        g_wsview_surf_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+                                                    (GDestroyNotify)cairo_surface_destroy);
+    if (g_wsview_desk_ch) return;
+    if (!xfconf_init(NULL)) return;
+    g_wsview_desk_ch = xfconf_channel_get("xfce4-desktop");
+    if (g_wsview_desk_ch)
+        g_signal_connect(g_wsview_desk_ch, "property-changed",
+                         G_CALLBACK(on_wsview_desktop_changed), NULL);
+}
+
+/* The part of an xfconf prefix after "/monitor": the RANDR connector name. */
+static const gchar *wsview_prefix_connector(const gchar *prefix) {
+    const gchar *m = prefix ? strstr(prefix, "/monitor") : NULL;
+    return m ? m + 8 : NULL;
+}
+
+/* xfdesktop keeps a section per monitor it has ever seen, and this machine has
+   several that disagree about the wallpaper. Match the connector name exactly,
+   and never settle for a stale section while the live one is present. */
+static const gchar *wsview_monitor_prefix(void) {
+    if (g_wsview_mon_prefix) return g_wsview_mon_prefix;
+    if (!g_wsview_desk_ch) return NULL;
+
+    GHashTable *props = xfconf_channel_get_properties(g_wsview_desk_ch, "/backdrop/screen0");
+    if (!props) return NULL;
+
+    /* candidate prefixes, split by whether they carry per-workspace keys */
+    GHashTable *with_ws = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    GHashTable *bare    = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    GHashTableIter it;
+    gpointer k, val;
+    g_hash_table_iter_init(&it, props);
+    while (g_hash_table_iter_next(&it, &k, &val)) {
+        const gchar *ks = k;
+        if (!g_str_has_suffix(ks, "/last-image") || !G_VALUE_HOLDS_STRING((GValue *)val)) continue;
+        const gchar *m = strstr(ks, "/monitor");
+        if (!m) continue;
+        const gchar *slash = strchr(m + 1, '/');
+        if (!slash) continue;
+        gchar *pref = g_strndup(ks, slash - ks);
+        /* ".../monitorX/workspaceN/last-image" has a second slash before the key */
+        gboolean per_ws = (strstr(slash + 1, "/") != NULL);
+        g_hash_table_add(per_ws ? with_ws : bare, pref);
+    }
+    g_hash_table_destroy(props);
+
+    const gchar *model = NULL;
+    GdkDisplay *dpy = gdk_display_get_default();
+    if (dpy) {
+        GdkMonitor *mon = NULL;
+        if (g_wsview && g_wsview->btn && gtk_widget_get_window(g_wsview->btn)) {
+            gint bx = 0, by = 0;
+            gdk_window_get_origin(gtk_widget_get_window(g_wsview->btn), &bx, &by);
+            mon = gdk_display_get_monitor_at_point(dpy, bx, by);
+        }
+        if (!mon) mon = gdk_display_get_primary_monitor(dpy);
+        if (mon) model = gdk_monitor_get_model(mon);
+    }
+
+    gchar *pick = NULL;
+    for (gint pass = 0; pass < 2 && !pick; pass++) {
+        GHashTable *set = pass == 0 ? with_ws : bare;
+        GList *keys = g_hash_table_get_keys(set);
+        keys = g_list_sort(keys, (GCompareFunc)g_strcmp0);   /* deterministic fallback order */
+        if (model) {
+            for (GList *l = keys; l && !pick; l = l->next) {
+                const gchar *c = wsview_prefix_connector(l->data);
+                if (c && g_ascii_strcasecmp(c, model) == 0) pick = g_strdup(l->data);
+            }
+        }
+        if (!pick) {   /* no name match: anything but the legacy numbered sections */
+            for (GList *l = keys; l && !pick; l = l->next) {
+                const gchar *c = wsview_prefix_connector(l->data);
+                if (c && !g_ascii_isdigit(c[0])) pick = g_strdup(l->data);
+            }
+        }
+        if (!pick && keys) pick = g_strdup(keys->data);
+        g_list_free(keys);
+    }
+
+    g_hash_table_destroy(with_ws);
+    g_hash_table_destroy(bare);
+    g_wsview_mon_prefix = pick;
+    return g_wsview_mon_prefix;
+}
+
+/* "Apply to all workspaces" lives at the channel root, not under the monitor. */
+static gboolean wsview_single_workspace(gint *out_n) {
+    if (!g_wsview_desk_ch) return FALSE;
+    if (g_wsview_single_state < 0) {                /* asked once per channel change */
+        g_wsview_single_state =
+            xfconf_channel_get_bool(g_wsview_desk_ch, "/backdrop/single-workspace-mode", FALSE) ? 1 : 0;
+        g_wsview_single_num =
+            xfconf_channel_get_int(g_wsview_desk_ch, "/backdrop/single-workspace-number", 0);
+    }
+    if (g_wsview_single_state != 1) return FALSE;
+    if (out_n) *out_n = g_wsview_single_num;
+    return TRUE;
+}
+
+/* Image and style for one workspace, as xfdesktop would draw them. */
+static const WsBackdrop *wsview_backdrop(gint ws_num) {
+    wsview_wall_init();
+    if (!g_wsview_desk_ch) return NULL;
+
+    const gchar *prefix = wsview_monitor_prefix();
+    if (!prefix) return NULL;
+
+    gint single_n = 0;
+    if (wsview_single_workspace(&single_n)) ws_num = single_n;
+
+    g_autofree gchar *ck = g_strdup_printf("%s#%d", prefix, ws_num);
+    WsBackdrop *bd = g_hash_table_lookup(g_wsview_bd_cache, ck);
+    if (bd) return bd;
+
+    bd = g_new0(WsBackdrop, 1);
+    bd->style = WS_BD_ZOOMED;                       /* xfdesktop's own default */
+
+    g_autofree gchar *p_img = g_strdup_printf("%s/workspace%d/last-image", prefix, ws_num);
+    g_autofree gchar *p_sty = g_strdup_printf("%s/workspace%d/image-style", prefix, ws_num);
+    bd->path = xfconf_channel_get_string(g_wsview_desk_ch, p_img, NULL);
+    if (xfconf_channel_has_property(g_wsview_desk_ch, p_sty))
+        bd->style = xfconf_channel_get_int(g_wsview_desk_ch, p_sty, WS_BD_ZOOMED);
+
+    if (!bd->path || !bd->path[0]) {                /* older layout: no workspace sections */
+        g_clear_pointer(&bd->path, g_free);
+        g_autofree gchar *b_img = g_strdup_printf("%s/last-image", prefix);
+        g_autofree gchar *b_sty = g_strdup_printf("%s/image-style", prefix);
+        bd->path = xfconf_channel_get_string(g_wsview_desk_ch, b_img, NULL);
+        if (xfconf_channel_has_property(g_wsview_desk_ch, b_sty))
+            bd->style = xfconf_channel_get_int(g_wsview_desk_ch, b_sty, WS_BD_ZOOMED);
+    }
+
+    g_hash_table_insert(g_wsview_bd_cache, g_strdup(ck), bd);
+    return bd;
+}
+
+/* Paint the image into a surface of exactly the size it will be shown at,
+   following the workspace's style. Spanning screens is treated as zoomed, which
+   is what it amounts to on one monitor. */
+static void wsview_paint_styled(cairo_t *cr, const gchar *path, gint style, gint w, gint h) {
+    gint iw = 0, ih = 0;
+    if (!gdk_pixbuf_get_file_info(path, &iw, &ih) || iw < 1 || ih < 1) return;
+
+    GdkPixbuf *pb = NULL;
+    gdouble ox = 0, oy = 0;
+
+    switch (style) {
+        case WS_BD_STRETCHED:
+            pb = gdk_pixbuf_new_from_file_at_scale(path, w, h, FALSE, NULL);
+            break;
+
+        case WS_BD_SCALED: {
+            gdouble k = MIN((gdouble)w / iw, (gdouble)h / ih);
+            gint tw = MAX(1, (gint)(iw * k + 0.5)), th = MAX(1, (gint)(ih * k + 0.5));
+            pb = gdk_pixbuf_new_from_file_at_scale(path, tw, th, TRUE, NULL);
+            ox = (w - tw) / 2.0;
+            oy = (h - th) / 2.0;
+            break;
+        }
+
+        case WS_BD_ZOOMED:
+        case WS_BD_SPANNING: {
+            gdouble k = MAX((gdouble)w / iw, (gdouble)h / ih);
+            gint tw = MAX(1, (gint)(iw * k + 0.5)), th = MAX(1, (gint)(ih * k + 0.5));
+            pb = gdk_pixbuf_new_from_file_at_scale(path, tw, th, TRUE, NULL);
+            ox = (w - tw) / 2.0;                    /* centred crop, as xfdesktop does */
+            oy = (h - th) / 2.0;
+            break;
+        }
+
+        case WS_BD_CENTERED:
+            pb = gdk_pixbuf_new_from_file(path, NULL);   /* native size, no scaling */
+            if (pb) {
+                ox = (w - gdk_pixbuf_get_width(pb)) / 2.0;
+                oy = (h - gdk_pixbuf_get_height(pb)) / 2.0;
+            }
+            break;
+
+        case WS_BD_TILED:
+            pb = gdk_pixbuf_new_from_file(path, NULL);
+            break;
+
+        case WS_BD_NONE:
+        default:
+            return;
+    }
+    if (!pb) return;
+
+    if (style == WS_BD_TILED) {
+        gdk_cairo_set_source_pixbuf(cr, pb, 0, 0);
+        cairo_pattern_set_extend(cairo_get_source(cr), CAIRO_EXTEND_REPEAT);
+        cairo_paint(cr);
+    } else {
+        gdk_cairo_set_source_pixbuf(cr, pb, ox, oy);
+        cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+        cairo_paint(cr);
+    }
+    g_object_unref(pb);
+}
+
+/* A w x h surface of the workspace's wallpaper, cached; the caller must not
+   unref it. Replaces the old 2x pixbuf: at 1366x768 the screen-sized surface is
+   4 MB rather than 17, and nothing is rescaled at draw time.
+
+   The styles are defined against the whole screen, so a workspace card is this
+   same screen rendering scaled down - not the style re-applied at card size,
+   which would make Centered show a 168x96 crop of the middle of the photo. */
+static cairo_surface_t *wsview_wall_surface(WsView *v, gint ws_num, gint w, gint h, gint scale) {
+    if (w < 4 || h < 4) return NULL;
+    const WsBackdrop *bd = wsview_backdrop(ws_num);
+    if (!bd || !bd->path || !bd->path[0] || bd->style == WS_BD_NONE) return NULL;
+    if (scale < 1) scale = 1;
+
+    GdkRectangle mon;
+    wsview_monitor_rect(v, &mon);
+    gint mw = MAX(16, mon.width), mh = MAX(16, mon.height);
+    gboolean full = (w == mw && h == mh);
+
+    g_autofree gchar *ck = g_strdup_printf("%s#%d#%dx%d@%d", bd->path, bd->style, w, h, scale);
+    cairo_surface_t *surf = g_hash_table_lookup(g_wsview_surf_cache, ck);
+    if (surf) return surf;
+
+    cairo_surface_t *src = NULL;
+    if (!full) {                                    /* one level of recursion, never more */
+        src = wsview_wall_surface(v, ws_num, mw, mh, scale);
+        if (!src) return NULL;
+    }
+
+    surf = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w * scale, h * scale);
+    if (cairo_surface_status(surf) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(surf);
+        return NULL;
+    }
+    cairo_surface_set_device_scale(surf, scale, scale);
+
+    cairo_t *cr = cairo_create(surf);
+    if (full) {
+        /* base colour behind the image, for the styles that do not cover the screen */
+        ShellPalette p;
+        shell_palette_get(v ? v->shell : NULL, &p);
+        cairo_set_source_rgb(cr, p.bg.red, p.bg.green, p.bg.blue);
+        cairo_paint(cr);
+        wsview_paint_styled(cr, bd->path, bd->style, w, h);
+    } else {
+        cairo_scale(cr, (gdouble)w / mw, (gdouble)h / mh);
+        cairo_set_source_surface(cr, src, 0, 0);
+        cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+        cairo_paint(cr);
+    }
+    cairo_destroy(cr);
+    cairo_surface_flush(surf);
+
+    g_hash_table_insert(g_wsview_surf_cache, g_strdup(ck), surf);
+    return surf;
+}
+
+/* A real picture of a window. Minimized windows and windows on inactive
+   workspaces have no surface on X11 → NULL (the card falls back to its icon). */
+static GdkPixbuf *wsview_capture(WnckWindow *w, gint max_w, gint max_h) {
+    if (!w || wnck_window_is_minimized(w)) return NULL;
+    GdkDisplay *disp = gdk_display_get_default();
+    if (!GDK_IS_X11_DISPLAY(disp)) return NULL;
+    WnckWorkspace *ws = wnck_window_get_workspace(w);
+    WnckScreen *sc = wnck_window_get_screen(w);
+    if (ws && sc && ws != wnck_screen_get_active_workspace(sc) && !wnck_window_is_pinned(w)) return NULL;
+
+    Display *dpy = GDK_DISPLAY_XDISPLAY(disp);
+    Window xid = (Window)wnck_window_get_xid(w);
+    GdkPixbuf *thumb = NULL;
+
+    gdk_x11_display_error_trap_push(disp);
+    XWindowAttributes attr;
+    if (XGetWindowAttributes(dpy, xid, &attr) && attr.map_state == IsViewable &&
+        attr.width > 8 && attr.height > 8) {
+        gdouble scale = MIN((gdouble)max_w / attr.width, (gdouble)max_h / attr.height);
+        if (scale > 1.0) scale = 1.0;
+        gint tw = MAX(1, (gint)(attr.width * scale)), th = MAX(1, (gint)(attr.height * scale));
+
+        cairo_surface_t *src = cairo_xlib_surface_create(dpy, xid, attr.visual, attr.width, attr.height);
+        cairo_surface_t *small = cairo_surface_create_similar(src, CAIRO_CONTENT_COLOR, tw, th);
+        cairo_t *cr = cairo_create(small);
+        cairo_scale(cr, scale, scale);
+        cairo_set_source_surface(cr, src, 0, 0);
+        cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+        cairo_paint(cr);
+        cairo_destroy(cr);
+        cairo_surface_flush(small);
+        if (cairo_surface_status(small) == CAIRO_STATUS_SUCCESS)
+            thumb = gdk_pixbuf_get_from_surface(small, 0, 0, tw, th);
+        cairo_surface_destroy(small);
+        cairo_surface_destroy(src);
+    }
+    XSync(dpy, False);
+    gdk_x11_display_error_trap_pop_ignored(disp);
+    return thumb;
+}
+
+/* ------------------------------------------------------------------ */
+/* button icon                                                         */
+/* ------------------------------------------------------------------ */
+static gint wsview_icon_px(UltimateShell *shell) {
+    if (!shell) return 22;
+    if (shell->mode == LAYOUT_MACOS)
+        return CLAMP(shell->dock_icon_size, 24, 64);
+    return CLAMP(shell->tb_icon_size, 16, 48);
+}
+
+static gboolean on_wsview_icon_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
+    WsView *v = d;
+    if (v && v->shell && v->shell->dock_inner_box && v->btn &&
+        gtk_widget_get_parent(v->btn) == v->shell->dock_inner_box)
+        return FALSE;
+    gint W = gtk_widget_get_allocated_width(w);
+    gint H = gtk_widget_get_allocated_height(w);
+    if (W <= 2 || H <= 2) return FALSE;
+
+    GtkStyleContext *ctx = gtk_widget_get_style_context(w);
+    GdkRGBA fg;
+    gtk_style_context_get_color(ctx, gtk_style_context_get_state(ctx), &fg);
+
+    gdouble S = MIN(W, H);
+    gdouble ox = (W - S) * 0.5, oy = (H - S) * 0.5;
+    gdouble pad = S * 0.16;
+    gdouble b = S - pad * 2.0;
+    gdouble off = b * 0.30;
+    gdouble r = b * 0.16;
+    gdouble lw = MAX(1.2, S * 0.075);
+
+    cairo_set_line_width(cr, lw);
+    /* back card */
+    cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 0.55);
+    wsview_rounded(cr, ox + pad, oy + pad, b - off, b - off, r);
+    cairo_stroke(cr);
+    /* front card */
+    cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, 1.0);
+    wsview_rounded(cr, ox + pad + off, oy + pad + off, b - off, b - off, r);
+    cairo_stroke(cr);
+    return FALSE;
+}
+
+/* ------------------------------------------------------------------ */
+/* workspace mini maps                                                 */
+/* ------------------------------------------------------------------ */
+static gboolean on_wsview_map_draw(GtkWidget *da, cairo_t *cr, WsView *v) {
+    gint W = gtk_widget_get_allocated_width(da);
+    gint H = gtk_widget_get_allocated_height(da);
+    if (W < 8 || H < 8) return FALSE;
+
+    ShellPalette p;
+    shell_palette_get(v->shell, &p);
+
+    GtkWidget *fowner = g_object_get_data(G_OBJECT(da), "focus-owner");
+    gboolean kbfocus = GTK_IS_WIDGET(fowner) && gtk_widget_has_focus(fowner);
+
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(da), "new-ws"))) {
+        gdouble r = CLAMP(H * 0.11, 6.0, 12.0);
+        gboolean hover = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(da), "hover")) || kbfocus;
+        cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, hover ? 0.16 : 0.07);
+        wsview_rounded(cr, 1, 1, W - 2, H - 2, r);
+        cairo_fill(cr);
+
+        const double dashes[] = { 5.0, 4.0 };
+        cairo_set_dash(cr, dashes, 2, 0);
+        cairo_set_line_width(cr, 1.2);
+        cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, hover ? 0.75 : 0.40);
+        wsview_rounded(cr, 1.5, 1.5, W - 3, H - 3, r);
+        cairo_stroke(cr);
+        cairo_set_dash(cr, NULL, 0, 0);
+
+        gdouble cs = MIN(W, H) * 0.22;
+        cairo_set_line_width(cr, MAX(1.8, cs * 0.22));
+        cairo_set_source_rgba(cr, p.accent.red, p.accent.green, p.accent.blue, hover ? 1.0 : 0.85);
+        cairo_move_to(cr, W / 2.0 - cs / 2.0, H / 2.0);
+        cairo_line_to(cr, W / 2.0 + cs / 2.0, H / 2.0);
+        cairo_move_to(cr, W / 2.0, H / 2.0 - cs / 2.0);
+        cairo_line_to(cr, W / 2.0, H / 2.0 + cs / 2.0);
+        cairo_stroke(cr);
+        return FALSE;
+    }
+
+    WnckWorkspace *ws = g_object_get_data(G_OBJECT(da), "wnck-ws");
+    if (!WNCK_IS_WORKSPACE(ws) || !v->screen) return FALSE;
+
+    gboolean active = (ws == wnck_screen_get_active_workspace(v->screen));
+    gboolean hover = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(da), "hover")) || kbfocus;
+    gdouble r = CLAMP(H * 0.11, 6.0, 12.0);
+
+    cairo_save(cr);
+    wsview_rounded(cr, 1, 1, W - 2, H - 2, r);
+    cairo_clip(cr);
+
+    cairo_surface_t *wall = wsview_wall_surface(v, wnck_workspace_get_number(ws), W, H,
+                                                gtk_widget_get_scale_factor(da));
+    if (wall) {
+        cairo_set_source_surface(cr, wall, 0, 0);
+        cairo_paint(cr);
+    } else {
+        cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, 0.10);
+        cairo_paint(cr);
+    }
+    if (hover) {
+        cairo_set_source_rgba(cr, p.accent.red, p.accent.green, p.accent.blue, 0.22);
+        cairo_paint(cr);
+    }
+
+    gint sw = wnck_screen_get_width(v->screen), sh = wnck_screen_get_height(v->screen);
+    gdouble sx = (gdouble)W / MAX(1, sw), sy = (gdouble)H / MAX(1, sh);
+    GList *wins = g_list_copy(wnck_screen_get_windows_stacked(v->screen));
+    for (GList *l = wins; l; l = l->next) {
+        WnckWindow *win = l->data;
+        if (wnck_window_is_skip_tasklist(win) ||
+            wnck_window_get_window_type(win) != WNCK_WINDOW_NORMAL ||
+            !wnck_window_is_on_workspace(win, ws)) continue;
+        gint x, y, ww, wh;
+        wnck_window_get_geometry(win, &x, &y, &ww, &wh);
+        x -= wnck_workspace_get_viewport_x(ws);
+        y -= wnck_workspace_get_viewport_y(ws);
+        gdouble rx = x * sx, ry = y * sy;
+        gdouble rw = MAX(6, ww * sx), rh = MAX(6, wh * sy);
+        cairo_rectangle(cr, rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+        cairo_set_source_rgba(cr, p.bg.red, p.bg.green, p.bg.blue, 0.95);
+        cairo_fill_preserve(cr);
+        cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, 0.30);
+        cairo_set_line_width(cr, 1);
+        cairo_stroke(cr);
+        GdkPixbuf *ic = wnck_window_get_mini_icon(win);
+        if (ic && rw > 18 && rh > 18) {
+            gdk_cairo_set_source_pixbuf(cr, ic,
+                rx + (rw - gdk_pixbuf_get_width(ic)) / 2,
+                ry + (rh - gdk_pixbuf_get_height(ic)) / 2);
+            cairo_paint(cr);
+        }
+    }
+    g_list_free(wins);
+    cairo_restore(cr);
+
+    /* frame: accent on the current workspace / while hovered */
+    wsview_rounded(cr, 1.5, 1.5, W - 3, H - 3, r);
+    if (active || hover)
+        cairo_set_source_rgba(cr, p.accent.red, p.accent.green, p.accent.blue, 1.0);
+    else
+        cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, 0.25);
+    cairo_set_line_width(cr, (active || hover) ? 2.5 : 1.0);
+    cairo_stroke(cr);
+
+    /* an extra inner ring so the keyboard cursor is distinguishable from hover */
+    if (kbfocus) {
+        wsview_rounded(cr, 4.5, 4.5, W - 9, H - 9, MAX(2.0, r - 3.0));
+        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.85);
+        cairo_set_line_width(cr, 1.5);
+        cairo_stroke(cr);
+    }
+    return FALSE;
+}
+
+/* The focus lives on the card's event box; the frame is drawn by its map area. */
+static gboolean on_card_focus_change(GtkWidget *w, GdkEventFocus *ev, gpointer d) {
+    (void)ev; (void)d;
+    GtkWidget *da = g_object_get_data(G_OBJECT(w), "map-area");
+    if (GTK_IS_WIDGET(da)) gtk_widget_queue_draw(da);
+    return FALSE;
+}
+
+static gboolean on_map_crossing(GtkWidget *w, GdkEventCrossing *ev, gpointer d) {
+    (void)d;
+    if (ev->detail == GDK_NOTIFY_INFERIOR) return FALSE;
+    gboolean hover = (ev->type == GDK_ENTER_NOTIFY);
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "hover")) != hover) {
+        g_object_set_data(G_OBJECT(w), "hover", GINT_TO_POINTER(hover ? 1 : 0));
+        gtk_widget_queue_draw(w);
+    }
+    return FALSE;
+}
+
+/* One workspace card: wallpaper map + name. */
+static GtkWidget *wsview_make_ws_card(WsView *v, WnckWorkspace *ws, gint mw, gint mh,
+                                      gboolean for_strip) {
+    GtkWidget *ebox = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(ebox), FALSE);
+    gtk_event_box_set_above_child(GTK_EVENT_BOX(ebox), TRUE);
+    gtk_widget_add_events(ebox, GDK_BUTTON_PRESS_MASK | GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+    gtk_widget_set_can_focus(ebox, TRUE);
+    if (WNCK_IS_WORKSPACE(ws))
+        g_object_set_data_full(G_OBJECT(ebox), "wnck-ws", g_object_ref(ws), g_object_unref);
+    gtk_widget_set_tooltip_text(ebox, ws ? wnck_workspace_get_name(ws) : NULL);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *da = gtk_drawing_area_new();
+    gtk_widget_set_size_request(da, mw, mh);
+    if (WNCK_IS_WORKSPACE(ws))
+        g_object_set_data_full(G_OBJECT(da), "wnck-ws", g_object_ref(ws), g_object_unref);
+    g_signal_connect(da, "draw", G_CALLBACK(on_wsview_map_draw), v);
+
+    GtkWidget *lbl = gtk_label_new(ws ? wnck_workspace_get_name(ws) : _("Workspace"));
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(lbl), 18);
+    gtk_widget_set_halign(lbl, GTK_ALIGN_CENTER);
+    if (for_strip) wsview_white(lbl, 0.92);
+
+    gtk_box_pack_start(GTK_BOX(box), da, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), lbl, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(ebox), box);
+
+    g_signal_connect(da, "enter-notify-event", G_CALLBACK(on_map_crossing), NULL);
+    g_signal_connect(da, "leave-notify-event", G_CALLBACK(on_map_crossing), NULL);
+    gtk_widget_add_events(da, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+
+    g_object_set_data(G_OBJECT(ebox), "map-area", da);
+    g_object_set_data(G_OBJECT(da), "focus-owner", ebox);
+    g_signal_connect(ebox, "focus-in-event",  G_CALLBACK(on_card_focus_change), NULL);
+    g_signal_connect(ebox, "focus-out-event", G_CALLBACK(on_card_focus_change), NULL);
+    if (WNCK_IS_WORKSPACE(ws))
+        g_signal_connect_object(ws, "name-changed", G_CALLBACK(on_wsview_obj_changed),
+                                G_OBJECT(ebox), 0);
+    return ebox;
+}
+
+/* The “New workspace” tile (drawing only; the caller adds the click handler). */
+static GtkWidget *wsview_make_new_card(WsView *v, gint mw, gint mh, const gchar *label) {
+    GtkWidget *ebox = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(ebox), FALSE);
+    gtk_event_box_set_above_child(GTK_EVENT_BOX(ebox), TRUE);
+    gtk_widget_add_events(ebox, GDK_BUTTON_PRESS_MASK | GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+    gtk_widget_set_can_focus(ebox, TRUE);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *da = gtk_drawing_area_new();
+    gtk_widget_set_size_request(da, mw, mh);
+    g_object_set_data(G_OBJECT(da), "new-ws", GINT_TO_POINTER(1));
+    g_signal_connect(da, "draw", G_CALLBACK(on_wsview_map_draw), v);
+    gtk_widget_add_events(da, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+    g_signal_connect(da, "enter-notify-event", G_CALLBACK(on_map_crossing), NULL);
+    g_signal_connect(da, "leave-notify-event", G_CALLBACK(on_map_crossing), NULL);
+    g_object_set_data(G_OBJECT(ebox), "map-area", da);
+    g_object_set_data(G_OBJECT(da), "focus-owner", ebox);
+    g_signal_connect(ebox, "focus-in-event",  G_CALLBACK(on_card_focus_change), NULL);
+    g_signal_connect(ebox, "focus-out-event", G_CALLBACK(on_card_focus_change), NULL);
+
+    GtkWidget *lbl = gtk_label_new(label);
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(lbl), 18);
+    gtk_widget_set_halign(lbl, GTK_ALIGN_CENTER);
+
+    gtk_box_pack_start(GTK_BOX(box), da, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), lbl, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(ebox), box);
+    return ebox;
+}
+
+/* ------------------------------------------------------------------ */
+/* workspace switching                                                 */
+/* ------------------------------------------------------------------ */
+static void wsview_create_workspace(WsView *v) {
+    if (!v->screen) return;
+    gint n = wnck_screen_get_workspace_count(v->screen);
+    if (n >= WSVIEW_MAX_WORKSPACES) return;
+    wnck_screen_change_workspace_count(v->screen, n + 1);
+    wnck_screen_force_update(v->screen);
+    WnckWorkspace *ws = wnck_screen_get_workspace(v->screen, n);
+    if (ws) wnck_workspace_activate(ws, gtk_get_current_event_time());
+}
+
+/* keep the overview up while the workspace changes underneath it */
+static gboolean wsview_release_hold(gpointer data) {
+    GtkWidget *win = data;
+    if (GTK_IS_WIDGET(win) && gtk_widget_get_visible(win)) {
+        gtk_window_present(GTK_WINDOW(win));
+        g_object_set_data(G_OBJECT(win), "context-menu-open", GINT_TO_POINTER(0));
+    }
+    return G_SOURCE_REMOVE;
+}
+static void wsview_hold(WsView *v, guint ms) {
+    if (!v->overlay) return;
+    g_object_set_data(G_OBJECT(v->overlay), "context-menu-open", GINT_TO_POINTER(1));
+    g_timeout_add_full(G_PRIORITY_DEFAULT, MAX(60, ms), wsview_release_hold,
+                       g_object_ref(v->overlay), g_object_unref);
+}
+
+/* ------------------------------------------------------------------ */
+/* hover flyout                                                        */
+/* ------------------------------------------------------------------ */
+static void wsview_flyout_hide_now(WsView *v) {
+    if (v->hover_id) { g_source_remove(v->hover_id); v->hover_id = 0; }
+    if (v->leave_id) { g_source_remove(v->leave_id); v->leave_id = 0; }
+    if (v->flyout) {
+        /* this popup must not untoggle the button it hangs from */
+        g_object_set_data(G_OBJECT(v->flyout), "toggle-btn", NULL);
+        gtk_widget_destroy(v->flyout);
+        v->flyout = NULL;
+    }
+}
+
+static gboolean on_flyout_enter(GtkWidget *w, GdkEventCrossing *ev, WsView *v) {
+    (void)w; (void)ev;
+    if (v->leave_id) { g_source_remove(v->leave_id); v->leave_id = 0; }
+    return FALSE;
+}
+
+static gboolean wsview_flyout_hide_tick(gpointer data) {
+    WsView *v = data;
+    v->leave_id = 0;
+    if (v->flyout) {
+        g_object_set_data(G_OBJECT(v->flyout), "toggle-btn", NULL);
+        gtk_widget_destroy(v->flyout);
+        v->flyout = NULL;
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean on_flyout_leave(GtkWidget *w, GdkEventCrossing *ev, WsView *v) {
+    (void)w;
+    if (ev->detail == GDK_NOTIFY_INFERIOR) return FALSE;
+    if (v->leave_id) g_source_remove(v->leave_id);
+    v->leave_id = g_timeout_add(260, wsview_flyout_hide_tick, v);
+    return FALSE;
+}
+
+static gboolean on_flyout_card_press(GtkWidget *w, GdkEventButton *ev, WsView *v) {
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 1) return FALSE;
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "new-ws"))) {
+        wsview_create_workspace(v);
+    } else {
+        WnckWorkspace *ws = g_object_get_data(G_OBJECT(w), "wnck-ws");
+        if (WNCK_IS_WORKSPACE(ws)) wnck_workspace_activate(ws, ev->time);
+    }
+    wsview_flyout_hide_now(v);
+    return TRUE;
+}
+
+static void on_flyout_destroyed(GtkWidget *w, WsView *v) {
+    if (v->flyout == w) v->flyout = NULL;
+}
+
+static void wsview_flyout_build(WsView *v) {
+    if (!v->btn || !v->screen) return;
+    if (v->flyout) { gtk_widget_destroy(v->flyout); v->flyout = NULL; }
+
+    wnck_screen_force_update(v->screen);
+    GtkWidget *win = shell_create_popup_window(v->btn, -1, -1, FALSE);
+    g_object_set_data(G_OBJECT(win), "center-on-button", GINT_TO_POINTER(1));
+    gtk_widget_add_events(win, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+    g_signal_connect(win, "enter-notify-event", G_CALLBACK(on_flyout_enter), v);
+    g_signal_connect(win, "leave-notify-event", G_CALLBACK(on_flyout_leave), v);
+    g_signal_connect(win, "destroy", G_CALLBACK(on_flyout_destroyed), v);
+
+    /* The flyout keeps one size whatever the workspace count: the cards scroll
+       inside it, and the New-workspace tile is pinned outside the scroller so it
+       can never be pushed out of reach. */
+    GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(outer), 10);
+
+    GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+
+    WnckWorkspace *cur = wnck_screen_get_active_workspace(v->screen);
+    GtkWidget *active_card = NULL;
+    gint n = wnck_screen_get_workspace_count(v->screen);
+    for (gint k = 0; k < n && k < WSVIEW_MAX_WORKSPACES; k++) {
+        WnckWorkspace *ws = wnck_screen_get_workspace(v->screen, k);
+        GtkWidget *card = wsview_make_ws_card(v, ws, 168, 96, FALSE);
+        g_signal_connect(card, "button-press-event", G_CALLBACK(on_flyout_card_press), v);
+        gtk_box_pack_start(GTK_BOX(hbox), card, FALSE, FALSE, 0);
+        if (ws && ws == cur) active_card = card;
+    }
+
+    GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(sc), TRUE);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sc), TRUE);
+    /* fixed width, but never wider than the screen it has to sit on */
+    gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(sc),
+        CLAMP(wsview_monitor_width(v) - 260, 200, 900));
+    gtk_widget_add_events(sc, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
+    g_signal_connect(sc, "scroll-event", G_CALLBACK(on_wsview_hscroll), NULL);
+    gtk_container_add(GTK_CONTAINER(sc), hbox);
+    gtk_box_pack_start(GTK_BOX(outer), sc, TRUE, TRUE, 0);
+
+    GtkWidget *add = wsview_make_new_card(v, 168, 96, _("New workspace"));
+    g_object_set_data(G_OBJECT(add), "new-ws", GINT_TO_POINTER(1));
+    g_signal_connect(add, "button-press-event", G_CALLBACK(on_flyout_card_press), v);
+    gtk_box_pack_end(GTK_BOX(outer), add, FALSE, FALSE, 0);
+
+    gtk_container_add(GTK_CONTAINER(win), outer);
+
+    v->flyout = win;
+    gtk_widget_show_all(v->flyout);
+    shell_reposition_popup_window(GTK_TOGGLE_BUTTON(v->btn), v->flyout);
+    if (active_card) wsview_scroll_to_card(sc, active_card);
+}
+
+static gboolean wsview_hover_tick(gpointer data) {
+    WsView *v = data;
+    v->hover_id = 0;
+    if (!v->shell || !v->shell->ws_view_enabled || !v->shell->ws_view_hover) return G_SOURCE_REMOVE;
+    if (v->overlay && gtk_widget_get_visible(v->overlay)) return G_SOURCE_REMOVE;
+    wsview_flyout_build(v);
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean on_view_btn_enter(GtkWidget *w, GdkEventCrossing *ev, WsView *v) {
+    (void)w;
+    if (ev->detail == GDK_NOTIFY_INFERIOR) return FALSE;
+    if (v->leave_id) { g_source_remove(v->leave_id); v->leave_id = 0; }
+    /* a flyout closed by a click elsewhere is still around, hidden: drop it */
+    if (v->flyout && !gtk_widget_get_visible(v->flyout)) {
+        g_object_set_data(G_OBJECT(v->flyout), "toggle-btn", NULL);
+        gtk_widget_destroy(v->flyout);
+        v->flyout = NULL;
+    }
+    if (!v->shell || !v->shell->ws_view_enabled || !v->shell->ws_view_hover) return FALSE;
+    if (v->overlay && gtk_widget_get_visible(v->overlay)) return FALSE;
+    if (!v->hover_id && !v->flyout)
+        v->hover_id = g_timeout_add(MAX(50, v->shell->ws_view_delay_ms), wsview_hover_tick, v);
+    return FALSE;
+}
+
+static gboolean on_view_btn_leave(GtkWidget *w, GdkEventCrossing *ev, WsView *v) {
+    (void)w;
+    if (ev->detail == GDK_NOTIFY_INFERIOR) return FALSE;
+    if (v->hover_id) { g_source_remove(v->hover_id); v->hover_id = 0; }
+    if (v->flyout && !v->leave_id)
+        v->leave_id = g_timeout_add(260, wsview_flyout_hide_tick, v);
+    return FALSE;
+}
+
+/* ------------------------------------------------------------------ */
+/* full overview: backdrop, window grid, workspace strip               */
+/* ------------------------------------------------------------------ */
+static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectangle *out) {
+    GdkDisplay *display = gdk_display_get_default();
+    GdkMonitor *monitor = NULL;
+    gint wx = 0, wy = 0;
+    if (btn && gtk_widget_get_window(btn)) {
+        gdk_window_get_origin(gtk_widget_get_window(btn), &wx, &wy);
+        monitor = gdk_display_get_monitor_at_point(display, wx, wy);
+    }
+    if (!monitor) monitor = gdk_display_get_primary_monitor(display);
+    if (!monitor) {
+        *out = (GdkRectangle){ 0, 0, 1280, 720 };
+        return;
+    }
+
+    GdkRectangle geom;
+    gdk_monitor_get_geometry(monitor, &geom);
+    if (g_wsview) g_wsview->mon_geom = geom;
+
+    gint top = geom.y, bottom = geom.y + geom.height;
+    gint left = geom.x, right = geom.x + geom.width;
+
+    if (shell && shell->plugin) {
+        gint panel_size = xfce_panel_plugin_get_size(shell->plugin);
+        if (panel_size < 20) panel_size = (shell->mode == LAYOUT_MACOS) ? 28 : 42;
+        GtkWidget *panel_top = gtk_widget_get_toplevel(GTK_WIDGET(shell->plugin));
+        if (GTK_IS_WIDGET(panel_top) && gtk_widget_get_window(panel_top)) {
+            gint px = 0, py = 0;
+            gdk_window_get_origin(gtk_widget_get_window(panel_top), &px, &py);
+            (void)px;
+            gint ph = MAX(gtk_widget_get_allocated_height(panel_top), panel_size);
+            if (py <= geom.y + geom.height / 2) top = MAX(top, py + ph);
+            else bottom = MIN(bottom, py);
+        } else if (shell->mode == LAYOUT_MACOS) {
+            top = MAX(top, geom.y + panel_size);
+        } else {
+            bottom = MIN(bottom, geom.y + geom.height - panel_size);
+        }
+    }
+
+    if (shell && shell->mode == LAYOUT_MACOS &&
+        GTK_IS_WIDGET(shell->dock_window) && gtk_widget_get_visible(shell->dock_window) &&
+        shell->dock_autohide == DOCK_HIDE_NEVER) {
+        gint base_icon = CLAMP(shell->dock_icon_size, 24, 64);
+        gint pad_v = CLAMP(shell->dock_pad_v, 0, 24);
+        gint edge = shell->dock_full_width ? 0 : CLAMP(shell->dock_edge_dist, 0, 64);
+        gint reserve = base_icon + pad_v * 2 + 12 + edge;
+        if (shell->dock_pos == DOCK_POS_BOTTOM) bottom = MIN(bottom, geom.y + geom.height - reserve);
+        else if (shell->dock_pos == DOCK_POS_LEFT) left = MAX(left, geom.x + reserve);
+        else if (shell->dock_pos == DOCK_POS_RIGHT) right = MIN(right, geom.x + geom.width - reserve);
+    }
+
+    out->x = left;
+    out->y = top;
+    out->width = MAX(400, right - left);
+    out->height = MAX(320, bottom - top);
+    if (g_wsview) g_wsview->view_rect = *out;
+}
+
+static gboolean on_overlay_bg_draw(GtkWidget *w, cairo_t *cr, WsView *v) {
+    gint W = gtk_widget_get_allocated_width(w), H = gtk_widget_get_allocated_height(w);
+    if (W < 4 || H < 4) return FALSE;
+    ShellPalette p;
+    shell_palette_get(v->shell, &p);
+
+    gint mw = v->mon_geom.width > 0 ? v->mon_geom.width : W;
+    gint mh = v->mon_geom.height > 0 ? v->mon_geom.height : H;
+    gint ox = 0, oy = 0;
+    if (v->overlay) {
+        ox = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(v->overlay), "fs-x")) - v->mon_geom.x;
+        oy = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(v->overlay), "fs-y")) - v->mon_geom.y;
+    }
+    WnckWorkspace *ws = v->screen ? wnck_screen_get_active_workspace(v->screen) : NULL;
+    cairo_surface_t *wall = ws ? wsview_wall_surface(v, wnck_workspace_get_number(ws), mw, mh,
+                                                     gtk_widget_get_scale_factor(w)) : NULL;
+    if (wall) {
+        cairo_save(cr);
+        cairo_translate(cr, -ox, -oy);
+        cairo_set_source_surface(cr, wall, 0, 0);
+        cairo_paint(cr);
+        cairo_restore(cr);
+    } else {
+        cairo_set_source_rgba(cr, p.bg.red, p.bg.green, p.bg.blue, 1.0);
+        cairo_paint(cr);
+    }
+    cairo_set_source_rgba(cr, 0, 0, 0, 0.14);
+    cairo_paint(cr);
+    return FALSE;
+}
+
+/* Called when the desktop channel changes: the caches are already gone, so a
+   redraw is enough to pick the new wallpaper up. */
+static void wsview_queue_wall_redraw(void) {
+    WsView *v = g_wsview;
+    if (!v) return;
+    if (GTK_IS_WIDGET(v->overlay_bg)) gtk_widget_queue_draw(v->overlay_bg);
+    GtkWidget *boxes[] = { v->strip_box, v->strip_add, v->flyout };
+    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++)
+        if (GTK_IS_WIDGET(boxes[i])) gtk_widget_queue_draw(boxes[i]);
+}
+
+static void wsview_clear_box(GtkWidget *box) {
+    if (!box) return;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(box));
+    for (GList *l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
+    g_list_free(kids);
+}
+
+/* ---- window card menu ---- */
+static gboolean wsview_menu_clear_guard(gpointer data) {
+    GtkWidget *win = data;
+    if (GTK_IS_WIDGET(win) && gtk_widget_get_visible(win)) {
+        gtk_window_present(GTK_WINDOW(win));
+        g_object_set_data(G_OBJECT(win), "context-menu-open", GINT_TO_POINTER(0));
+    }
+    return G_SOURCE_REMOVE;
+}
+static void on_wsview_menu_done(GtkMenuShell *ms, WsView *v) {
+    gtk_widget_destroy(GTK_WIDGET(ms));
+    if (v && v->overlay)
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 140, wsview_menu_clear_guard,
+                           g_object_ref(v->overlay), g_object_unref);
+}
+static void wsview_menu_guard(WsView *v) {
+    if (v->overlay)
+        g_object_set_data(G_OBJECT(v->overlay), "context-menu-open", GINT_TO_POINTER(1));
+}
+
+static void on_ctx_activate_window(GtkMenuItem *mi, gpointer d) {
+    (void)d;
+    WnckWindow *w = g_object_get_data(G_OBJECT(mi), "wnck-window");
+    if (WNCK_IS_WINDOW(w)) {
+        wnck_window_activate(w, gtk_get_current_event_time());
+        wsview_close_from_selection();
+    }
+}
+static void on_ctx_close_window(GtkMenuItem *mi, gpointer d) {
+    (void)d;
+    WnckWindow *w = g_object_get_data(G_OBJECT(mi), "wnck-window");
+    if (WNCK_IS_WINDOW(w)) wnck_window_close(w, gtk_get_current_event_time());
+}
+static void on_ctx_move_window(GtkMenuItem *mi, gpointer d) {
+    (void)d;
+    WnckWindow *w = g_object_get_data(G_OBJECT(mi), "wnck-window");
+    gint idx = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mi), "ws-index"));
+    WnckScreen *sc = w ? wnck_window_get_screen(w) : NULL;
+    WnckWorkspace *ws = sc ? wnck_screen_get_workspace(sc, idx) : NULL;
+    if (WNCK_IS_WINDOW(w) && WNCK_IS_WORKSPACE(ws)) wnck_window_move_to_workspace(w, ws);
+}
+static void on_ctx_pin_window(GtkMenuItem *mi, gpointer d) {
+    (void)d;
+    WnckWindow *w = g_object_get_data(G_OBJECT(mi), "wnck-window");
+    if (!WNCK_IS_WINDOW(w)) return;
+    if (wnck_window_is_pinned(w)) wnck_window_unpin(w);
+    else wnck_window_pin(w);
+}
+
+static void wsview_window_menu(WsView *v, WnckWindow *w, GdkEventButton *ev) {
+    if (!WNCK_IS_WINDOW(w)) return;
+    GtkWidget *menu = gtk_menu_new();
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
+
+    GtkWidget *act = gtk_menu_item_new_with_label(_("Activate"));
+    g_object_set_data_full(G_OBJECT(act), "wnck-window", g_object_ref(w), g_object_unref);
+    g_signal_connect(act, "activate", G_CALLBACK(on_ctx_activate_window), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), act);
+
+    GtkWidget *pin = gtk_menu_item_new_with_label(wnck_window_is_pinned(w)
+        ? _("Stop Showing on All Workspaces") : _("Show on All Workspaces"));
+    g_object_set_data_full(G_OBJECT(pin), "wnck-window", g_object_ref(w), g_object_unref);
+    g_signal_connect(pin, "activate", G_CALLBACK(on_ctx_pin_window), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), pin);
+
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+
+    GtkWidget *move = gtk_menu_item_new_with_label(_("Move to Workspace"));
+    GtkWidget *sub = gtk_menu_new();
+    gint n = v->screen ? wnck_screen_get_workspace_count(v->screen) : 0;
+    WnckWorkspace *cur = v->screen ? wnck_screen_get_active_workspace(v->screen) : NULL;
+    for (gint k = 0; k < n; k++) {
+        WnckWorkspace *ws = wnck_screen_get_workspace(v->screen, k);
+        if (ws == cur) continue;
+        GtkWidget *it = gtk_menu_item_new_with_label(ws ? wnck_workspace_get_name(ws) : _("Workspace"));
+        g_object_set_data_full(G_OBJECT(it), "wnck-window", g_object_ref(w), g_object_unref);
+        g_object_set_data(G_OBJECT(it), "ws-index", GINT_TO_POINTER(k));
+        g_signal_connect(it, "activate", G_CALLBACK(on_ctx_move_window), NULL);
+        gtk_menu_shell_append(GTK_MENU_SHELL(sub), it);
+    }
+    if (n <= 1) {
+        GtkWidget *none = gtk_menu_item_new_with_label(_("No other workspace"));
+        gtk_widget_set_sensitive(none, FALSE);
+        gtk_menu_shell_append(GTK_MENU_SHELL(sub), none);
+    }
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(move), sub);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), move);
+
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    GtkWidget *close = gtk_menu_item_new_with_label(_("Close Window"));
+    g_object_set_data_full(G_OBJECT(close), "wnck-window", g_object_ref(w), g_object_unref);
+    g_signal_connect(close, "activate", G_CALLBACK(on_ctx_close_window), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), close);
+
+    gtk_widget_show_all(menu);
+    wsview_menu_guard(v);
+    g_signal_connect(menu, "selection-done", G_CALLBACK(on_wsview_menu_done), v);
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)ev);
+}
+
+/* ---- window card actions ---- */
+static gboolean on_window_card_press(GtkWidget *card, GdkEventButton *ev, WsView *v) {
+    WnckWindow *w = g_object_get_data(G_OBJECT(card), "wnck-window");
+    if (!WNCK_IS_WINDOW(w)) return FALSE;
+    if (ev->type == GDK_BUTTON_PRESS && ev->button == 3) {
+        wsview_window_menu(v, w, ev);
+        return TRUE;
+    }
+    if (ev->type == GDK_BUTTON_PRESS && ev->button == 2) {
+        wnck_window_close(w, ev->time);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void on_window_card_clicked(GtkButton *btn, gpointer d) {
+    (void)d;
+    WnckWindow *w = g_object_get_data(G_OBJECT(btn), "wnck-window");
+    if (!WNCK_IS_WINDOW(w)) return;
+    wnck_window_activate(w, gtk_get_current_event_time());
+    wsview_close_from_selection();
+}
+
+/* ---- drag a window card onto a workspace card ---- */
+static void on_win_drag_begin(GtkWidget *w, GdkDragContext *ctx, WnckWindow *win) {
+    (void)w; (void)ctx;
+    if (g_drag_win) g_object_unref(g_drag_win);
+    g_drag_win = (win && WNCK_IS_WINDOW(win)) ? g_object_ref(win) : NULL;
+    if (g_wsview && g_wsview->overlay)
+        g_object_set_data(G_OBJECT(g_wsview->overlay), "context-menu-open", GINT_TO_POINTER(1));
+}
+static void on_win_drag_end(GtkWidget *w, GdkDragContext *ctx, gpointer d) {
+    (void)w; (void)ctx; (void)d;
+    if (g_drag_win) { g_object_unref(g_drag_win); g_drag_win = NULL; }
+    if (g_wsview && g_wsview->overlay)
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 140, wsview_menu_clear_guard,
+                           g_object_ref(g_wsview->overlay), g_object_unref);
+}
+static void on_ws_drop(GtkWidget *w, GdkDragContext *ctx, gint x, gint y,
+                       GtkSelectionData *data, guint info, guint time, WsView *v) {
+    (void)x; (void)y; (void)data; (void)info;
+    WnckWorkspace *ws = g_object_get_data(G_OBJECT(w), "wnck-ws");
+    gboolean ok = (g_drag_win && WNCK_IS_WINDOW(g_drag_win) && WNCK_IS_WORKSPACE(ws));
+    if (ok) {
+        wnck_window_move_to_workspace(g_drag_win, ws);
+        wsview_hold(v, 250);
+    }
+    gtk_drag_finish(ctx, ok, FALSE, time);
+}
+
+/* ---- workspace strip camera ---- */
+static void wsview_item_set_ws(GtkWidget *item, WnckWorkspace *ws) {
+    if (WNCK_IS_WORKSPACE(ws))
+        g_object_set_data_full(G_OBJECT(item), "wnck-ws", g_object_ref(ws), g_object_unref);
+}
+
+static void on_ctx_switch_ws(GtkMenuItem *mi, WsView *v) {
+    WnckWorkspace *ws = g_object_get_data(G_OBJECT(mi), "wnck-ws");
+    if (WNCK_IS_WORKSPACE(ws)) {
+        wsview_hold(v, 350);
+        wnck_workspace_activate(ws, gtk_get_current_event_time());
+    }
+}
+static void on_ctx_new_ws(GtkMenuItem *mi, WsView *v) { (void)mi; wsview_create_workspace(v); }
+static void on_ctx_remove_last_ws(GtkMenuItem *mi, WsView *v) {
+    (void)mi;
+    if (!v->screen) return;
+    gint n = wnck_screen_get_workspace_count(v->screen);
+    if (n > 1) {
+        wnck_screen_change_workspace_count(v->screen, n - 1);
+        wsview_hold(v, 250);
+    }
+}
+static guint g_rename_id = 0;
+
+typedef struct {
+    GtkWidget     *overlay;
+    WnckWorkspace *ws;
+} WsRenameCtx;
+
+static void wsrename_ctx_free(gpointer data) {
+    WsRenameCtx *rc = data;
+    if (rc->overlay) g_object_unref(rc->overlay);
+    if (rc->ws) g_object_unref(rc->ws);
+    g_free(rc);
+}
+
+/* Opened a moment after the menu has closed, so the menu's focus restore does
+   not run while the modal dialog has the focus. */
+static gboolean wsrename_open_dialog(gpointer data) {
+    WsRenameCtx *rc = data;
+    g_rename_id = 0;
+    WnckWorkspace *ws = rc->ws;
+    GtkWidget *parent = (rc->overlay && GTK_IS_WIDGET(rc->overlay) &&
+                         gtk_widget_get_visible(rc->overlay)) ? rc->overlay : NULL;
+    if (!WNCK_IS_WORKSPACE(ws)) return G_SOURCE_REMOVE;
+    if (parent) g_object_set_data(G_OBJECT(parent), "context-menu-open", GINT_TO_POINTER(1));
+
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Rename Workspace"),
+        parent ? GTK_WINDOW(parent) : NULL,
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        _("_Cancel"), GTK_RESPONSE_CANCEL,
+        _("_Rename"), GTK_RESPONSE_ACCEPT, NULL);
+    GtkWidget *entry = gtk_entry_new();
+    const gchar *cur = wnck_workspace_get_name(ws);
+    gtk_entry_set_text(GTK_ENTRY(entry), cur ? cur : "");
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_ACCEPT);
+    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), entry);
+    gtk_widget_show_all(dlg);
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT)
+        wnck_workspace_change_name(ws, gtk_entry_get_text(GTK_ENTRY(entry)));
+    gtk_widget_destroy(dlg);
+
+    if (parent && GTK_IS_WIDGET(parent)) {
+        if (gtk_widget_get_visible(parent)) {
+            shell_popup_cancel_close(parent);
+            gtk_window_present(GTK_WINDOW(parent));
+        }
+        g_timeout_add_full(G_PRIORITY_DEFAULT, 140, wsview_menu_clear_guard,
+                           g_object_ref(parent), g_object_unref);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void on_ctx_rename_ws(GtkMenuItem *mi, WsView *v) {
+    WnckWorkspace *ws = g_object_get_data(G_OBJECT(mi), "wnck-ws");
+    if (!WNCK_IS_WORKSPACE(ws) || !v->overlay) return;
+    if (g_rename_id) { g_source_remove(g_rename_id); g_rename_id = 0; }
+    WsRenameCtx *rc = g_new0(WsRenameCtx, 1);
+    rc->overlay = g_object_ref(v->overlay);
+    rc->ws = g_object_ref(ws);
+    g_rename_id = g_timeout_add_full(G_PRIORITY_DEFAULT, 260, wsrename_open_dialog,
+                                     rc, wsrename_ctx_free);
+}
+static void on_ctx_desktop_settings(GtkMenuItem *mi, gpointer d) {
+    (void)mi; (void)d;
+    g_spawn_command_line_async("xfdesktop-settings", NULL);
+}
+
+static gboolean on_strip_card_press(GtkWidget *card, GdkEventButton *ev, WsView *v) {
+    WnckWorkspace *ws = g_object_get_data(G_OBJECT(card), "wnck-ws");
+    if (!WNCK_IS_WORKSPACE(ws)) return FALSE;
+
+    if (ev->type == GDK_BUTTON_PRESS && ev->button == 1) {
+        if (ws != wnck_screen_get_active_workspace(v->screen)) {
+            wsview_hold(v, 350);
+            wnck_workspace_activate(ws, ev->time);
+        }
+        return TRUE;
+    }
+    if (ev->type == GDK_BUTTON_PRESS && ev->button == 3) {
+        gint n = wnck_screen_get_workspace_count(v->screen);
+        GtkWidget *menu = gtk_menu_new();
+        gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+        gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
+
+        GtkWidget *sw = gtk_menu_item_new_with_label(_("Switch to This Workspace"));
+        wsview_item_set_ws(sw, ws);
+        g_signal_connect(sw, "activate", G_CALLBACK(on_ctx_switch_ws), v);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), sw);
+
+        GtkWidget *rn = gtk_menu_item_new_with_label(_("Rename Workspace…"));
+        wsview_item_set_ws(rn, ws);
+        g_signal_connect(rn, "activate", G_CALLBACK(on_ctx_rename_ws), v);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), rn);
+
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+
+        GtkWidget *neww = gtk_menu_item_new_with_label(_("New Workspace"));
+        g_signal_connect(neww, "activate", G_CALLBACK(on_ctx_new_ws), v);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), neww);
+
+        if (n > 1) {
+            GtkWidget *rm = gtk_menu_item_new_with_label(_("Remove Last Workspace"));
+            g_signal_connect(rm, "activate", G_CALLBACK(on_ctx_remove_last_ws), v);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), rm);
+        }
+
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+        GtkWidget *bg = gtk_menu_item_new_with_label(_("Desktop Background Settings…"));
+        g_signal_connect(bg, "activate", G_CALLBACK(on_ctx_desktop_settings), NULL);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), bg);
+
+        gtk_widget_show_all(menu);
+        wsview_menu_guard(v);
+        g_signal_connect(menu, "selection-done", G_CALLBACK(on_wsview_menu_done), v);
+        gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)ev);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* ------------------------------------------------------------------ */
+/* grid build                                                          */
+/* ------------------------------------------------------------------ */
+static gboolean wsview_win_on(WnckWindow *w, WnckWorkspace *ws) {
+    return wnck_window_get_window_type(w) == WNCK_WINDOW_NORMAL &&
+           !wnck_window_is_skip_tasklist(w) &&
+           wnck_window_is_on_workspace(w, ws);
+}
+
+static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
+    gint cw = v->card_w > 0 ? v->card_w : 250;
+    gint ch = v->card_h > 0 ? v->card_h : 180;
+    gint tw = MAX(80, cw - 16);          /* room for the card's padding */
+    gint th = MAX(60, ch - 46);          /* room for the header row */
+
+    GtkWidget *btn = gtk_button_new();
+    gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
+    /* The flow box moves its cursor to the GtkFlowBoxChild, so a focusable button
+       inside it would make every card two stops: one press to reach the child (no
+       focus ring, since the ring is on the child) and another to reach the button.
+       A button that cannot be focused still emits "clicked". */
+    gtk_widget_set_can_focus(btn, FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(btn), "wsview-window-card");
+    gtk_widget_set_size_request(btn, cw, ch);
+    g_object_set_data_full(G_OBJECT(btn), "wnck-window", g_object_ref(w), g_object_unref);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 7);
+
+    /* header: icon + title */
+    GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    GdkPixbuf *mini = wnck_window_get_mini_icon(w);
+    if (mini) {
+        GdkPixbuf *sc = gdk_pixbuf_scale_simple(mini, 18, 18, GDK_INTERP_BILINEAR);
+        if (sc) { gtk_box_pack_start(GTK_BOX(hdr), gtk_image_new_from_pixbuf(sc), FALSE, FALSE, 0); g_object_unref(sc); }
+    }
+    const gchar *title = wnck_window_get_name(w);
+    GtkWidget *lbl = gtk_label_new(title ? title : _("Window"));
+    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(lbl), 28);
+    gtk_box_pack_start(GTK_BOX(hdr), lbl, TRUE, TRUE, 0);
+    g_object_set_data(G_OBJECT(btn), "title-label", lbl);
+
+    /* body: live picture, cached last picture if minimized, or the window icon */
+    GdkPixbuf *shot = wsview_capture(w, tw, th);
+    if (shot) {
+        g_object_set_data_full(G_OBJECT(w), "wsview-last-shot", g_object_ref(shot), g_object_unref);
+    } else {
+        GdkPixbuf *cached = g_object_get_data(G_OBJECT(w), "wsview-last-shot");
+        if (GDK_IS_PIXBUF(cached)) shot = g_object_ref(cached);
+    }
+    GtkWidget *body;
+    GtkWidget *img = NULL;
+    if (shot) {
+        img = gtk_image_new_from_pixbuf(shot);
+        g_object_unref(shot);
+        body = img;
+    } else {
+        GtkWidget *fb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+        GdkPixbuf *ic = wnck_window_get_icon(w);
+        GtkWidget *iw = NULL;
+        if (ic) {
+            GdkPixbuf *sc = gdk_pixbuf_scale_simple(ic, 48, 48, GDK_INTERP_BILINEAR);
+            if (sc) { iw = gtk_image_new_from_pixbuf(sc); g_object_unref(sc); }
+        }
+        if (!iw) iw = gtk_image_new_from_icon_name("application-x-executable", GTK_ICON_SIZE_DIALOG);
+        gtk_box_pack_start(GTK_BOX(fb), iw, TRUE, TRUE, 0);
+        if (wnck_window_is_minimized(w)) {
+            GtkWidget *m = gtk_label_new(_("Minimized"));
+            gtk_style_context_add_class(gtk_widget_get_style_context(m), "dim-label");
+            gtk_box_pack_start(GTK_BOX(fb), m, FALSE, FALSE, 0);
+        }
+        body = fb;
+    }
+    if (img) {
+        g_object_set_data(G_OBJECT(btn), "thumb-image", img);
+        g_object_set_data(G_OBJECT(btn), "thumb-w", GINT_TO_POINTER(tw));
+        g_object_set_data(G_OBJECT(btn), "thumb-h", GINT_TO_POINTER(th));
+    }
+
+    gtk_box_pack_start(GTK_BOX(box), hdr, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), body, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(btn), box);
+
+    g_signal_connect_object(w, "workspace-changed", G_CALLBACK(on_wsview_obj_changed),
+                            G_OBJECT(btn), 0);
+    g_signal_connect(btn, "clicked", G_CALLBACK(on_window_card_clicked), v);
+    g_signal_connect(btn, "button-press-event", G_CALLBACK(on_window_card_press), v);
+
+    gtk_drag_source_set(btn, GDK_BUTTON1_MASK, g_ws_drag_targets, 1, GDK_ACTION_MOVE);
+    g_signal_connect(btn, "drag-begin", G_CALLBACK(on_win_drag_begin), w);
+    g_signal_connect(btn, "drag-end", G_CALLBACK(on_win_drag_end), NULL);
+    GdkPixbuf *di = wnck_window_get_mini_icon(w);
+    if (di) gtk_drag_source_set_icon_pixbuf(btn, di);
+    return btn;
+}
+
+/* The windows the grid should show, topmost first. Borrowed pointers. */
+static GList *wsview_grid_windows(WsView *v) {
+    WnckWorkspace *ws = v->screen ? wnck_screen_get_active_workspace(v->screen) : NULL;
+    if (!ws) return NULL;
+    GList *out = NULL;
+    for (GList *l = wnck_screen_get_windows_stacked(v->screen); l; l = l->next) {
+        WnckWindow *w = l->data;
+        if (wsview_win_on(w, ws)) out = g_list_prepend(out, w);   /* reverses: topmost first */
+    }
+    return out;
+}
+
+/* The card widget inside a flow box child, or the child itself if it is bare. */
+static GtkWidget *wsview_card_of(GtkWidget *child) {
+    if (GTK_IS_FLOW_BOX_CHILD(child)) {
+        GtkWidget *inner = gtk_bin_get_child(GTK_BIN(child));
+        if (GTK_IS_WIDGET(inner)) return inner;
+    }
+    return child;
+}
+
+/* TRUE when the grid already holds exactly these windows, in this order. */
+static gboolean wsview_grid_matches(WsView *v, GList *want) {
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
+    GList *k = kids, *l = want;
+    gboolean same = TRUE;
+    for (; same && (k || l); k = k ? k->next : NULL, l = l ? l->next : NULL) {
+        if (!k || !l) { same = FALSE; break; }
+        GtkWidget *card = wsview_card_of(GTK_WIDGET(k->data));
+        if (g_object_get_data(G_OBJECT(card), "wnck-window") != l->data) same = FALSE;
+    }
+    g_list_free(kids);
+    return same;
+}
+
+/* Titles change without the window list changing, so refresh them in place. */
+static void wsview_grid_refresh_titles(WsView *v) {
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
+    for (GList *k = kids; k; k = k->next) {
+        GtkWidget *card = wsview_card_of(GTK_WIDGET(k->data));
+        GtkWidget *lbl = g_object_get_data(G_OBJECT(card), "title-label");
+        WnckWindow *w = g_object_get_data(G_OBJECT(card), "wnck-window");
+        if (!GTK_IS_LABEL(lbl) || !WNCK_IS_WINDOW(w)) continue;
+        const gchar *name = wnck_window_get_name(w);
+        const gchar *shown = gtk_label_get_text(GTK_LABEL(lbl));
+        if (g_strcmp0(name ? name : _("Window"), shown) != 0)
+            gtk_label_set_text(GTK_LABEL(lbl), name ? name : _("Window"));
+    }
+    g_list_free(kids);
+}
+
+/* Columns and card size from the area the overview actually covers and how many
+   windows there are, so few windows give big cards and a large screen is used. */
+static void wsview_pick_card_size(WsView *v, gint n) {
+    gint rw = v->view_rect.width  > 0 ? v->view_rect.width  : 1280;
+    gint rh = v->view_rect.height > 0 ? v->view_rect.height : 720;
+    /* The grid scrolls vertically, and on a theme without overlay scrollbars the bar
+       takes real width. Without this allowance a row can come out a couple of pixels
+       too wide, the flow box quietly drops to one column fewer, and the extra row it
+       needs then does not fit the height either. */
+    gint avail_w = MAX(320, rw - 48 - 20);             /* content border + scrollbar */
+    gint avail_h = MAX(200, rh - 48 - 62 - 150);       /* title row + workspace strip */
+    if (n < 1) n = 1;
+
+    gint best_cols = 0, best_w = 0, best_h = 0;
+    for (gint cols = 1; cols <= MIN(n, 6); cols++) {
+        gint rows = (n + cols - 1) / cols;
+        gint cw = (avail_w - (cols - 1) * 12) / cols;
+        gint chh = (avail_h - (rows - 1) * 12) / rows;
+        if (cw < 170 || chh < 130) continue;
+        /* keep the card near 7:5 whichever dimension is the tighter one */
+        gint w = MIN(cw, (gint)(chh * 1.45));
+        gint h = MIN(chh, (gint)(cw / 1.45));
+        if (w * h > best_w * best_h) { best_w = w; best_h = h; best_cols = cols; }
+    }
+    if (best_cols == 0) {                              /* more windows than fit: scroll */
+        best_cols = MIN(n, 6);
+        best_w = 200;
+        best_h = 150;
+    }
+    v->card_w = CLAMP(best_w, 170, 520);
+    v->card_h = CLAMP(best_h, 130, 380);
+
+    /* The clamp above must never push a row past the width we have, or the column
+       count we just chose is not the one the flow box will use. */
+    gint fits = (avail_w - (best_cols - 1) * 12) / MAX(1, best_cols);
+    if (v->card_w > fits) v->card_w = MAX(120, fits);
+
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(v->grid_flow), MAX(1, best_cols));
+}
+
+/* The window whose card holds the keyboard focus, so a rebuild can hand it back. */
+static void wsview_remember_focus(WsView *v) {
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
+    gint idx = 0;
+    for (GList *k = kids; k; k = k->next, idx++) {
+        if (!gtk_widget_has_focus(GTK_WIDGET(k->data))) continue;
+        WnckWindow *w = g_object_get_data(G_OBJECT(wsview_card_of(GTK_WIDGET(k->data))), "wnck-window");
+        if (WNCK_IS_WINDOW(w)) v->kb_focus_xid = wnck_window_get_xid(w);
+        v->grid_last_idx = idx;
+        break;
+    }
+    g_list_free(kids);
+}
+
+static void wsview_rebuild_grid(WsView *v) {
+    if (!v->grid_flow || !v->screen) return;
+
+    GList *wins = wsview_grid_windows(v);
+    gint n = (gint)g_list_length(wins);
+
+    /* A raise or a focus change does not alter which windows exist. Rebuilding the
+       cards for those would throw away the keyboard focus and re-capture every
+       thumbnail, so keep what is there and only freshen the titles. */
+    if (!v->force_grid && n > 0 && wsview_grid_matches(v, wins)) {
+        wsview_grid_refresh_titles(v);
+        g_list_free(wins);
+        return;
+    }
+    v->force_grid = FALSE;
+
+    wsview_remember_focus(v);
+    wsview_clear_box(v->grid_flow);
+    wsview_pick_card_size(v, n);
+
+    for (GList *l = wins; l; l = l->next)
+        gtk_flow_box_insert(GTK_FLOW_BOX(v->grid_flow), wsview_make_window_card(v, l->data), -1);
+    g_list_free(wins);
+
+    if (n == 0) {
+        GtkWidget *empty = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+        gtk_widget_set_size_request(empty, 300, 140);
+        GtkWidget *ic = gtk_image_new_from_icon_name("window-new-symbolic", GTK_ICON_SIZE_DIALOG);
+        GtkWidget *lb = gtk_label_new(_("No open windows on this workspace"));
+        wsview_white(lb, 0.85);
+        gtk_box_pack_start(GTK_BOX(empty), ic, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(empty), lb, FALSE, FALSE, 0);
+        gtk_flow_box_insert(GTK_FLOW_BOX(v->grid_flow), empty, -1);
+    }
+
+    if (v->sub_lbl) {
+        gchar *txt = g_strdup_printf(ngettext("%d window", "%d windows", n), n);
+        gtk_label_set_text(GTK_LABEL(v->sub_lbl), txt);
+        g_free(txt);
+    }
+    gtk_widget_show_all(v->grid_flow);
+
+    if (v->kb_focus_xid) {
+        WnckWindow *prev = wsview_window_by_xid(v, v->kb_focus_xid);
+        v->kb_focus_xid = 0;
+        if (prev) wsview_focus_window_card(v, prev);
+    }
+}
+
+static void wsview_rebuild_strip(WsView *v) {
+    if (!v->strip_box || !v->screen) return;
+    gboolean had_focus = wsview_focus_in_strip(v);
+    wsview_clear_box(v->strip_box);
+    v->strip_active = NULL;
+    WnckWorkspace *cur = wnck_screen_get_active_workspace(v->screen);
+    gint n = wnck_screen_get_workspace_count(v->screen);
+    for (gint k = 0; k < n && k < WSVIEW_MAX_WORKSPACES; k++) {
+        WnckWorkspace *ws = wnck_screen_get_workspace(v->screen, k);
+        GtkWidget *card = wsview_make_ws_card(v, ws, 150, 84, TRUE);
+        g_signal_connect(card, "button-press-event", G_CALLBACK(on_strip_card_press), v);
+        gtk_drag_dest_set(card, GTK_DEST_DEFAULT_ALL, g_ws_drag_targets, 1, GDK_ACTION_MOVE);
+        g_signal_connect(card, "drag-data-received", G_CALLBACK(on_ws_drop), v);
+        gtk_box_pack_start(GTK_BOX(v->strip_box), card, FALSE, FALSE, 0);
+        if (ws && ws == cur) v->strip_active = card;
+    }
+    gtk_widget_show_all(v->strip_box);
+    if (v->strip_active) {
+        wsview_scroll_to_card(v->strip_scroll, v->strip_active);
+        if (had_focus) gtk_widget_grab_focus(v->strip_active);
+    }
+}
+
+static void wsview_rebuild(WsView *v) {
+    if (!v->overlay) return;
+    if (v->screen) wnck_screen_force_update(v->screen);
+    wsview_rebuild_grid(v);
+    wsview_rebuild_strip(v);
+    if (v->title_lbl && v->screen) {
+        WnckWorkspace *ws = wnck_screen_get_active_workspace(v->screen);
+        gtk_label_set_text(GTK_LABEL(v->title_lbl),
+                           ws ? wnck_workspace_get_name(ws) : _("Workspace"));
+    }
+    if (v->overlay_bg) gtk_widget_queue_draw(v->overlay_bg);
+}
+
+static gboolean wsview_refresh_tick(gpointer data) {
+    WsView *v = data;
+    v->refresh_id = 0;
+    wsview_rebuild(v);
+    return G_SOURCE_REMOVE;
+}
+static void wsview_schedule_refresh(WsView *v, guint ms) {
+    if (!v || !v->overlay || !gtk_widget_get_visible(v->overlay)) return;
+    if (v->refresh_id) return;
+    v->refresh_id = g_timeout_add(ms, wsview_refresh_tick, v);
+}
+
+/* refresh only the pictures, keeping keyboard focus and open menus intact */
+static gboolean wsview_live_tick(gpointer data) {
+    WsView *v = data;
+    v->live_id = 0;
+    if (!v->shell || !v->shell->ws_view_live ||
+        !v->overlay || !gtk_widget_get_visible(v->overlay)) return G_SOURCE_REMOVE;
+
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *card = GTK_WIDGET(l->data);
+        if (GTK_IS_FLOW_BOX_CHILD(card)) card = gtk_bin_get_child(GTK_BIN(card));
+        if (!GTK_IS_WIDGET(card)) continue;
+        GtkWidget *img = g_object_get_data(G_OBJECT(card), "thumb-image");
+        WnckWindow *w = g_object_get_data(G_OBJECT(card), "wnck-window");
+        if (!GTK_IS_IMAGE(img) || !WNCK_IS_WINDOW(w)) continue;
+        gint tw = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(card), "thumb-w"));
+        gint th = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(card), "thumb-h"));
+        GdkPixbuf *shot = wsview_capture(w, tw > 0 ? tw : 230, th > 0 ? th : 128);
+        if (shot) {
+            g_object_set_data_full(G_OBJECT(w), "wsview-last-shot", g_object_ref(shot), g_object_unref);
+            gtk_image_set_from_pixbuf(GTK_IMAGE(img), shot);
+            g_object_unref(shot);
+        }
+    }
+    g_list_free(kids);
+
+    v->live_id = g_timeout_add(1000, wsview_live_tick, v);
+    return G_SOURCE_REMOVE;
+}
+
+/* ------------------------------------------------------------------ */
+/* keyboard navigation                                                 */
+/* ------------------------------------------------------------------ */
+static WnckWindow *wsview_window_by_xid(WsView *v, gulong xid) {
+    if (!v->screen || xid == 0) return NULL;
+    for (GList *l = wnck_screen_get_windows(v->screen); l; l = l->next) {
+        WnckWindow *w = l->data;
+        if (WNCK_IS_WINDOW(w) && wnck_window_get_xid(w) == xid) return w;
+    }
+    return NULL;
+}
+
+/* The flow box child holding a widget - the other way round from wsview_card_of. */
+static GtkWidget *wsview_child_of(GtkWidget *w) {
+    while (GTK_IS_WIDGET(w) && !GTK_IS_FLOW_BOX_CHILD(w)) w = gtk_widget_get_parent(w);
+    return (w && GTK_IS_FLOW_BOX_CHILD(w)) ? w : NULL;
+}
+
+static GList *wsview_grid_children(WsView *v) {
+    return v->grid_flow ? gtk_container_get_children(GTK_CONTAINER(v->grid_flow)) : NULL;
+}
+
+/* Cards on the first row, read from the real allocations rather than from the
+   column count we asked for, which the flow box is free to undershoot. */
+static gint wsview_grid_cols(GList *kids) {
+    if (!kids) return 1;
+    GtkAllocation a0;
+    gtk_widget_get_allocation(GTK_WIDGET(kids->data), &a0);
+    gint cols = 0;
+    for (GList *k = kids; k; k = k->next) {
+        GtkAllocation a;
+        gtk_widget_get_allocation(GTK_WIDGET(k->data), &a);
+        if (a.y != a0.y) break;
+        cols++;
+    }
+    return MAX(1, cols);
+}
+
+static gboolean wsview_focus_grid_index(WsView *v, gint idx) {
+    GList *kids = wsview_grid_children(v);
+    gint n = (gint)g_list_length(kids);
+    if (n > 0) {
+        idx = CLAMP(idx, 0, n - 1);
+        gtk_widget_grab_focus(GTK_WIDGET(g_list_nth_data(kids, idx)));
+        v->grid_last_idx = idx;
+    }
+    g_list_free(kids);
+    return n > 0;
+}
+
+/* Move the grid cursor. GtkFlowBox's own arrows stop at the end of a row and then
+   hand the focus out of the grid entirely, which is why this does it by index.
+   Returns FALSE only when a downward step runs off the last row - the caller
+   turns that into a move to the workspace strip. */
+static gboolean wsview_grid_move(WsView *v, gint dx, gint dy) {
+    GList *kids = wsview_grid_children(v);
+    gint n = (gint)g_list_length(kids);
+    if (n < 1) { g_list_free(kids); return TRUE; }
+
+    gint cols = wsview_grid_cols(kids);
+    GtkWidget *cur = wsview_child_of(wsview_focus_widget(v));
+    gint idx = cur ? g_list_index(kids, cur) : -1;
+    if (idx < 0) idx = CLAMP(v->grid_last_idx, 0, n - 1);
+
+    gboolean ok = TRUE;
+    gint tgt = idx;
+    if (dx) {
+        tgt = idx + dx;                         /* runs on into the next row, as a list */
+    } else if (dy > 0) {
+        if (idx / cols >= (n - 1) / cols) ok = FALSE;   /* already on the last row */
+        else tgt = MIN(idx + cols, n - 1);      /* a short last row still catches it */
+    } else if (dy < 0) {
+        tgt = idx - cols;
+    }
+
+    if (ok) {
+        tgt = CLAMP(tgt, 0, n - 1);
+        gtk_widget_grab_focus(GTK_WIDGET(g_list_nth_data(kids, tgt)));
+        v->grid_last_idx = tgt;
+    }
+    g_list_free(kids);
+    return ok;
+}
+
+/* Focus the card of one window, or the first card when that window is gone. */
+static gboolean wsview_focus_window_card(WsView *v, WnckWindow *target) {
+    if (!v->grid_flow) return FALSE;
+    GList *kids = wsview_grid_children(v);
+    gint idx = 0, first = -1, want = -1;
+    for (GList *k = kids; k; k = k->next, idx++) {
+        WnckWindow *w = g_object_get_data(G_OBJECT(wsview_card_of(GTK_WIDGET(k->data))), "wnck-window");
+        if (!WNCK_IS_WINDOW(w)) continue;
+        if (first < 0) first = idx;
+        if (target && w == target) { want = idx; break; }
+    }
+    g_list_free(kids);
+    gint pick = want >= 0 ? want : first;
+    return pick >= 0 ? wsview_focus_grid_index(v, pick) : FALSE;
+}
+
+/* Start on the window you were just using, as Task View does. The active window is
+   read when the overview opens, not here: by now the window manager has usually
+   made the overview itself the active window. */
+static void wsview_focus_initial(WsView *v) {
+    WnckWindow *act = wsview_window_by_xid(v, v->open_focus_xid);
+    if (!wsview_focus_window_card(v, act) && v->strip_active)
+        gtk_widget_grab_focus(v->strip_active);
+}
+
+/* Cards in the strip, left to right, with the pinned New-workspace tile last. */
+static GList *wsview_strip_targets(WsView *v) {
+    GList *out = v->strip_box ? gtk_container_get_children(GTK_CONTAINER(v->strip_box)) : NULL;
+    if (GTK_IS_WIDGET(v->strip_add)) out = g_list_append(out, v->strip_add);
+    return out;
+}
+
+static GtkWidget *wsview_focus_widget(WsView *v) {
+    if (!v->overlay || !GTK_IS_WINDOW(v->overlay)) return NULL;
+    return gtk_window_get_focus(GTK_WINDOW(v->overlay));
+}
+
+static gboolean wsview_focus_in_strip(WsView *v) {
+    GtkWidget *f = wsview_focus_widget(v);
+    if (!GTK_IS_WIDGET(f)) return FALSE;
+    GList *t = wsview_strip_targets(v);
+    gboolean hit = (g_list_find(t, f) != NULL);
+    g_list_free(t);
+    return hit;
+}
+
+static void wsview_focus_strip(WsView *v) {
+    GtkWidget *pick = v->strip_active;
+    if (!GTK_IS_WIDGET(pick)) {
+        GList *t = wsview_strip_targets(v);
+        if (t) pick = GTK_WIDGET(t->data);
+        g_list_free(t);
+    }
+    if (GTK_IS_WIDGET(pick)) {
+        gtk_widget_grab_focus(pick);
+        wsview_scroll_to_card(v->strip_scroll, pick);
+    }
+}
+
+static void wsview_strip_step(WsView *v, gint dir) {
+    GList *t = wsview_strip_targets(v);
+    GtkWidget *f = wsview_focus_widget(v);
+    GList *at = g_list_find(t, f);
+    GList *to = at ? (dir < 0 ? at->prev : at->next) : t;
+    if (to) {
+        gtk_widget_grab_focus(GTK_WIDGET(to->data));
+        wsview_scroll_to_card(v->strip_scroll, GTK_WIDGET(to->data));
+    }
+    g_list_free(t);
+}
+
+/* Enter on a strip card switches workspace; on the pinned tile it adds one. */
+static void wsview_strip_activate(WsView *v) {
+    GtkWidget *f = wsview_focus_widget(v);
+    if (!GTK_IS_WIDGET(f)) return;
+    if (f == v->strip_add) { wsview_create_workspace(v); return; }
+    WnckWorkspace *ws = g_object_get_data(G_OBJECT(f), "wnck-ws");
+    if (WNCK_IS_WORKSPACE(ws) && ws != wnck_screen_get_active_workspace(v->screen)) {
+        wsview_hold(v, 350);
+        wnck_workspace_activate(ws, gtk_get_current_event_time());
+    }
+}
+
+/* The window whose card has the focus, if any. */
+static WnckWindow *wsview_focused_window(WsView *v) {
+    GtkWidget *child = wsview_child_of(wsview_focus_widget(v));
+    if (!child) return NULL;
+    WnckWindow *w = g_object_get_data(G_OBJECT(wsview_card_of(child)), "wnck-window");
+    return WNCK_IS_WINDOW(w) ? w : NULL;
+}
+
+/* Connected before the window's default handler, so the keys taken here never
+   reach GtkWindow's own Tab and arrow focus bindings. Everything else is passed
+   on, which leaves the flow box's arrow navigation and the popup's Escape alone. */
+static gboolean on_wsview_key_press(GtkWidget *win, GdkEventKey *ev, WsView *v) {
+    (void)win;
+    gboolean ctrl = (ev->state & GDK_CONTROL_MASK) != 0;
+    gboolean in_strip = wsview_focus_in_strip(v);
+
+    switch (ev->keyval) {
+        case GDK_KEY_Tab:
+        case GDK_KEY_ISO_Left_Tab:
+            if (in_strip) {
+                if (!wsview_focus_grid_index(v, v->grid_last_idx)) wsview_focus_strip(v);
+            } else {
+                wsview_focus_strip(v);
+            }
+            return TRUE;
+
+        case GDK_KEY_Delete:
+        case GDK_KEY_KP_Delete: {
+            WnckWindow *w = wsview_focused_window(v);
+            if (!w) return FALSE;
+            wnck_window_close(w, ev->time);
+            return TRUE;
+        }
+
+        case GDK_KEY_w:
+        case GDK_KEY_W: {
+            if (!ctrl) return FALSE;
+            WnckWindow *w = wsview_focused_window(v);
+            if (!w) return FALSE;
+            wnck_window_close(w, ev->time);
+            return TRUE;
+        }
+
+        case GDK_KEY_Left:
+        case GDK_KEY_Right: {
+            gint d = (ev->keyval == GDK_KEY_Left) ? -1 : 1;
+            if (in_strip) wsview_strip_step(v, d);
+            else wsview_grid_move(v, d, 0);
+            return TRUE;
+        }
+
+        case GDK_KEY_Up:
+            if (in_strip) {
+                if (!wsview_focus_grid_index(v, v->grid_last_idx)) return FALSE;
+            } else {
+                wsview_grid_move(v, 0, -1);
+            }
+            return TRUE;
+
+        case GDK_KEY_Down:
+            if (in_strip) return TRUE;                /* nothing below the strip */
+            if (!wsview_grid_move(v, 0, 1)) wsview_focus_strip(v);
+            return TRUE;
+
+        case GDK_KEY_Return:
+        case GDK_KEY_KP_Enter:
+            if (in_strip) { wsview_strip_activate(v); return TRUE; }
+            else {
+                /* Return does not activate a focused button without a default
+                   widget, so do it here rather than leaving Enter dead. */
+                WnckWindow *w = wsview_focused_window(v);
+                if (!w) return FALSE;
+                wnck_window_activate(w, ev->time);
+                wsview_close_from_selection();
+                return TRUE;
+            }
+
+        default:
+            return FALSE;
+    }
+}
+
+static void wsview_content_build(WsView *v) {
+    GtkWidget *root = gtk_overlay_new();
+    gtk_widget_set_hexpand(root, TRUE);
+    gtk_widget_set_vexpand(root, TRUE);
+
+    v->overlay_bg = gtk_drawing_area_new();
+    gtk_widget_set_hexpand(v->overlay_bg, TRUE);
+    gtk_widget_set_vexpand(v->overlay_bg, TRUE);
+    g_signal_connect(v->overlay_bg, "draw", G_CALLBACK(on_overlay_bg_draw), v);
+    gtk_container_add(GTK_CONTAINER(root), v->overlay_bg);
+
+    GtkWidget *content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_set_halign(content, GTK_ALIGN_FILL);
+    gtk_widget_set_valign(content, GTK_ALIGN_FILL);
+    gtk_widget_set_hexpand(content, TRUE);
+    gtk_widget_set_vexpand(content, TRUE);
+    gtk_container_set_border_width(GTK_CONTAINER(content), 24);
+
+    /* top row */
+    GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    GtkWidget *titles = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+    v->title_lbl = gtk_label_new(_("Workspace"));
+    gtk_label_set_xalign(GTK_LABEL(v->title_lbl), 0.0);
+    PangoAttrList *attrs = pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_scale_new(1.45));
+    pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+    gtk_label_set_attributes(GTK_LABEL(v->title_lbl), attrs);
+    pango_attr_list_unref(attrs);
+    wsview_white(v->title_lbl, 0.97);
+    v->sub_lbl = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(v->sub_lbl), 0.0);
+    wsview_white(v->sub_lbl, 0.72);
+    gtk_box_pack_start(GTK_BOX(titles), v->title_lbl, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(titles), v->sub_lbl, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(top), titles, TRUE, TRUE, 0);
+
+    GtkWidget *close = gtk_button_new_with_label("×");
+    gtk_button_set_relief(GTK_BUTTON(close), GTK_RELIEF_NONE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(close), "winck-btn");
+    gtk_widget_set_tooltip_text(close, _("Close"));
+    GtkWidget *close_lbl = gtk_bin_get_child(GTK_BIN(close));
+    if (GTK_IS_LABEL(close_lbl)) wsview_white(close_lbl, 0.95);
+    g_signal_connect_swapped(close, "clicked", G_CALLBACK(shell_popup_hide), v->overlay);
+    gtk_box_pack_end(GTK_BOX(top), close, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(content), top, FALSE, FALSE, 0);
+
+    /* window grid */
+    v->grid_flow = gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(v->grid_flow), GTK_SELECTION_NONE);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(v->grid_flow), TRUE);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(v->grid_flow), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(v->grid_flow), 12);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(v->grid_flow), 1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(v->grid_flow), 6);
+    gtk_widget_set_halign(v->grid_flow, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(v->grid_flow, GTK_ALIGN_CENTER);
+
+    GtkWidget *grid_sc = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(grid_sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_vexpand(grid_sc, TRUE);
+    gtk_container_add(GTK_CONTAINER(grid_sc), v->grid_flow);
+    gtk_box_pack_start(GTK_BOX(content), grid_sc, TRUE, TRUE, 0);
+
+    /* workspace strip: the cards scroll, the New-workspace tile does not */
+    v->strip_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_set_halign(v->strip_box, GTK_ALIGN_CENTER);
+    v->strip_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(v->strip_scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(v->strip_scroll), TRUE);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(v->strip_scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(v->strip_scroll), 120);
+    gtk_widget_set_hexpand(v->strip_scroll, TRUE);
+    gtk_widget_set_halign(v->strip_scroll, GTK_ALIGN_FILL);
+    gtk_widget_add_events(v->strip_scroll, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
+    g_signal_connect(v->strip_scroll, "scroll-event", G_CALLBACK(on_wsview_hscroll), NULL);
+    gtk_container_add(GTK_CONTAINER(v->strip_scroll), v->strip_box);
+
+    GtkWidget *strip_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_style_context_add_class(gtk_widget_get_style_context(strip_row), "wsview-strip-bar");
+    gtk_box_pack_start(GTK_BOX(strip_row), v->strip_scroll, TRUE, TRUE, 0);
+
+    v->strip_add = wsview_make_new_card(v, 150, 84, _("New workspace"));
+    g_object_set_data(G_OBJECT(v->strip_add), "new-ws", GINT_TO_POINTER(1));
+    g_signal_connect(v->strip_add, "button-press-event", G_CALLBACK(on_flyout_card_press), v);
+    gtk_box_pack_end(GTK_BOX(strip_row), v->strip_add, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(content), strip_row, FALSE, FALSE, 0);
+
+    gtk_overlay_add_overlay(GTK_OVERLAY(root), content);
+    gtk_container_add(GTK_CONTAINER(v->overlay), root);
+}
+
+static void wsview_overlay_open(WsView *v) {
+    if (!v->btn) return;
+    wsview_flyout_hide_now(v);
+
+    if (!v->overlay) {
+        v->overlay = shell_create_popup_window(v->btn, 640, 480, FALSE);
+        gtk_widget_set_app_paintable(v->overlay, TRUE);
+        g_object_set_data(G_OBJECT(v->overlay), "is-fullscreen-start", GINT_TO_POINTER(1));
+        gtk_style_context_add_class(gtk_widget_get_style_context(v->overlay), "fullscreen-launchpad");
+        gtk_style_context_add_class(gtk_widget_get_style_context(v->overlay), "wsview-overlay");
+        {
+            static GtkCssProvider *wv_css = NULL;
+            if (!wv_css) {
+                wv_css = gtk_css_provider_new();
+                gtk_css_provider_load_from_data(wv_css,
+                    ".wsview-overlay, window.wsview-overlay.background {"
+                    "  background-color: transparent; background-image: none; border: none; box-shadow: none;"
+                    "}"
+                    ".wsview-strip-bar {"
+                    "  background-color: rgba(20, 22, 26, 0.55); border-radius: 10px; padding: 8px 16px;"
+                    "}", -1, NULL);
+                gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),
+                    GTK_STYLE_PROVIDER(wv_css), GTK_STYLE_PROVIDER_PRIORITY_USER + 125);
+            }
+        }
+        gtk_window_stick(GTK_WINDOW(v->overlay));   /* stays up when the strip switches workspace */
+        /* before the default handler, so Tab and the strip arrows are ours */
+        g_signal_connect(v->overlay, "key-press-event", G_CALLBACK(on_wsview_key_press), v);
+        wsview_content_build(v);
+    }
+
+    GdkRectangle r;
+    wsview_compute_rect(v->shell, v->btn, &r);
+    g_object_set_data(G_OBJECT(v->overlay), "fs-x", GINT_TO_POINTER(r.x));
+    g_object_set_data(G_OBJECT(v->overlay), "fs-y", GINT_TO_POINTER(r.y));
+    g_object_set_data(G_OBJECT(v->overlay), "fs-w", GINT_TO_POINTER(r.width));
+    g_object_set_data(G_OBJECT(v->overlay), "fs-h", GINT_TO_POINTER(r.height));
+    gtk_widget_set_size_request(v->overlay, r.width, r.height);
+    gtk_window_resize(GTK_WINDOW(v->overlay), r.width, r.height);
+    gtk_window_move(GTK_WINDOW(v->overlay), r.x, r.y);
+
+    if (v->live_id) { g_source_remove(v->live_id); v->live_id = 0; }
+    shell_popup_cancel_close(v->overlay);
+    /* before presenting: once the overview is up it is usually the active window */
+    WnckWindow *act = v->screen ? wnck_screen_get_active_window(v->screen) : NULL;
+    v->open_focus_xid = WNCK_IS_WINDOW(act) ? wnck_window_get_xid(act) : 0;
+    v->force_grid = TRUE;
+    wsview_rebuild(v);
+    gtk_widget_show_all(v->overlay);
+    shell_reposition_popup_window(GTK_TOGGLE_BUTTON(v->btn), v->overlay);
+    gtk_window_present(GTK_WINDOW(v->overlay));
+    wsview_focus_initial(v);
+
+    if (v->shell && v->shell->ws_view_live && gdk_screen_is_composited(gdk_screen_get_default()))
+        v->live_id = g_timeout_add(1000, wsview_live_tick, v);
+}
+
+static void wsview_overlay_close(WsView *v) {
+    if (v->refresh_id) { g_source_remove(v->refresh_id); v->refresh_id = 0; }
+    if (v->live_id) { g_source_remove(v->live_id); v->live_id = 0; }
+    if (v->overlay) shell_popup_hide(v->overlay);
+}
+
+static void wsview_set_button_active(WsView *v, gboolean active) {
+    if (!v->btn) return;
+    v->toggling = TRUE;
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->btn), active);
+    v->toggling = FALSE;
+}
+
+static void on_view_btn_toggled(GtkToggleButton *btn, WsView *v) {
+    if (v->toggling) return;
+    if (gtk_toggle_button_get_active(btn)) {
+        wsview_overlay_open(v);
+    } else {
+        wsview_overlay_close(v);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* screen events                                                       */
+/* ------------------------------------------------------------------ */
+static void on_wsview_screen_2(WnckScreen *s, gpointer arg, WsView *v) {
+    (void)arg;
+    /* Pre-caching a picture costs an X round-trip; only worth it with the overview up. */
+    if (s && v->overlay && gtk_widget_get_visible(v->overlay)) {
+        WnckWindow *aw = wnck_screen_get_active_window(s);
+        if (WNCK_IS_WINDOW(aw) && !wnck_window_is_minimized(aw)) {
+            GdkPixbuf *shot = wsview_capture(aw, 230, 128);
+            if (shot) g_object_set_data_full(G_OBJECT(aw), "wsview-last-shot", shot, g_object_unref);
+        }
+    }
+    wsview_schedule_refresh(v, 120);
+}
+/* A window moving workspace, or a workspace being renamed, is signalled by that
+   window or workspace - not by the screen. Tied to the card's lifetime, so the
+   handler goes when the card does. */
+static void on_wsview_obj_changed(gpointer obj, gpointer data) {
+    (void)obj; (void)data;
+    if (g_wsview) wsview_schedule_refresh(g_wsview, 120);
+}
+
+static void on_wsview_screen_1(WnckScreen *s, WsView *v) {
+    (void)s;
+    wsview_schedule_refresh(v, 120);
+}
+
+void workspace_view_toggle_from_key(UltimateShell *shell) {
+    WsView *v = g_wsview;
+    if (!v || !shell || v->shell != shell || !v->btn) return;
+    if (!shell->ws_view_enabled) return;
+    gboolean open = (v->overlay && gtk_widget_get_visible(v->overlay));
+    if (open) {
+        wsview_overlay_close(v);
+        wsview_set_button_active(v, FALSE);
+    } else {
+        wsview_overlay_open(v);
+        wsview_set_button_active(v, TRUE);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* public                                                              */
+/* ------------------------------------------------------------------ */
+GtkWidget *workspace_view_button_new(UltimateShell *shell) {
+    WsView *v = g_new0(WsView, 1);
+    v->shell = shell;
+    v->screen = shell->tracker ? shell->tracker->screen : NULL;
+    g_wsview = v;
+
+    v->btn = gtk_toggle_button_new();
+    gtk_widget_set_name(v->btn, "ultimate-workspace-view-btn");
+    gtk_button_set_relief(GTK_BUTTON(v->btn), GTK_RELIEF_NONE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(v->btn), "ultimate-module-btn");
+    gtk_widget_set_tooltip_text(v->btn, _("Workspace View"));
+
+    v->icon_area = gtk_drawing_area_new();
+    gint ipx = wsview_icon_px(shell);
+    gtk_widget_set_size_request(v->icon_area, ipx, ipx);
+    g_signal_connect(v->icon_area, "draw", G_CALLBACK(on_wsview_icon_draw), v);
+    gtk_container_add(GTK_CONTAINER(v->btn), v->icon_area);
+
+    gtk_widget_add_events(v->btn, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+    g_signal_connect(v->btn, "enter-notify-event", G_CALLBACK(on_view_btn_enter), v);
+    g_signal_connect(v->btn, "leave-notify-event", G_CALLBACK(on_view_btn_leave), v);
+    g_signal_connect(v->btn, "toggled", G_CALLBACK(on_view_btn_toggled), v);
+
+    if (v->screen) {
+        wnck_screen_force_update(v->screen);
+        WnckWindow *aw = wnck_screen_get_active_window(v->screen);
+        if (WNCK_IS_WINDOW(aw) && !wnck_window_is_minimized(aw)) {
+            GdkPixbuf *shot = wsview_capture(aw, 230, 128);
+            if (shot) {
+                g_object_set_data_full(G_OBJECT(aw), "wsview-last-shot", shot, g_object_unref);
+            }
+        }
+        g_signal_connect(v->screen, "window-opened",          G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "window-closed",          G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "active-window-changed",  G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "active-workspace-changed", G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "workspace-created",      G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "workspace-destroyed",    G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "window-stacking-changed", G_CALLBACK(on_wsview_screen_1), v);
+    }
+
+    return v->btn;
+}
+
+void workspace_view_apply_settings(UltimateShell *shell) {
+    WsView *v = g_wsview;
+    if (!v || !shell) return;
+    gint ipx = wsview_icon_px(shell);
+    if (v->icon_area) gtk_widget_set_size_request(v->icon_area, ipx, ipx);
+    if (v->btn) {
+        gtk_widget_set_visible(v->btn, shell->ws_view_enabled ? TRUE : FALSE);
+        if (shell->mode == LAYOUT_MACOS) gtk_widget_set_valign(v->btn, GTK_ALIGN_CENTER);
+        else gtk_widget_set_valign(v->btn, GTK_ALIGN_FILL);
+        GtkWidget *parent = gtk_widget_get_parent(v->btn);
+        if (parent) gtk_widget_queue_resize(parent);
+    }
+    if (!shell->ws_view_enabled) {
+        wsview_flyout_hide_now(v);
+        wsview_overlay_close(v);
+        wsview_set_button_active(v, FALSE);
+    }
+}
+
+void workspace_view_shutdown(void) {
+    WsView *v = g_wsview;
+    if (!v) return;
+    if (g_rename_id) { g_source_remove(g_rename_id); g_rename_id = 0; }
+    if (v->hover_id) g_source_remove(v->hover_id);
+    if (v->leave_id) g_source_remove(v->leave_id);
+    if (v->refresh_id) g_source_remove(v->refresh_id);
+    if (v->live_id) g_source_remove(v->live_id);
+    if (v->flyout) gtk_widget_destroy(v->flyout);
+    if (v->overlay) gtk_widget_destroy(v->overlay);
+    if (v->screen) g_signal_handlers_disconnect_by_data(v->screen, v);
+    if (g_drag_win) { g_object_unref(g_drag_win); g_drag_win = NULL; }
+    if (g_wsview_desk_ch)
+        g_signal_handlers_disconnect_by_func(g_wsview_desk_ch, on_wsview_desktop_changed, NULL);
+    g_wsview_desk_ch = NULL;
+    if (g_wsview_bd_cache)   { g_hash_table_destroy(g_wsview_bd_cache);   g_wsview_bd_cache = NULL; }
+    if (g_wsview_surf_cache) { g_hash_table_destroy(g_wsview_surf_cache); g_wsview_surf_cache = NULL; }
+    g_clear_pointer(&g_wsview_mon_prefix, g_free);
+    g_wsview = NULL;
+    g_free(v);
+}

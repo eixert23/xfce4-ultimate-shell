@@ -139,6 +139,10 @@ typedef struct {
     gboolean               clock_mac_show_date;
     gboolean               cal_week_numbers;
 
+    /* Network speed indicator */
+    gboolean               net_speed_show;
+
+
     /* Taskbar & Hover Preview Options */
     TaskbarAlignMode       tb_align;
     gint                   tb_icon_size;
@@ -157,6 +161,7 @@ typedef struct {
 
     /* Start Button & Per-Style Menu Customization Options */
     StartButtonMode        start_btn_mode;
+    gchar                 *ui_language;         /* "" = follow the system language, else "es", "fr", … */
     gchar                 *start_btn_label;
     gchar                 *start_btn_icon;
     gint                   start_menu_w;
@@ -247,6 +252,7 @@ typedef struct {
     gint                   dock_icon_size;
     gboolean               dock_magnify;
     gboolean              dock_show_tooltips;
+    gint                   panel_opacity;     /* the panel's own background; the dock has its own */
     gint                   dock_opacity;
     gboolean               dock_full_width;   /* bottom: full width; left/right: full height */
     gint                   dock_style;        /* 0 = macOS dock, 1 = Ubuntu dock (left, full height, no zoom) */
@@ -303,6 +309,7 @@ typedef struct {
     GtkWidget *global_menu_widget;
     GtkWidget *taskbar_box;
     GtkWidget *systray_widget;
+    GtkWidget             *net_speed_widget;
     GtkWidget *clock_widget;
     GtkWidget *notif_widget;
     GtkWidget *show_desktop_btn;
@@ -321,6 +328,13 @@ typedef struct {
     gboolean   ws_scroll;
     gboolean   ws_wrap;
     gboolean   ws_hide_single;
+    /* Workspace View (Windows 11 Task View style button + overview) */
+    GtkWidget *workspace_view_btn;
+    gboolean   ws_view_enabled;
+    gboolean   ws_view_hover;
+    gint       ws_view_delay_ms;
+    gboolean   ws_view_live;
+    gboolean   ws_view_super_tab;
     gint       win_layout;
     gboolean   tray_ibus_modern;
     gint       anim_mode;     /* 0 off, 1 fade, 2 slide */
@@ -347,6 +361,7 @@ gboolean shell_winck_on_left(UltimateShell *shell);
 gint     shell_anim_ms(gint base_ms);   /* 0 when animations are off */
 void     shell_popup_hide(GtkWidget *win);          /* close with the exit animation */
 void     shell_popup_cancel_close(GtkWidget *win);
+gboolean shell_popup_is_open(GtkWidget *win);       /* visible and not fading out */
 gboolean shell_place_popup_at_button(GtkWidget *btn, gint pw, gint ph, gboolean centered, gint *x, gint *y);
 void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *ev);
 

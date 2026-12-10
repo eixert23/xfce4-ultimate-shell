@@ -11,8 +11,11 @@
 #include "windowck.h"
 #include "global-menu.h"
 #include "systray.h"
+#include "super-key.h"
 #include "win-fill.h"
 #include "workspace-indicator.h"
+#include "workspace-view.h"
+#include "net-speed.h"
 #include "notifications.h"
 #include "app-title.h"
 #include <string.h>
@@ -70,8 +73,12 @@ static void rgba_or(GdkRGBA *c, const gchar *s, const gchar *fallback) {
 }
 static gdouble rgba_luma(const GdkRGBA *c) { return 0.2126 * c->red + 0.7152 * c->green + 0.0722 * c->blue; }
 static gchar *rgba_css(const GdkRGBA *c) {
-    return g_strdup_printf("rgba(%d,%d,%d,%.3f)", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5),
-                           (int)(c->blue * 255 + .5), c->alpha);
+    /* CSS wants a dot. printf("%f") follows the locale, so in es_ES or fr_FR it
+       would emit "0,85" and GTK would reject the whole colour. */
+    gchar a[G_ASCII_DTOSTR_BUF_SIZE];
+    g_ascii_formatd(a, sizeof a, "%.3f", c->alpha);
+    return g_strdup_printf("rgba(%d,%d,%d,%s)", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5),
+                           (int)(c->blue * 255 + .5), a);
 }
 static gchar *rgba_css_solid(const GdkRGBA *c) {
     return g_strdup_printf("rgb(%d,%d,%d)", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5), (int)(c->blue * 255 + .5));
@@ -165,12 +172,16 @@ void shell_apply_theme(UltimateShell *shell) {
        redefines GTK's own colour names, so this CSS - and every other @theme_*
        rule in the shell - follows it; in "Follow GTK theme" the theme defines them. */
     gchar *defs = shell_palette_define_css(shell);
-    gdouble bar_a = CLAMP(shell->dock_opacity, 10, 100) / 100.0;
+    gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
     gdouble pop_a = CLAMP(shell->start_opacity > 0 ? shell->start_opacity : 95, 20, 100) / 100.0;
+    /* Same reason as rgba_css(): these go straight into alpha() in the CSS. */
+    gchar bar_as[G_ASCII_DTOSTR_BUF_SIZE], pop_as[G_ASCII_DTOSTR_BUF_SIZE];
+    g_ascii_formatd(bar_as, sizeof bar_as, "%.2f", bar_a);
+    g_ascii_formatd(pop_as, sizeof pop_as, "%.2f", pop_a);
     css = g_strdup_printf(
             "%s"
             ".xfce4-panel, #ultimate-root-box {"
-            "  background-color: alpha(@theme_bg_color, %.2f); background-image: none; color: @theme_fg_color; padding: 0 6px;"
+            "  background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color; padding: 0 6px;"
             "}"
             "#ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn {"
             "  background: transparent; background-image: none; color: @theme_fg_color; border: none; border-radius: 4px; padding: 2px 8px; font-weight: 600;"
@@ -179,21 +190,25 @@ void shell_apply_theme(UltimateShell *shell) {
             "#ultimate-start-btn image, #ultimate-clock-btn image, .ultimate-module-btn image {"
             "  color: @theme_fg_color;"
             "}"
-            "#ultimate-start-btn:hover, #ultimate-clock-btn:hover, .ultimate-module-btn:hover,"
-            "#ultimate-start-btn:checked, #ultimate-clock-btn:checked, .ultimate-module-btn:checked {"
+            "#ultimate-start-btn:hover, #ultimate-clock-btn:hover, .ultimate-module-btn:hover {"
             "  background-color: @theme_selected_bg_color; background-image: none; color: @theme_selected_fg_color;"
             "}"
-            "#ultimate-start-btn:hover label, #ultimate-clock-btn:hover label, .ultimate-module-btn:hover label,"
-            "#ultimate-start-btn:checked label, #ultimate-clock-btn:checked label, .ultimate-module-btn:checked label {"
+            "#ultimate-start-btn:hover label, #ultimate-clock-btn:hover label, .ultimate-module-btn:hover label {"
             "  color: @theme_selected_fg_color;"
             "}"
+            /* panel toggle buttons stay flat while their menu/popup is open */
+            "#ultimate-clock-btn:checked, #ultimate-start-btn:checked, .ultimate-module-btn:checked {"
+            "  background-color: transparent; background-image: none; color: @theme_fg_color;"
+            "}"
+            "#ultimate-clock-btn:checked label, #ultimate-start-btn:checked label, .ultimate-module-btn:checked label,"
+            " .ultimate-module-btn:checked image { color: @theme_fg_color; }"
             ".ind-win7 { background-color: @theme_selected_bg_color; border-radius: 2px; }"
             ".ind-dot  { background-color: @theme_selected_bg_color; border-radius: 50%%; }"
             "#ultimate-dock-box {"
             "  background-color: %s; background-image: none; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: %dpx; padding: 6px 14px;"
             "}"
             ".ultimate-popup-win, window.ultimate-popup-win.background {"
-            "  background-color: alpha(@theme_bg_color, %.2f); background-image: none; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: 8px;"
+            "  background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: 8px;"
             "}"
             ".ultimate-popup-win label { color: @theme_fg_color; }"
             ".ultimate-popup-win list, .ultimate-popup-win row, .ultimate-popup-win flowbox, .ultimate-popup-win flowboxchild, .ultimate-popup-win calendar, .ultimate-popup-win viewport, .ultimate-popup-win scrolledwindow {"
@@ -207,6 +222,11 @@ void shell_apply_theme(UltimateShell *shell) {
             ".app-grid-tile.app-tile-hovered, .app-grid-tile:hover { background-color: alpha(@theme_selected_bg_color, 0.25); border-color: @theme_selected_bg_color; border-radius: 10px; }"
             "row.app-grid-tile, .ultimate-popup-win list row.app-grid-tile { background-color: transparent; border-radius: 10px; border: 1px solid transparent; margin: 2px 4px; padding: 2px 4px; transition: all 140ms ease; }"
             "row.app-grid-tile:hover, row.app-grid-tile.app-tile-hovered, .ultimate-popup-win list row.app-grid-tile:hover, .ultimate-popup-win list row.app-grid-tile.app-tile-hovered { background-color: alpha(@theme_selected_bg_color, 0.25); border-color: @theme_selected_bg_color; border-radius: 10px; }"
+            ".wsview-window-card { background-color: alpha(@theme_bg_color, 0.72); background-image: none; border: 1px solid alpha(@theme_fg_color, 0.18); border-radius: 10px; padding: 2px; }"
+            ".wsview-window-card:hover { background-color: alpha(@theme_bg_color, 0.92); border-color: @theme_selected_bg_color; }"
+            ".ultimate-popup-win flowboxchild:focus { outline-style: none; }"
+            ".ultimate-popup-win flowboxchild:focus .wsview-window-card { background-color: alpha(@theme_bg_color, 0.92); border-color: @theme_selected_bg_color;"
+            "  box-shadow: inset 0 0 0 2px @theme_selected_bg_color; }"
             "entry.win11-search-pill { border-radius: 20px; padding: 6px 14px; }"
             ".ultimate-popup-win flowboxchild { padding: 0px; margin: 0px; border: none; }"
             "row.app-grid-tile:focus, .ultimate-popup-win list row:focus, .ultimate-popup-win flowboxchild:focus { outline: none; box-shadow: none; -gtk-outline-radius: 10px; }"
@@ -224,7 +244,7 @@ void shell_apply_theme(UltimateShell *shell) {
             "button.win11-all-apps-pill:hover { background-color: alpha(@theme_selected_bg_color, 0.30); border-color: @theme_selected_bg_color; }"
             ".win11-footer-bar { background-color: alpha(@theme_fg_color, 0.05); border-top: 1px solid @ult_border; padding: 12px 18px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }"
             "window.popup, .popup.csd { background-color: transparent; background: transparent; } "
-            "menu.ultimate-themed-menu, .ultimate-themed-menu { background-color: alpha(@theme_bg_color, %.2f); background-image: none; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: 8px; padding: 6px; }"
+            "menu.ultimate-themed-menu, .ultimate-themed-menu { background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: 8px; padding: 6px; }"
             "menu.ultimate-themed-menu menuitem { color: @theme_fg_color; padding: 5px 8px; border-radius: 5px; }"
             "menu.ultimate-themed-menu menuitem:hover { background-color: alpha(@theme_selected_bg_color, 0.28); color: @theme_fg_color; }"
             ".winck-btn {"
@@ -232,17 +252,15 @@ void shell_apply_theme(UltimateShell *shell) {
             "  min-width: 18px; min-height: 18px; padding: 2px;"
             "}"
             ".winck-btn:hover { background-color: alpha(@theme_fg_color, 0.14); }"
-            "#ultimate-global-menubar { border: none; border-bottom: none; box-shadow: none; background: transparent; background-image: none;  background: transparent; color: @theme_fg_color; border: none; padding: 0; }"
-            "#ultimate-global-menubar > menuitem { color: @theme_fg_color; padding: 2px 8px; border-radius: 4px; }"
-            "#ultimate-global-menubar > menuitem:hover { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }"
+            "#ultimate-global-menubar { border: none; border-bottom: none; box-shadow: none; background: transparent; background-image: none; padding: 0; }"
             "#ultimate-toast-win { background-color: @ult_bg_solid; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: 8px; }"
             ".notif-badge {"
             "  background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; border-radius: 9px;"
             "  min-width: 14px; min-height: 14px; padding: 0 3px; font-size: 9px; font-weight: bold;"
             "}",
-            defs, bar_a,
+            defs, bar_as,
             "transparent", dock_radius,
-            pop_a, pop_a
+            pop_as, pop_as
         );
     g_free(defs);
 
@@ -327,6 +345,9 @@ void shell_apply_theme(UltimateShell *shell) {
         if (shell->channel && xfconf_channel_get_bool(shell->channel, "/panels/dark-mode", FALSE) != want)
             xfconf_channel_set_bool(shell->channel, "/panels/dark-mode", want);
     }
+    clock_widget_update_accent(shell);
+    GdkScreen *scr = gdk_screen_get_default();
+    if (scr) gtk_style_context_reset_widgets(scr);
     if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
     if (shell->dock_window) gtk_widget_queue_draw(shell->dock_window);
 }
@@ -367,6 +388,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/clock_mac_show_day", shell->clock_mac_show_day);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/clock_mac_show_date", shell->clock_mac_show_date);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/cal_week_numbers", shell->cal_week_numbers);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/net_speed_show", shell->net_speed_show);
 
     /* Taskbar & Windowck */
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tb_align", (gint)shell->tb_align);
@@ -392,6 +414,11 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_scroll", shell->ws_scroll);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_wrap", shell->ws_wrap);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_hide_single", shell->ws_hide_single);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_view_enabled", shell->ws_view_enabled);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_view_hover", shell->ws_view_hover);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ws_view_delay_ms", shell->ws_view_delay_ms);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_view_live", shell->ws_view_live);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_view_super_tab", shell->ws_view_super_tab);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/win_layout", shell->win_layout);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/titlebar_btn_side", shell->titlebar_btn_side);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/winck_btn_pad", shell->winck_btn_pad);
@@ -472,6 +499,8 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tray_qs_style", shell->tray_qs_style);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gnome_style", shell->gnome_style);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/super_key_start", shell->super_key_start);
+    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_language",
+                              shell->ui_language ? shell->ui_language : "");
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", shell->tray_request_symbolic);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", shell->tray_enable_network);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_audio", shell->tray_enable_audio);
@@ -490,6 +519,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_hide_delay_sec", shell->dock_hide_delay_sec);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_show_tooltips", shell->dock_show_tooltips);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_icon_size", shell->dock_icon_size);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/panel_opacity", shell->panel_opacity);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_opacity", shell->dock_opacity);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_magnify", shell->dock_magnify);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_full_width", shell->dock_full_width);
@@ -566,6 +596,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->clock_mac_show_day  = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/clock_mac_show_day", TRUE) : TRUE;
     shell->clock_mac_show_date = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/clock_mac_show_date", TRUE) : TRUE;
     shell->cal_week_numbers    = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/cal_week_numbers", FALSE) : FALSE;
+    shell->net_speed_show      = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/net_speed_show", FALSE) : FALSE;
     shell->clock_line_spacing = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/clock_line_spacing", 0) : 0;
 
     /* Taskbar & Windowck */
@@ -589,12 +620,23 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->show_notif_icon = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", TRUE) : TRUE;
     shell->winck_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", FALSE) : FALSE;
     shell->winck_pos = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/winck_pos", 1) : 1;   /* default: far right */
-    shell->ws_enabled     = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_enabled", TRUE) : TRUE;
+    /* The GNOME top bar's workspace pill is this indicator, so it is on by default
+       there; the other layouts have the Workspace View button instead. gnome_style is
+       read straight from the channel because it is loaded further down. */
+    gboolean ws_dflt = shell->channel &&
+        xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE);
+    shell->ws_enabled     = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_enabled", ws_dflt) : FALSE;
     shell->ws_style       = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/ws_style", 0) : 0;
     shell->ws_size        = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/ws_size", 7) : 7;
     shell->ws_scroll      = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_scroll", TRUE) : TRUE;
     shell->ws_wrap        = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_wrap", FALSE) : FALSE;
     shell->ws_hide_single = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_hide_single", TRUE) : TRUE;
+    shell->ws_view_enabled   = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_view_enabled", TRUE) : TRUE;
+    shell->ws_view_hover     = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_view_hover", TRUE) : TRUE;
+    shell->ws_view_delay_ms  = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/ws_view_delay_ms", 400), 100, 1500) : 400;
+    shell->ws_view_live      = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_view_live", TRUE) : TRUE;
+    shell->ws_view_super_tab = shell->channel
+        ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_view_super_tab", FALSE) : FALSE;
     /* first run: pick the layout that matches the old "Taskbar Alignment" choice */
     shell->win_layout = shell->channel
         ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win_layout",
@@ -704,6 +746,9 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->tray_qs_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_qs_style", 0), 0, 3) : 0;
     shell->gnome_style = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE) : FALSE;
     shell->super_key_start = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/super_key_start", TRUE) : TRUE;
+    g_free(shell->ui_language);
+    shell->ui_language = shell->channel
+        ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/ui_language", "") : g_strdup("");
     shell->tray_request_symbolic = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", FALSE) : FALSE;
     shell->tray_enable_network = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", TRUE) : TRUE;
     shell->tray_enable_audio = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_audio", TRUE) : TRUE;
@@ -751,13 +796,27 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->dock_hide_delay_sec = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_hide_delay_sec", 10) : 10;
     shell->dock_show_tooltips = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_show_tooltips", FALSE) : FALSE;
     shell->dock_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_icon_size", 36) : 36;
-    shell->dock_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_opacity", 88) : 88;
+    shell->dock_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_opacity", 100) : 100;
+    /* The panel and the dock used to share one opacity. On the first run after
+       that split, take the old shared value so nothing changes appearance. */
+    shell->panel_opacity = 100;
+    if (shell->channel) {
+        if (xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/panel_opacity"))
+            shell->panel_opacity = xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/panel_opacity", 100);
+        else if (xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/dock_opacity"))
+            shell->panel_opacity = shell->dock_opacity;
+    }
+    shell->panel_opacity = CLAMP(shell->panel_opacity, 10, 100);
     shell->dock_magnify = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_magnify", TRUE) : TRUE;
     shell->dock_full_width = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_full_width", FALSE) : FALSE;
     shell->dock_full_width_layout = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_full_width_layout", 0) : 0;
     shell->dock_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_style", 0), 0, 1) : 0;
     if (shell->dock_style == 1) {   /* Ubuntu dock: left edge, full height, no zoom */
         shell->dock_pos = DOCK_POS_LEFT; shell->dock_full_width = TRUE; shell->dock_magnify = FALSE;
+        /* and always visible - a default rather than a rule, so it can still be changed */
+        if (!shell->channel ||
+            !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/dock_autohide"))
+            shell->dock_autohide = DOCK_HIDE_NEVER;
     }
     shell->dock_show_trash = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_show_trash", TRUE) : TRUE;
     shell->dock_border_w = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_border_w", 1) : 1;
@@ -1137,6 +1196,15 @@ void shell_popup_hide(GtkWidget *win) {
 }
 
 /* Opening again while it is still closing: stop the close and show it fully */
+/* A popup closes over an animation and stays "visible" the whole way out, so a
+   caller asking "is it open?" in order to toggle it would see a closing popup as
+   open and flip it straight back on. Ask this instead. */
+gboolean shell_popup_is_open(GtkWidget *win) {
+    if (!GTK_IS_WIDGET(win) || !gtk_widget_get_visible(win)) return FALSE;
+    PopupAnim *cur = g_object_get_data(G_OBJECT(win), "popup-anim");
+    return !(cur && cur->closing);
+}
+
 void shell_popup_cancel_close(GtkWidget *win) {
     if (!GTK_IS_WIDGET(win)) return;
     PopupAnim *cur = g_object_get_data(G_OBJECT(win), "popup-anim");
@@ -1167,6 +1235,18 @@ static gboolean outer_popup_check_later(gpointer data) {
 }
 
 static void on_popup_unmap_forget(GtkWidget *win, gpointer d) {
+    /* ---- anchor button goes back to rest (revert: delete this block) ----
+       Only focus-out and Esc used to untoggle it, but shell_popup_hide() is called
+       from a dozen other places, and each of those left the button drawn :checked --
+       the clock kept its accent fill with no flyout on screen. Every close path ends
+       in this unmap, so clearing it here covers all of them. */
+    GtkWidget *anchor = g_object_get_data(G_OBJECT(win), "toggle-btn");
+    if (GTK_IS_WIDGET(anchor)) {
+        if (GTK_IS_TOGGLE_BUTTON(anchor) && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(anchor)))
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(anchor), FALSE);
+        gtk_widget_unset_state_flags(anchor, GTK_STATE_FLAG_PRELIGHT);
+    }
+
     /* a popup opened from inside another one closed: close the outer one too unless it is in use */
     GtkWidget *parent = g_object_get_data(G_OBJECT(win), "parent-popup");
     g_object_set_data(G_OBJECT(win), "parent-popup", NULL);
@@ -1209,6 +1289,12 @@ static gboolean on_popup_escape(GtkWidget *popup_win, GdkEventKey *ev, GtkToggle
     return TRUE;
 }
 
+static void on_popup_map_clear_prelight(GtkWidget *win, gpointer anchor) {
+    (void)win;
+    if (GTK_IS_WIDGET(anchor))
+        gtk_widget_unset_state_flags(GTK_WIDGET(anchor), GTK_STATE_FLAG_PRELIGHT);
+}
+
 GtkWidget *shell_create_popup_window(GtkWidget *toggle_btn, gint width, gint height, gboolean resizable) {
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     g_object_set_data(G_OBJECT(win), "is-ultimate-popup", GINT_TO_POINTER(1));
@@ -1231,6 +1317,7 @@ GtkWidget *shell_create_popup_window(GtkWidget *toggle_btn, gint width, gint hei
     g_signal_connect(win, "focus-out-event", G_CALLBACK(on_popup_focus_out), toggle_btn);
     g_signal_connect_after(win, "key-press-event", G_CALLBACK(on_popup_escape), toggle_btn);
     g_signal_connect_after(win, "map", G_CALLBACK(on_popup_map_animate), toggle_btn);
+    g_signal_connect(win, "map", G_CALLBACK(on_popup_map_clear_prelight), toggle_btn);
     g_signal_connect(win, "unmap", G_CALLBACK(on_popup_unmap_forget), NULL);
     g_signal_connect(win, "size-allocate", G_CALLBACK(on_popup_win_size_allocate), toggle_btn);
 
@@ -1422,7 +1509,8 @@ static void apply_appmenu_xsettings(XfconfChannel *xset, gboolean is_mac) {
         g_strstrip(parts[i]);
         if (!parts[i][0] || g_strcmp0(parts[i], "appmenu-gtk-module") == 0 ||
             g_strcmp0(parts[i], "unity-gtk-module") == 0 ||
-            g_strcmp0(parts[i], "ultimate-accels-gtk-module") == 0) continue;
+            g_strcmp0(parts[i], "ultimate-accels-gtk-module") == 0 ||
+            g_strcmp0(parts[i], "ultimate-menu-export") == 0) continue;   /* dropped in 0.4.3 */
         if (out->len) g_string_append_c(out, ':');
         g_string_append(out, parts[i]);
     }
@@ -1565,6 +1653,22 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
         g_object_unref(shell->taskbar_box);
         gtk_widget_show_all(shell->taskbar_box);
     }
+
+    /* macOS / GNOME: the Workspace View button sits in the dock after Launchpad
+       (dock_window_apply_settings() below puts it in the exact slot) */
+    if (is_mac && shell->workspace_view_btn && shell->dock_inner_box) {
+        GtkWidget *wv = shell->workspace_view_btn;
+        g_object_ref_sink(wv);
+        GtkWidget *pend = gtk_widget_get_parent(wv);
+        if (pend != shell->dock_inner_box) {
+            if (pend) gtk_container_remove(GTK_CONTAINER(pend), wv);
+            gtk_box_pack_start(GTK_BOX(shell->dock_inner_box), wv, FALSE, FALSE, 2);
+        }
+        gtk_widget_set_halign(wv, GTK_ALIGN_CENTER);
+        gtk_widget_set_valign(wv, GTK_ALIGN_CENTER);
+        gtk_widget_show(wv);
+        g_object_unref(wv);
+    }
     if (shell->left_box)
         gtk_box_set_spacing(GTK_BOX(shell->left_box), is_mac ? 6 : CLAMP(shell->tb_icon_spacing, 0, 24));
 
@@ -1608,13 +1712,19 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
         gboolean start_centered = (L == WIN_LAYOUT_WS_LEFT || L == WIN_LAYOUT_WIN11);
         if (start_centered) shell_place(shell->start_btn, shell->center_group, 0, FALSE, 0);
         else                shell_place(shell->start_btn, shell->left_box, 0, FALSE, 0);
+
+        /* [Start] [Workspace View] [taskbar] in every Windows layout */
+        GtkWidget *wvbox = start_centered ? shell->center_group : shell->left_box;
+        gboolean has_wv = (shell->workspace_view_btn != NULL);
+        if (has_wv) shell_place(shell->workspace_view_btn, wvbox, 1, FALSE, 2);
+
         if (L == WIN_LAYOUT_CLASSIC && shell->taskbar_box)
-            gtk_box_reorder_child(GTK_BOX(shell->left_box), shell->taskbar_box, 1);
+            gtk_box_reorder_child(GTK_BOX(shell->left_box), shell->taskbar_box, has_wv ? 2 : 1);
         if (start_centered && shell->taskbar_box)
-            gtk_box_reorder_child(GTK_BOX(shell->center_group), shell->taskbar_box, 1);
+            gtk_box_reorder_child(GTK_BOX(shell->center_group), shell->taskbar_box, has_wv ? 2 : 1);
         if (shell->ws_widget) {
             if (L == WIN_LAYOUT_WS_LEFT)       shell_place(shell->ws_widget, shell->left_box, 0, FALSE, 2);
-            else if (L == WIN_LAYOUT_START_WS) shell_place(shell->ws_widget, shell->left_box, 1, FALSE, 2);
+            else if (L == WIN_LAYOUT_START_WS) shell_place(shell->ws_widget, shell->left_box, has_wv ? 2 : 1, FALSE, 2);
             else                               shell_place(shell->ws_widget, shell->right_box, 0, FALSE, 4); /* before the tray */
         }
     }
@@ -1683,6 +1793,7 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
 
     start_menu_update_button_appearance(shell);
     taskbar_update_icon_sizes(shell);
+    workspace_view_apply_settings(shell);
     shell_apply_theme(shell);
 }
 
@@ -1762,41 +1873,29 @@ static gint shell_layout_combo_index(UltimateShell *shell) {
     return shell->gnome_style ? 2 : 0;
 }
 
-/* ---- Super (Windows) key opens the start menu ----
-   xfce4-keyboard-shortcuts runs our command on Super_L; the command sends the panel a
-   plugin event that lands in on_plugin_remote_event. A Super_L binding that was there
-   before (e.g. Whisker Menu) is kept and put back when the option is turned off. */
-#define SUPER_KEY_PROP "/commands/custom/Super_L"
-#define SUPER_KEY_CMD  "xfce4-panel --plugin-event=ultimateshell:popup:bool:true"
+/* ---- Super (Windows) key ----
+   The shell watches the key itself (see super-key.c) so that a tap opens the Start
+   menu while Super+<key> combinations are left alone. The plugin event below is the
+   fallback path, used when the X RECORD extension is unavailable and the old
+   Keyboard Shortcuts command is installed instead. */
 static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *name, const GValue *value, UltimateShell *shell) {
+    if (g_strcmp0(name, "workspace-view") == 0) {
+        workspace_view_toggle_from_key(shell);
+        return TRUE;
+    }
     if (g_strcmp0(name, "popup") != 0) return FALSE;
     start_menu_toggle_from_key(shell);
     return TRUE;
 }
-static void super_key_apply(UltimateShell *shell) {
-    if (!shell || !shell->channel || !xfconf_init(NULL)) return;
-    XfconfChannel *kb = xfconf_channel_get("xfce4-keyboard-shortcuts");
-    if (!kb) return;
-    gchar *cur = xfconf_channel_get_string(kb, SUPER_KEY_PROP, NULL);
-    gboolean ours = (g_strcmp0(cur, SUPER_KEY_CMD) == 0);
-    if (shell->super_key_start) {
-        if (!ours) {
-            /* remember what was bound before (empty = nothing) */
-            xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/super_key_orig", cur ? cur : "");
-            xfconf_channel_set_string(kb, SUPER_KEY_PROP, SUPER_KEY_CMD);
-        }
-    } else if (ours) {
-        gchar *orig = xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/super_key_orig", "");
-        if (orig && orig[0]) xfconf_channel_set_string(kb, SUPER_KEY_PROP, orig);
-        else xfconf_channel_reset_property(kb, SUPER_KEY_PROP, FALSE);
-        g_free(orig);
-    }
-    g_free(cur);
-}
 static void on_super_key_toggled(GtkToggleButton *b, UltimateShell *shell) {
     shell->super_key_start = gtk_toggle_button_get_active(b);
     save_settings_to_xfconf(shell);
-    super_key_apply(shell);
+    super_key_apply_settings(shell);
+}
+static void on_ws_super_tab_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->ws_view_super_tab = gtk_toggle_button_get_active(b);
+    save_settings_to_xfconf(shell);
+    super_key_apply_settings(shell);
 }
 
 static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
@@ -1848,6 +1947,10 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
        without rearranging live panel widgets before the session closes */
     shell->mode = target_mode;
     shell->gnome_style = target_gnome;
+    /* The workspace pill is part of the GNOME top bar, so adopting that layout
+       brings it with it. Nothing is turned off on the way out: that stays the
+       user's choice. */
+    if (target_gnome) shell->ws_enabled = TRUE;
     save_settings_to_xfconf(shell);
     /* put the panel at the new layout's edge and height now, so it comes back right */
     sync_xfce_panel_edge_and_size(shell, target_mode == LAYOUT_MACOS);
@@ -2201,6 +2304,13 @@ static void on_clock_bool_toggled(GtkToggleButton *b, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
+
+static void on_net_speed_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->net_speed_show = gtk_toggle_button_get_active(b);
+    net_speed_apply_settings(shell);
+    save_settings_to_xfconf(shell);
+}
+
 static void on_start_generic_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->start_generic_names = gtk_toggle_button_get_active(btn);
     start_menu_rebuild_style(shell);
@@ -2297,6 +2407,24 @@ static void on_ws_single_toggled(GtkToggleButton *b, UltimateShell *shell) {
 }
 static void on_ws_names_clicked(GtkButton *b, gpointer d) {
     g_spawn_command_line_async("xfwm4-workspace-settings", NULL);
+}
+static void on_ws_view_enabled_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->ws_view_enabled = gtk_toggle_button_get_active(b);
+    workspace_view_apply_settings(shell);
+    save_settings_to_xfconf(shell);
+}
+static void on_ws_view_hover_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->ws_view_hover = gtk_toggle_button_get_active(b);
+    workspace_view_apply_settings(shell);
+    save_settings_to_xfconf(shell);
+}
+static void on_ws_view_live_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->ws_view_live = gtk_toggle_button_get_active(b);
+    save_settings_to_xfconf(shell);
+}
+static void on_ws_view_delay_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->ws_view_delay_ms = CLAMP(gtk_spin_button_get_value_as_int(s), 100, 1500);
+    save_settings_to_xfconf(shell);
 }
 
 void shell_indicator_rgba(UltimateShell *shell, GdkRGBA *out) {
@@ -2456,6 +2584,8 @@ static void dock_style_sync_controls(GtkWidget *style_combo, UltimateShell *shel
     GtkWidget *pos = g_object_get_data(G_OBJECT(style_combo), "w-pos");
     GtkWidget *mag = g_object_get_data(G_OBJECT(style_combo), "w-mag");
     GtkWidget *full = g_object_get_data(G_OBJECT(style_combo), "w-full");
+    GtkWidget *hide = g_object_get_data(G_OBJECT(style_combo), "w-hide");
+    if (GTK_IS_COMBO_BOX(hide)) gtk_combo_box_set_active(GTK_COMBO_BOX(hide), (gint)shell->dock_autohide);
     if (GTK_IS_COMBO_BOX(pos)) gtk_combo_box_set_active(GTK_COMBO_BOX(pos), (gint)shell->dock_pos);
     if (GTK_IS_TOGGLE_BUTTON(mag)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mag), shell->dock_magnify);
     if (GTK_IS_TOGGLE_BUTTON(full)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(full), shell->dock_full_width);
@@ -2464,7 +2594,10 @@ static void on_dock_style_changed(GtkComboBox *combo, UltimateShell *shell) {
     gint st = gtk_combo_box_get_active(combo) == 1 ? 1 : 0;
     if (st == shell->dock_style) return;
     shell->dock_style = st;
-    if (st == 1) { shell->dock_pos = DOCK_POS_LEFT; shell->dock_full_width = TRUE; shell->dock_magnify = FALSE; }
+    if (st == 1) {
+        shell->dock_pos = DOCK_POS_LEFT; shell->dock_full_width = TRUE; shell->dock_magnify = FALSE;
+        shell->dock_autohide = DOCK_HIDE_NEVER;
+    }
     else         { shell->dock_pos = DOCK_POS_BOTTOM; shell->dock_full_width = FALSE; shell->dock_magnify = TRUE; }
     dock_style_sync_controls(GTK_WIDGET(combo), shell);   /* their handlers apply + save too */
     taskbar_update_icon_sizes(shell);                      /* buttons re-laid for the new style */
@@ -3288,6 +3421,19 @@ static void settings_sync_memory_then_restart(UltimateShell *shell) {
     settings_restart_panel();
 }
 
+/* Interface language. Like the Quick Settings look, this needs a panel restart:
+   widgets already built keep the strings they were created with. */
+static void on_ui_language_changed(GtkComboBox *combo, UltimateShell *shell) {
+    const gchar *id = gtk_combo_box_get_active_id(combo);
+    if (!id) return;
+    const gchar *code = (g_strcmp0(id, "system") == 0) ? "" : id;
+    if (g_strcmp0(code, shell->ui_language ? shell->ui_language : "") == 0) return;
+    g_free(shell->ui_language);
+    shell->ui_language = g_strdup(code);
+    save_settings_to_xfconf(shell);
+    settings_restart_panel();
+}
+
 static void on_restart_panel_clicked(GtkButton *btn, gpointer data) {
     settings_restart_panel();
 }
@@ -3486,20 +3632,20 @@ void shell_apply_appearance_css(UltimateShell *shell) {
     const gchar *BTNS = ".taskbar-item-btn, #ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn, .app-grid-tile,"
                         " .taskbar-item-btn:hover, #ultimate-start-btn:hover, #ultimate-clock-btn:hover,"
                         " .ultimate-module-btn:hover, .app-grid-tile:hover, .app-grid-tile.app-tile-hovered";
+    /* menu items are NOT in this list: a panel button hovers with the faint @ult_hover
+       tint, a menu item highlights with the accent (see the menu rule further down). */
     const gchar *HOVER = "#ultimate-start-btn:hover, #ultimate-clock-btn:hover, .ultimate-module-btn:hover,"
                          " .taskbar-item-btn:hover, .start-category-btn:hover, .overflow-tray-btn:hover,"
-                         " .app-grid-tile:hover, .app-grid-tile.app-tile-hovered, menu.ultimate-themed-menu menuitem:hover";
+                         " .app-grid-tile:hover, .app-grid-tile.app-tile-hovered";
 
     /* Readable text on any background: the global menu and the panel buttons used
        fixed white text, which vanished on light themes */
     {
         /* palette names: defined by the GTK theme, or by the shell palette */
-        const gchar *FG = "@theme_fg_color", *ACC = "@theme_selected_bg_color", *ACC_FG = "@theme_selected_fg_color";
+        const gchar *FG = "@theme_fg_color", *ACC = "@theme_selected_bg_color";
         g_string_append_printf(css,
-            "menubar > menuitem, #ultimate-global-menubar > menuitem,"
-            " menubar > menuitem > label, #ultimate-global-menubar > menuitem > label { color: %s; }"
-            "menubar > menuitem:hover, #ultimate-global-menubar > menuitem:hover { background-color: %s; }"
-            "menubar > menuitem:hover > label, #ultimate-global-menubar > menuitem:hover > label { color: %s; }"
+            "menubar > menuitem:not(:hover), #ultimate-global-menubar > menuitem:not(:hover),"
+            " menubar > menuitem:not(:hover) > label, #ultimate-global-menubar > menuitem:not(:hover) > label { color: %s; }"
             "menu.ultimate-themed-menu menuitem, .ultimate-themed-menu menuitem,"
             " menu.ultimate-themed-menu menuitem label, .ultimate-themed-menu menuitem label { color: %s; }"
             "menu.ultimate-themed-menu menuitem:hover, .ultimate-themed-menu menuitem:hover { background-color: %s; }"
@@ -3515,13 +3661,13 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             ".taskbar-item-btn, #ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn, .overflow-tray-btn"
             " { background-image: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }"
             ".taskbar-item-btn:not(:hover):not(:checked), #ultimate-start-btn:not(:hover):not(:checked),"
-            " #ultimate-clock-btn:not(:hover):not(:checked), .ultimate-module-btn:not(:hover):not(:checked)"
+            " #ultimate-clock-btn:not(:hover):not(:checked), .ultimate-module-btn:not(:hover)"
             " { background-color: transparent; border-color: transparent; }"
             /* no theme border / line along the panel edge */
             /* xfce4-panel draws its edge line itself, in the window's border-color: make it invisible */
             ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel, #ultimate-root-box"
             " { border: none; border-color: transparent; box-shadow: none; outline: none; }",
-            FG, ACC, ACC_FG, FG, ACC, FG, FG, FG);
+            FG, FG, ACC, FG, FG, FG);
     }
 
     if (shell->ui_font && shell->ui_font[0]) {
@@ -3551,6 +3697,31 @@ void shell_apply_appearance_css(UltimateShell *shell) {
     if (!shell->ui_popup_shadow)
         g_string_append_printf(css, "%s { box-shadow: none; }", POPUPS);
     g_string_append_printf(css, "%s { background-color: @ult_hover; background-image: none; border-color: transparent; }", HOVER);
+
+    /* ---- global menu / shell menu hover (revert: delete this block and put
+       "menu.ultimate-themed-menu menuitem:hover" back at the end of HOVER) ----
+       This pass sits above the global menu's own provider (USER+100), so whatever it
+       says here is what the menus get. A custom Appearance hover colour wins; with
+       none set the item takes the shell accent and its text the accent's contrast. */
+    {
+        ShellPalette mp;
+        shell_palette_get(shell, &mp);
+        gchar *m_acc = gdk_rgba_to_string(&mp.accent);
+        gchar *m_afg = gdk_rgba_to_string(&mp.accent_fg);
+        gboolean custom = (shell->ui_hover_color && shell->ui_hover_color[0]);
+        gboolean follow_gtk = (shell->color_mode == COLOR_FOLLOW_GTK);
+        g_string_append_printf(css,
+            "menu.ultimate-themed-menu menuitem:hover, .ultimate-themed-menu menuitem:hover"
+            " { background-color: %s; background-image: none; }"
+            "menu.ultimate-themed-menu menuitem:hover > label, .ultimate-themed-menu menuitem:hover > label,"
+            " menu.ultimate-themed-menu menuitem:hover > arrow,"
+            " menu.ultimate-themed-menu menuitem:hover > label > accelerator"
+            " { color: %s; }",
+            custom ? "@ult_hover" : (follow_gtk ? "@theme_selected_bg_color" : m_acc),
+            custom ? "@theme_fg_color" : (follow_gtk ? "@theme_selected_fg_color" : m_afg));
+        g_free(m_acc);
+        g_free(m_afg);
+    }
 
     /* Shell palette (Light / Dark / Custom): GTK draws entries, checks, sliders and
        tooltips with the GTK theme's own colours, so give them the palette inside the
@@ -3794,7 +3965,7 @@ static GtkWidget *add_palette_row(GtkWidget *box, const gchar *label, gchar **fi
     return row;
 }
 static void on_bar_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->dock_opacity = gtk_spin_button_get_value_as_int(s);
+    shell->panel_opacity = gtk_spin_button_get_value_as_int(s);
     appearance_changed(shell);
 }
 static void on_popup_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
@@ -4042,7 +4213,7 @@ static void on_panel_length_changed(GtkRange *range, UltimateShell *shell) {
    Saved in ~/.local/share/xfce4-ultimate-shell/themes/<name>.theme */
 static const gchar *const THEME_KEYS[] = {
     "color_mode", "custom_bg", "custom_fg", "custom_accent",
-    "ui_", "ind_", "dock_ind_style", "dock_opacity", "dock_border", "dock_radius_val", "dock_icon_shadow",
+    "ui_", "ind_", "dock_ind_style", "panel_opacity", "dock_opacity", "dock_border", "dock_radius_val", "dock_icon_shadow",
     "start_opacity", "tb_show_inactive_ind", NULL
 };
 
@@ -4584,8 +4755,8 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     gtk_style_context_add_class(gtk_widget_get_style_context(cn), "dim-label");
     gtk_box_pack_start(GTK_BOX(vbox), cn, FALSE, FALSE, 0);
 
-    add_spin_setting_row(vbox, _("Panel & dock opacity (10 – 100 %):"), 10, 100, 5,
-                         CLAMP(shell->dock_opacity, 10, 100), G_CALLBACK(on_bar_opacity_spin), shell);
+    add_spin_setting_row(vbox, _("Panel opacity (10 – 100 %):"), 10, 100, 5,
+                         CLAMP(shell->panel_opacity, 10, 100), G_CALLBACK(on_bar_opacity_spin), shell);
     add_spin_setting_row(vbox, _("Popups & menus opacity (20 – 100 %):"), 20, 100, 5,
                          shell->start_opacity > 0 ? shell->start_opacity : 95, G_CALLBACK(on_popup_opacity_spin), shell);
 
@@ -4789,7 +4960,7 @@ static void on_notif_timeout_spin(GtkSpinButton *spin, UltimateShell *shell) {
 }
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
-static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "dock_opacity", "panel_length", NULL };
+static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "panel_opacity", "panel_length", NULL };
 static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", "desktop_label", NULL };
 static const gchar *const RESET_DOCK[]    = { "dock_", NULL };
 static const gchar *const RESET_IND[]     = { "ind_", "tb_show_inactive_ind", "dock_ind_", NULL };
@@ -5069,7 +5240,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     add_spin_setting_row(vbox_dock, _("Dock Icon Size (24 – 64 px):"), 24, 64, 2,
                          shell->dock_icon_size, G_CALLBACK(on_dock_size_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Background Opacity (15 – 100 %):"), 15, 100, 5,
+    add_spin_setting_row(vbox_dock, _("Dock Background Opacity (10 – 100 %):"), 10, 100, 5,
                          shell->dock_opacity, G_CALLBACK(on_dock_opacity_spin), shell);
     add_spin_setting_row(vbox_dock, _("Dock Border Thickness (0 – 8 px):"), 0, 8, 1,
                          shell->dock_border_w, G_CALLBACK(on_dock_border_w_spin), shell);
@@ -5124,6 +5295,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     g_signal_connect(combo_fwl, "changed", G_CALLBACK(on_dock_fw_layout_changed), shell);
     gtk_box_pack_end(GTK_BOX(fwl_hbox), combo_fwl, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_dock), fwl_hbox, FALSE, FALSE, 0);
+    g_object_set_data(G_OBJECT(combo_dstyle), "w-hide", combo_dhide);
     g_object_set_data(G_OBJECT(combo_dstyle), "w-pos", combo_dpos);
     g_object_set_data(G_OBJECT(combo_dstyle), "w-mag", mag_chk);
     g_object_set_data(G_OBJECT(combo_dstyle), "w-full", full_chk);
@@ -5204,7 +5376,9 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     {
         GtkWidget *sk = gtk_check_button_new_with_label(_("Super (Windows) key opens the Start menu"));
-        gtk_widget_set_tooltip_text(sk, _("Binds Super to the start menu in Keyboard Shortcuts. A previous Super binding is restored when this is off."));
+        gtk_widget_set_tooltip_text(sk, _("A tap on Super opens the menu, and tapping again closes it. "
+                                          "Super held with another key is left alone, so Super+E and the "
+                                          "rest keep working."));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sk), shell->super_key_start);
         g_signal_connect(sk, "toggled", G_CALLBACK(on_super_key_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_sm), sk, FALSE, FALSE, 0);
@@ -5541,6 +5715,10 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         g_object_set_data(G_OBJECT(mdt), "clk-prop", "date");
         g_signal_connect(mdt, "toggled", G_CALLBACK(on_clock_bool_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_clk), mdt, FALSE, FALSE, 0);
+        GtkWidget *nsw = gtk_check_button_new_with_label(_("Show network speed (download / upload)"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(nsw), shell->net_speed_show);
+        g_signal_connect(nsw, "toggled", G_CALLBACK(on_net_speed_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_clk), nsw, FALSE, FALSE, 0);
         GtkWidget *wk = gtk_check_button_new_with_label(_("Show week numbers in the calendar"));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wk), shell->cal_week_numbers);
         g_object_set_data(G_OBJECT(wk), "clk-prop", "weeks");
@@ -5762,6 +5940,26 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_label_set_xalign(GTK_LABEL(ab), 0.0);
         gtk_box_pack_start(GTK_BOX(vbox_about), ab, FALSE, FALSE, 0);
 
+        /* Interface language. Names stay in their own language, as everywhere else. */
+        GtkWidget *lang_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_box_pack_start(GTK_BOX(lang_hbox),
+            gtk_label_new(_("Interface language (the panel restarts to apply):")), FALSE, FALSE, 0);
+        GtkWidget *lang_combo = gtk_combo_box_text_new();
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "system", _("Follow the system language"));
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "en",     "English");
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "es",     "Español");
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "fr",     "Français");
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "hi",     "हिन्दी");
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "ar",     "العربية");
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "zh_CN",  "中文 (简体)");
+        gtk_combo_box_set_active_id(GTK_COMBO_BOX(lang_combo),
+            (shell->ui_language && shell->ui_language[0]) ? shell->ui_language : "system");
+        gtk_widget_set_tooltip_text(lang_combo,
+            _("Only the shell's own interface. The rest of the desktop keeps the system language."));
+        g_signal_connect(lang_combo, "changed", G_CALLBACK(on_ui_language_changed), shell);
+        gtk_box_pack_end(GTK_BOX(lang_hbox), lang_combo, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_about), lang_hbox, FALSE, FALSE, 0);
+
         GtkWidget *bb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         GtkWidget *exp_btn = gtk_button_new_with_label(_("Export Settings…"));
         GtkWidget *imp_btn = gtk_button_new_with_label(_("Import Settings…"));
@@ -5876,6 +6074,42 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         g_signal_connect(hs, "toggled", G_CALLBACK(on_ws_single_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_ws), hs, FALSE, FALSE, 0);
 
+        /* ---- Workspace View (Task View style) ---- */
+        gtk_box_pack_start(GTK_BOX(vbox_ws), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
+        GtkWidget *wvh = gtk_label_new(NULL);
+        gtk_label_set_markup(GTK_LABEL(wvh), _("<b>Workspace View</b>"));
+        gtk_widget_set_halign(wvh, GTK_ALIGN_START);
+        gtk_box_pack_start(GTK_BOX(vbox_ws), wvh, FALSE, FALSE, 0);
+
+        GtkWidget *wve = gtk_check_button_new_with_label(_("Show the Workspace View button"));
+        gtk_widget_set_tooltip_text(wve, _("Start, then Workspace View, then the app buttons. In the macOS / GNOME layouts it sits in the dock next to Launchpad."));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wve), shell->ws_view_enabled);
+        g_signal_connect(wve, "toggled", G_CALLBACK(on_ws_view_enabled_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_ws), wve, FALSE, FALSE, 0);
+
+        GtkWidget *wvhover = gtk_check_button_new_with_label(_("Show workspace cards when hovering over the button"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvhover), shell->ws_view_hover);
+        g_signal_connect(wvhover, "toggled", G_CALLBACK(on_ws_view_hover_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_ws), wvhover, FALSE, FALSE, 0);
+
+        add_spin_setting_row(vbox_ws, _("Hover Delay (100 – 1500 ms):"), 100, 1500, 50,
+                             shell->ws_view_delay_ms, G_CALLBACK(on_ws_view_delay_spin), shell);
+
+        GtkWidget *wvtab = gtk_check_button_new_with_label(_("Super+Tab opens the Workspace View"));
+        gtk_widget_set_tooltip_text(wvtab, _("Takes Super+Tab from the window switcher, which also has Alt+Tab, "
+                                             "and gives it back when this is turned off."));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvtab), shell->ws_view_super_tab);
+        g_signal_connect(wvtab, "toggled", G_CALLBACK(on_ws_super_tab_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_ws), wvtab, FALSE, FALSE, 0);
+
+        GtkWidget *wvlive = gtk_check_button_new_with_label(_("Refresh window pictures while the overview is open"));
+        gtk_widget_set_tooltip_text(wvlive, _("Needs desktop compositing. Minimized windows and windows on other workspaces show their icon instead."));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvlive), shell->ws_view_live);
+        g_signal_connect(wvlive, "toggled", G_CALLBACK(on_ws_view_live_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_ws), wvlive, FALSE, FALSE, 0);
+
+        gtk_box_pack_start(GTK_BOX(vbox_ws), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
+
         GtkWidget *nb = gtk_button_new_with_label(_("Rename Workspaces…"));
         gtk_widget_set_halign(nb, GTK_ALIGN_START);
         g_signal_connect(nb, "clicked", G_CALLBACK(on_ws_names_clicked), NULL);
@@ -5924,12 +6158,37 @@ if (g_strcmp0(property, "/Net/ThemeName") == 0 || g_strcmp0(property, "/Net/Icon
 }
 }
 
+static void on_gtk_theme_name_changed(GObject *settings, GParamSpec *ps, UltimateShell *shell) {
+    (void)settings; (void)ps;
+    if (!shell) return;
+    shell_apply_theme(shell);
+    if (shell->dock_window) dock_window_apply_settings(shell);
+    if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
+}
+
 static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
+    if (gtk_settings_get_default())
+        g_signal_handlers_disconnect_by_func(gtk_settings_get_default(),
+                                             G_CALLBACK(on_gtk_theme_name_changed), shell);
     dock_window_shutdown();
+    workspace_view_shutdown();
+    super_key_shutdown();
     windowck_shutdown();
 }
 
 void i18n_init(void) {
+    /* A chosen UI language has to be in place before the first translated string
+       is looked up, so this reads xfconf directly rather than waiting for the
+       settings to load. LANGUAGE only picks the catalogue - numbers, dates and
+       sorting stay in the system locale - and unlike LANG it does not need the
+       locale to have been generated with locale-gen. GNU gettext ignores it when
+       the session locale is C/POSIX, in which case the panel stays English. */
+    if (xfconf_init(NULL)) {
+        XfconfChannel *ch = xfconf_channel_get("xfce4-panel");
+        gchar *lang = ch ? xfconf_channel_get_string(ch, "/plugins/ultimateshell/ui_language", "") : NULL;
+        if (lang && lang[0]) g_setenv("LANGUAGE", lang, TRUE);
+        g_free(lang);
+    }
     bindtextdomain(GETTEXT_PACKAGE, ULTIMATE_LOCALEDIR);
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     textdomain(GETTEXT_PACKAGE);
@@ -5950,6 +6209,9 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
         g_signal_connect(xset_ch, "property-changed", G_CALLBACK(on_xsettings_theme_changed), shell);
     }
 }
+    if (gtk_settings_get_default())
+        g_signal_connect(gtk_settings_get_default(), "notify::gtk-theme-name",
+                         G_CALLBACK(on_gtk_theme_name_changed), shell);
 
     xfce_panel_plugin_set_expand(plugin, TRUE);
     g_spawn_command_line_async(
@@ -5962,7 +6224,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     xfce_panel_plugin_menu_show_configure(plugin);
 
     g_signal_connect(plugin, "remote-event", G_CALLBACK(on_plugin_remote_event), shell);
-    super_key_apply(shell);
+    super_key_init(shell);
 
     /* before any widget is built: the start menu, popups and stacks read their animation
        times from it while they are created (set later, the first build got no animation) */
@@ -6010,11 +6272,16 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     shell->ws_widget = workspace_indicator_new(shell);
     gtk_box_pack_start(GTK_BOX(shell->right_box), shell->ws_widget, FALSE, FALSE, 4);
 
+    /* Workspace View button (placed by shell_apply_layout) */
+    shell->workspace_view_btn = workspace_view_button_new(shell);
+    gtk_box_pack_start(GTK_BOX(shell->left_box), shell->workspace_view_btn, FALSE, FALSE, 0);
+
     /* 3. Live Grouped & Custom Taskbar Widget */
     shell->taskbar_box = taskbar_widget_new(shell);
     gtk_box_pack_start(GTK_BOX(shell->center_box), shell->taskbar_box, TRUE, FALSE, 0);
 
-    /* 4. Right Zone: [Systray] -> [Clock] -> [Notifications] -> [Show Desktop] */
+    /* 4. Right Zone: [Net speed] -> [Systray] -> [Clock] -> [Notifications] -> [Show Desktop] */
+    shell->net_speed_widget = net_speed_new(shell);
     shell->systray_widget = systray_widget_new(shell);
     shell->clock_widget   = clock_widget_new(shell);
     shell->notif_widget   = notifications_widget_new();
@@ -6027,6 +6294,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     gtk_widget_set_tooltip_text(shell->show_desktop_btn, _("Show Desktop"));
     g_signal_connect(shell->show_desktop_btn, "clicked", G_CALLBACK(on_show_desktop_clicked), shell);
 
+    gtk_box_pack_start(GTK_BOX(shell->right_box), shell->net_speed_widget, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(shell->right_box), shell->systray_widget, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(shell->right_box), shell->clock_widget, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(shell->right_box), shell->notif_widget, FALSE, FALSE, 2);

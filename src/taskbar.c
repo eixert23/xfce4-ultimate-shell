@@ -2,6 +2,7 @@
 #include "taskbar.h"
 #include "start-menu.h"
 #include "launcher-entry.h"
+#include "app-identity.h"
 #include <gdk/gdkx.h>
 #include <X11/Xatom.h>
 #include <cairo-xlib.h>
@@ -77,99 +78,16 @@ static gboolean is_trackable_window(WnckWindow *window) {
     return (type == WNCK_WINDOW_NORMAL || type == WNCK_WINDOW_DIALOG);
 }
 
-static gchar *normalize_group_key(const gchar *raw) {
-    if (!raw || raw[0] == '\0') return g_strdup("unknown-app");
-    gchar *lower = g_utf8_strdown(raw, -1);
-    if (g_str_has_suffix(lower, ".desktop")) {
-        lower[strlen(lower) - 8] = '\0';
-    }
-    const gchar *last_dot = strrchr(lower, '.');
-    if (last_dot && *(last_dot + 1) != '\0') {
-        gchar *short_key = g_strdup(last_dot + 1);
-        g_free(lower);
-        return short_key;
-    }
-    return lower;
-}
-
-static gchar *get_window_normalized_key(WnckWindow *window) {
-    WnckClassGroup *cg = wnck_window_get_class_group(window);
-    if (cg) {
-        const gchar *id = wnck_class_group_get_id(cg);
-        if (id && id[0] != '\0') return normalize_group_key(id);
-        const gchar *name = wnck_class_group_get_name(cg);
-        if (name && name[0] != '\0') return normalize_group_key(name);
-    }
-    WnckApplication *app = wnck_window_get_application(window);
-    if (app) {
-        const gchar *aname = wnck_application_get_name(app);
-        if (aname && aname[0] != '\0') return normalize_group_key(aname);
-    }
-    return g_strdup("default-app");
-}
-
-static gchar *strip_xfce_prefix(const gchar *s) {
-    if (!s) return g_strdup("");
-    if (g_str_has_prefix(s, "xfce4-")) return g_strdup(s + 6);
-    if (g_str_has_prefix(s, "xfce-"))  return g_strdup(s + 5);
-    return g_strdup(s);
-}
-
-static gboolean keys_match_loosely(const gchar *a, const gchar *b) {
-    if (!a || !b) return FALSE;
-    if (g_strcmp0(a, b) == 0) return TRUE;
-    gchar *sa = strip_xfce_prefix(a);
-    gchar *sb = strip_xfce_prefix(b);
-    gboolean eq = (sa[0] != '\0' && g_strcmp0(sa, sb) == 0);
-    g_free(sa);
-    g_free(sb);
-    return eq;
-}
+/* Window/application identity lives in app-identity.c. It is what tells a web
+   app's window ("crx_<appid>") apart from the browser whose WM_CLASS class it
+   shares ("Google-chrome"), and it resolves a key to the right .desktop file.
+   These thin wrappers keep the taskbar's call sites readable. */
+static gchar *normalize_group_key(const gchar *raw) { return ultimate_normalize_key(raw); }
+static gboolean keys_match_loosely(const gchar *a, const gchar *b) { return ultimate_keys_match(a, b); }
 
 static GAppInfo *find_app_info_for_key(const gchar *key_or_desktop) {
-    if (!key_or_desktop) return NULL;
-    if (g_str_has_suffix(key_or_desktop, ".desktop")) {
-        GDesktopAppInfo *dapp = g_desktop_app_info_new(key_or_desktop);
-        if (dapp) return G_APP_INFO(dapp);
-    } else {
-        gchar *try_id = g_strdup_printf("%s.desktop", key_or_desktop);
-        GDesktopAppInfo *dapp = g_desktop_app_info_new(try_id);
-        g_free(try_id);
-        if (dapp) return G_APP_INFO(dapp);
-    }
-
-    gchar *norm = normalize_group_key(key_or_desktop);
-    GList *all = g_app_info_get_all();
-    GAppInfo *found = NULL;
-    for (GList *l = all; l != NULL; l = l->next) {
-        GAppInfo *app = G_APP_INFO(l->data);
-        const gchar *id = g_app_info_get_id(app);
-        const gchar *name = g_app_info_get_display_name(app);
-        const gchar *exe = g_app_info_get_executable(app);
-        gchar *base_exe = exe ? g_path_get_basename(exe) : NULL;
-
-        gchar *n_id  = id ? normalize_group_key(id) : NULL;
-        gchar *n_nm  = name ? normalize_group_key(name) : NULL;
-        gchar *n_exe = base_exe ? normalize_group_key(base_exe) : NULL;
-
-        const gchar *wm_cls = G_IS_DESKTOP_APP_INFO(app)
-            ? g_desktop_app_info_get_startup_wm_class(G_DESKTOP_APP_INFO(app))
-            : NULL;
-        gchar *n_wm = wm_cls ? normalize_group_key(wm_cls) : NULL;
-
-        if (keys_match_loosely(n_id, norm) ||
-            keys_match_loosely(n_exe, norm) ||
-            keys_match_loosely(n_wm, norm) ||
-            (n_nm && g_strcmp0(n_nm, norm) == 0)) {
-            found = g_object_ref(app);
-            g_free(base_exe); g_free(n_id); g_free(n_nm); g_free(n_exe); g_free(n_wm);
-            break;
-        }
-        g_free(base_exe); g_free(n_id); g_free(n_nm); g_free(n_exe); g_free(n_wm);
-    }
-    g_list_free_full(all, g_object_unref);
-    g_free(norm);
-    return found;
+    GDesktopAppInfo *di = ultimate_app_info_for_key(key_or_desktop);   /* new ref or NULL */
+    return di ? G_APP_INFO(di) : NULL;
 }
 
 GAppInfo *taskbar_find_app_info(const gchar *key) { return find_app_info_for_key(key); }
@@ -181,9 +99,35 @@ static AppGroupItem *find_matching_group_for_window(TaskbarWidget *tb, const gch
     AppGroupItem *direct = g_hash_table_lookup(tb->groups, win_norm_key);
     if (direct) return direct;
 
-    /* 2. Check existing groups by executable name, StartupWMClass, or xfce4/xfce alias */
     GHashTableIter iter;
     gpointer k, v;
+
+    /* 2. The same application according to its .desktop entry. A pinned web app
+          lives under its desktop id ("chrome-<id>-Default"), while its window is
+          keyed by the WM_CLASS instance ("crx_<id>"); the two keys never match,
+          but both name one application. */
+    GDesktopAppInfo *key_app = ultimate_app_info_for_key(win_norm_key);
+    gboolean key_app_known = (key_app != NULL);
+    if (key_app) {
+        const gchar *key_id = g_app_info_get_id(G_APP_INFO(key_app));
+        if (key_id) {
+            g_hash_table_iter_init(&iter, tb->groups);
+            while (g_hash_table_iter_next(&iter, &k, &v)) {
+                AppGroupItem *grp = (AppGroupItem *)v;
+                if (grp->desktop_id && g_ascii_strcasecmp(grp->desktop_id, key_id) == 0) {
+                    g_object_unref(key_app);
+                    return grp;
+                }
+            }
+        }
+        g_object_unref(key_app);
+    }
+
+    /* 3. Legacy loose match: the group key, StartupWMClass, and - only when the
+          window's key could not be resolved to a desktop entry at all - the
+          executable. The executable alone is not enough: Chrome, Chromium, Edge
+          and Brave start every web app from the browser's own binary, so an exe
+          match would hand a web app's button back to the browser. */
     g_hash_table_iter_init(&iter, tb->groups);
     while (g_hash_table_iter_next(&iter, &k, &v)) {
         AppGroupItem *grp = (AppGroupItem *)v;
@@ -191,10 +135,6 @@ static AppGroupItem *find_matching_group_for_window(TaskbarWidget *tb, const gch
             return grp;
         }
         if (grp->pinned_app) {
-            const gchar *exe = g_app_info_get_executable(grp->pinned_app);
-            gchar *base_exe = exe ? g_path_get_basename(exe) : NULL;
-            gchar *n_exe = base_exe ? normalize_group_key(base_exe) : NULL;
-
             const gchar *id = g_app_info_get_id(grp->pinned_app);
             gchar *n_id = id ? normalize_group_key(id) : NULL;
 
@@ -203,11 +143,17 @@ static AppGroupItem *find_matching_group_for_window(TaskbarWidget *tb, const gch
                 : NULL;
             gchar *n_wm = wm_cls ? normalize_group_key(wm_cls) : NULL;
 
-            gboolean matched = keys_match_loosely(n_exe, win_norm_key) ||
-                               keys_match_loosely(n_id, win_norm_key) ||
-                               keys_match_loosely(n_wm, win_norm_key);
+            gboolean matched = keys_match_loosely(n_wm, win_norm_key);
+            if (!key_app_known && !matched) {
+                const gchar *exe = g_app_info_get_executable(grp->pinned_app);
+                gchar *base_exe = exe ? g_path_get_basename(exe) : NULL;
+                gchar *n_exe = base_exe ? normalize_group_key(base_exe) : NULL;
+                matched = keys_match_loosely(n_exe, win_norm_key) ||
+                          keys_match_loosely(n_id, win_norm_key);
+                g_free(base_exe); g_free(n_exe);
+            }
 
-            g_free(base_exe); g_free(n_exe); g_free(n_id); g_free(n_wm);
+            g_free(n_id); g_free(n_wm);
             if (matched) return grp;
         }
     }
@@ -222,12 +168,16 @@ static void update_group_display_title(AppGroupItem *grp) {
     }
     if ((!best || !best[0]) && grp->windows != NULL) {
         WnckWindow *w = WNCK_WINDOW(grp->windows->data);
-        WnckClassGroup *cg = wnck_window_get_class_group(w);
-        if (cg && wnck_class_group_get_name(cg) && wnck_class_group_get_name(cg)[0]) {
-            best = wnck_class_group_get_name(cg);
-        } else {
-            best = wnck_window_get_name(w);
+        /* A group keyed by the WM_CLASS class can borrow the class group's name.
+           A group keyed by the instance (a web app, or one whose .desktop file
+           is gone) must not: the class name would be the browser's. */
+        if (!ultimate_window_has_own_identity(w)) {
+            WnckClassGroup *cg = wnck_window_get_class_group(w);
+            if (cg && wnck_class_group_get_name(cg) && wnck_class_group_get_name(cg)[0]) {
+                best = wnck_class_group_get_name(cg);
+            }
         }
+        if (!best || !best[0]) best = wnck_window_get_name(w);
     }
     if (!best || !best[0]) best = grp->group_id ? grp->group_id : "Application";
     g_free(grp->display_title);
@@ -1190,6 +1140,10 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
         gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
         gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
         GAppInfo *app = group_app_info(grp);
+        /* A web app shares the browser's process: "Force Quit" would kill the
+           whole browser, not just the web app. */
+        gboolean web_app = (grp->windows != NULL) &&
+                           ultimate_window_is_web_app(WNCK_WINDOW(grp->windows->data));
 
         /* 1. Open windows (click to switch) */
         if (grp->windows) {
@@ -1271,10 +1225,12 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
                 g_list_length(grp->windows) > 1 ? _("Close All Windows") : _("Close Window"));
             g_signal_connect(close_item, "activate", G_CALLBACK(on_close_all_group_windows), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), close_item);
-            GtkWidget *fq = gtk_menu_item_new_with_label(_("Force Quit"));
-            gtk_widget_set_tooltip_text(fq, _("For an app that has stopped responding"));
-            g_signal_connect(fq, "activate", G_CALLBACK(on_ctx_force_quit), grp);
-            gtk_menu_shell_append(GTK_MENU_SHELL(menu), fq);
+            if (!web_app) {
+                GtkWidget *fq = gtk_menu_item_new_with_label(_("Force Quit"));
+                gtk_widget_set_tooltip_text(fq, _("For an app that has stopped responding"));
+                g_signal_connect(fq, "activate", G_CALLBACK(on_ctx_force_quit), grp);
+                gtk_menu_shell_append(GTK_MENU_SHELL(menu), fq);
+            }
         }
         if (app) g_object_unref(app);
         gtk_widget_show_all(menu);
@@ -1655,12 +1611,42 @@ void taskbar_update_icon_sizes(UltimateShell *shell) {
     while (g_hash_table_iter_next(&iter, &k, &v)) refresh_group_visuals((AppGroupItem *)v);
 }
 
+/* Chrome sets WM_CLASS before mapping, so a window normally has its identity at
+   open. This catches the rare window that reports a generic class first and its
+   real instance later: it is moved to the right group instead of staying under
+   the browser. */
+static void regroup_window_if_needed(TaskbarWidget *tb, WnckWindow *window, AppGroupItem *grp) {
+    gchar *key = ultimate_window_identity_key(window);
+    if (g_strcmp0(key, grp->group_id) == 0) {
+        g_free(key);
+        return;
+    }
+
+    AppGroupItem *target = find_matching_group_for_window(tb, key);
+    if (!target) target = ensure_group_item(tb, key, NULL, FALSE);
+    g_free(key);
+    if (target == grp) return;
+
+    grp->windows = g_list_remove(grp->windows, window);
+    g_hash_table_insert(tb->win_to_grp, window, target);
+    target->windows = g_list_append(target->windows, window);
+    if (g_list_length(target->windows) == 1 && !target->pinned_app && target->pb_master) {
+        g_object_unref(target->pb_master);
+        target->pb_master = NULL;
+    }
+    refresh_group_visuals(target);
+    if (grp->windows == NULL && !grp->is_pinned) destroy_group_item(grp);   /* grp is gone now */
+    else refresh_group_visuals(grp);
+}
+
 static void on_tracked_window_changed(WnckWindow *window, TaskbarWidget *tb) {
     AppGroupItem *grp = g_hash_table_lookup(tb->win_to_grp, window);
-    if (grp) {
-        if (!grp->pinned_app && grp->pb_master) { g_object_unref(grp->pb_master); grp->pb_master = NULL; }
-        refresh_group_visuals(grp);
-    }
+    if (!grp) return;
+    regroup_window_if_needed(tb, window, grp);
+    grp = g_hash_table_lookup(tb->win_to_grp, window);   /* regroup may have moved the window */
+    if (!grp) return;
+    if (!grp->pinned_app && grp->pb_master) { g_object_unref(grp->pb_master); grp->pb_master = NULL; }
+    refresh_group_visuals(grp);
 }
 
 static void on_tracked_window_state_changed(WnckWindow *window, WnckWindowState changed_mask,
@@ -1674,13 +1660,20 @@ static void on_tracked_window_state_changed(WnckWindow *window, WnckWindowState 
 static void add_window_to_taskbar(TaskbarWidget *tb, WnckWindow *window) {
     if (!is_trackable_window(window)) return;
     if (g_hash_table_contains(tb->win_to_grp, window)) return;
-    gchar *norm_key = get_window_normalized_key(window);
+    gchar *norm_key = ultimate_window_identity_key(window);
     AppGroupItem *grp = find_matching_group_for_window(tb, norm_key);
     if (!grp) {
         grp = ensure_group_item(tb, norm_key, NULL, FALSE);
     }
     g_free(norm_key);
     grp->windows = g_list_append(grp->windows, window);
+    /* A pinned web app restored from a plain key has no .desktop entry and was
+       drawn with the generic icon; when its window appears, take the window's
+       icon instead. */
+    if (g_list_length(grp->windows) == 1 && !grp->pinned_app && grp->pb_master) {
+        g_object_unref(grp->pb_master);
+        grp->pb_master = NULL;
+    }
 
     /* Stop launch bounce as soon as the app's window opens on screen */
     if (grp->click_anim_type == 2) {
@@ -1723,11 +1716,14 @@ static void load_pinned_apps_from_xfconf(TaskbarWidget *tb) {
         for (int i = 0; tokens && tokens[i]; i++) {
             if (tokens[i][0] == '\0') continue;
             GAppInfo *app = find_app_info_for_key(tokens[i]);
-            if (app) {
-                gchar *norm = normalize_group_key(tokens[i]);
-                ensure_group_item(tb, norm, app, TRUE);
-                g_free(norm); g_object_unref(app);
-            }
+            /* A desktop id that no longer resolves belongs to an uninstalled app;
+               a plain key ("crx_<appid>") is a web app whose .desktop file is gone,
+               and its pinned button must survive a panel restart. */
+            if (!app && g_str_has_suffix(tokens[i], ".desktop")) continue;
+            gchar *norm = normalize_group_key(tokens[i]);
+            ensure_group_item(tb, norm, app, TRUE);
+            g_free(norm);
+            if (app) g_object_unref(app);
         }
         g_strfreev(tokens);
     }

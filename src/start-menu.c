@@ -1630,25 +1630,11 @@ static void start_popup_close(StartMenuUI *ui) {
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->btn), FALSE);
 }
 
-/* While the menu is open it holds the keyboard, so the Super shortcut never reaches
-   Keyboard Shortcuts: the menu closes itself when Super is tapped alone (pressed and
-   released with no other key - Super+E and the like still work as before). */
-static gboolean on_start_popup_key_release(GtkWidget *win, GdkEventKey *event, StartMenuUI *ui) {
-    if (!ui || !ui->popup_win) return FALSE;
-    gboolean super = (event->keyval == GDK_KEY_Super_L || event->keyval == GDK_KEY_Super_R);
-    if (super && g_object_get_data(G_OBJECT(ui->popup_win), "super-armed")) {
-        g_object_set_data(G_OBJECT(ui->popup_win), "super-armed", NULL);
-        if (ui->shell && ui->shell->super_key_start) { start_popup_close(ui); return TRUE; }
-    }
-    return FALSE;
-}
-
+/* Closing on a Super tap is not done here: super-key.c watches the key for the
+   whole session and calls start_menu_toggle_from_key(), so the menu must ignore
+   Super entirely or the two would both act and cancel each other out. */
 static gboolean on_start_popup_key_press(GtkWidget *win, GdkEventKey *event, StartMenuUI *ui) {
     if (!ui || !ui->shell) return FALSE;
-    if (ui->popup_win)   /* armed by a lone Super press, cleared by any other key */
-        g_object_set_data(G_OBJECT(ui->popup_win), "super-armed",
-                          (event->keyval == GDK_KEY_Super_L || event->keyval == GDK_KEY_Super_R) ? GINT_TO_POINTER(1) : NULL);
-
     if (event->keyval == GDK_KEY_Escape && ui->search_entry &&
         gtk_entry_get_text(GTK_ENTRY(ui->search_entry))[0] != '\0') {
         gtk_entry_set_text(GTK_ENTRY(ui->search_entry), "");      /* Esc: clear the search first */
@@ -5005,13 +4991,17 @@ void start_menu_rebuild_style(UltimateShell *shell) {
                                                       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
     }
-    {   /* GNOME App Grid: square full-screen sheet (above the shell's corner-radius setting) */
+    {   /* Full-screen sheets (GNOME App Grid, Launchpad): square, above the shell's
+           corner-radius setting. The "decoration" node is the one that actually draws
+           the rounded corner and shadow on a CSD window. */
         static GtkCssProvider *gcss = NULL;
         if (!gcss) {
             gcss = gtk_css_provider_new();
             gtk_css_provider_load_from_data(gcss,
                 ".ultimate-popup-win.gnome-app-grid, window.ultimate-popup-win.gnome-app-grid.background,"
-                " .gnome-app-grid decoration { border-radius: 0; border: none; box-shadow: none; }", -1, NULL);
+                " .gnome-app-grid decoration,"
+                " .ultimate-popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad.background,"
+                " .fullscreen-launchpad decoration { border-radius: 0; border: none; box-shadow: none; }", -1, NULL);
             gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(gcss),
                                                       GTK_STYLE_PROVIDER_PRIORITY_USER + 130);
         }
@@ -5652,10 +5642,15 @@ static void on_dock_popup_size_allocate(GtkWidget *popup_win, GdkRectangle *allo
    button in macOS and GNOME mode (the top-bar button there is the Apple menu / absent) */
 void start_menu_toggle_from_key(UltimateShell *shell) {
     if (!shell || !g_start_ui || !g_start_ui->popup_win) return;
+
     /* Pressing Super makes Keyboard Shortcuts grab the keyboard: the open menu loses focus and
-       hides itself just before this command arrives (it goes through a separate xfce4-panel
-       process). That hide was the "close" - don't open it again. */
-    if (!gtk_widget_get_visible(g_start_ui->popup_win)) {
+       starts closing just before this command arrives (it goes through a separate xfce4-panel
+       process). That close was the "close" - don't open it again. The popup keeps reporting
+       itself visible for the whole exit animation, which is why this asks shell_popup_is_open()
+       rather than gtk_widget_get_visible(): the old test saw a closing menu as open, skipped
+       the guard below, and toggled it straight back on. */
+    gboolean open = shell_popup_is_open(g_start_ui->popup_win);
+    if (!open) {
         gint64 *last = g_object_get_data(G_OBJECT(g_start_ui->popup_win), "last-focus-hide-us");
         if (last && g_get_monotonic_time() - *last < 1200000) {
             g_object_set_data(G_OBJECT(g_start_ui->popup_win), "last-focus-hide-us", NULL);
@@ -5667,8 +5662,11 @@ void start_menu_toggle_from_key(UltimateShell *shell) {
         return;
     }
     if (GTK_IS_TOGGLE_BUTTON(g_start_ui->btn)) {
-        gboolean on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(g_start_ui->btn));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g_start_ui->btn), !on);
+        GtkToggleButton *b = GTK_TOGGLE_BUTTON(g_start_ui->btn);
+        /* drive from what the popup is doing, not from the button, which the
+           focus-out has usually already switched off by the time we get here */
+        if (gtk_toggle_button_get_active(b) == !open) shell_toggle_popup_window(b, g_start_ui->popup_win);
+        else gtk_toggle_button_set_active(b, !open);
     }
 }
 
@@ -5680,7 +5678,7 @@ void start_menu_open_from_dock(UltimateShell *shell, GtkWidget *anchor_btn) {
         g_object_set_data(G_OBJECT(g_start_ui->popup_win), "dock-alloc-connected", GINT_TO_POINTER(1));
     }
 
-    if (gtk_widget_get_visible(g_start_ui->popup_win)) {
+    if (shell_popup_is_open(g_start_ui->popup_win)) {
         shell_popup_hide(g_start_ui->popup_win);   /* before forgetting the dock anchor: Slide uses it */
         g_object_set_data(G_OBJECT(g_start_ui->popup_win), "dock-anchor-btn", NULL);
         if (GTK_IS_TOGGLE_BUTTON(g_start_ui->btn)) {
@@ -5895,7 +5893,6 @@ GtkWidget *start_menu_button_new(UltimateShell *shell) {
     gtk_widget_add_events(ui->popup_win, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_KEY_PRESS_MASK | GDK_KEY_RELEASE_MASK);
     g_signal_connect(ui->popup_win, "scroll-event", G_CALLBACK(on_fs_deck_scroll), ui);
     g_signal_connect(ui->popup_win, "key-press-event", G_CALLBACK(on_start_popup_key_press), ui);
-    g_signal_connect(ui->popup_win, "key-release-event", G_CALLBACK(on_start_popup_key_release), ui);
 
     start_menu_rebuild_style(shell);
     start_menu_update_button_appearance(shell);

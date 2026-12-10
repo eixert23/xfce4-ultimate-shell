@@ -1,5 +1,5 @@
 project('xfce4-ultimate-shell', 'c',
-  version: '0.4.3',
+  version: '0.5.0',
   license: 'GPL-2.0-or-later',
   default_options: ['c_std=gnu11', 'warning_level=2']
 )
@@ -32,11 +32,15 @@ sources = [
   'src/clock-widget.c',
   'src/dock-window.c',
   'src/window-tracker.c',
+  'src/app-identity.c',
   'src/taskbar.c',
   'src/windowck.c',
   'src/global-menu.c',
   'src/systray.c',
   'src/workspace-indicator.c',
+  'src/workspace-view.c',
+  'src/super-key.c',
+  'src/net-speed.c',
     
   'src/notifications.c',
   'src/launcher-entry.c',

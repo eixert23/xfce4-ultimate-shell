@@ -1,5 +1,8 @@
 #include <unistd.h>
 #include <sys/stat.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <glib-unix.h>
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "i18n.h"
 #include "systray.h"
@@ -123,6 +126,8 @@ struct _SystrayWidget {
     gboolean         pwr_ppd_tried_new;
     gchar           *pwr_backlight;
     GtkWidget       *pwr_bright_scale;
+    GPtrArray       *bright_mons;
+    gchar           *bright_active_id;
     TrayItem        *clip_item;
     TrayItem        *mic_item;        /* "microphone in use" indicator, its own tray icon */
     gchar           *pa_rec_apps;     /* names of apps using the mic */
@@ -146,8 +151,20 @@ struct _SystrayWidget {
     GtkWidget       *bt_status_lbl;
     GtkWidget       *bt_power_sw;
     GtkWidget       *bt_scan_btn;
+    GtkWidget       *bt_disc_sw;
     GtkWidget       *bt_list_box;
     gboolean         bt_scanning;
+    guint            bt_scan_timer;      /* bounded scan session (see BT_SCAN_SECONDS) */
+    /* rfkill (read-only view of the kernel killswitch state) */
+    gboolean         rfk_open;
+    gint             rfk_fd;
+    guint            rfk_watch;
+    GHashTable      *rfk_switches;      /* rfkill index -> bit0 soft, bit1 hard */
+    gboolean         bt_soft_blocked;
+    gboolean         bt_hard_blocked;
+    GHashTable      *bt_conn_seen;      /* device path -> last known connected state */
+    gboolean         bt_conn_seen_ready;
+    gboolean         bt_discoverable;
     gboolean         updating_bt_ui;
     gchar           *bt_adapter_path;
     GDBusConnection *sys_bus;
@@ -280,8 +297,13 @@ static gchar *pa_cached_output(const gchar *cmd);
 static void pa_rebuild_app_items(SystrayWidget *tray);
 static void on_sni_getall_done(GObject *src, GAsyncResult *res, gpointer user_data);
 
+static void bt_scan_stop(SystrayWidget *t);
+static void bt_rfkill_shutdown(SystrayWidget *t);
+
 static void on_systray_root_destroy(GtkWidget *w, gpointer user_data) {
     SystrayWidget *tray = (SystrayWidget *)user_data;
+    bt_scan_stop(tray);
+    bt_rfkill_shutdown(tray);
     if (tray && tray->hw_timer_id) { g_source_remove(tray->hw_timer_id); tray->hw_timer_id = 0; }
     if (tray && tray->xembed_watch_id) { g_source_remove(tray->xembed_watch_id); tray->xembed_watch_id = 0; }
     if (tray && tray->pending_docks) { g_list_free(tray->pending_docks); tray->pending_docks = NULL; }
@@ -2372,30 +2394,181 @@ static gchar *pwr_find_backlight(void) {
     return best;
 }
 
+typedef struct {
+    gchar    *id;           /* sysfs backlight dir or xrandr output name */
+    gchar    *name;         /* display label */
+    gboolean  is_backlight;
+    gint      pct;          /* 1..100 (or 10..100 for xrandr) */
+} BrightnessMonitor;
+
+static void bright_mon_free(gpointer p) {
+    BrightnessMonitor *m = p;
+    if (!m) return;
+    g_free(m->id);
+    g_free(m->name);
+    g_free(m);
+}
+
+static gchar *bright_xfconf_key(const gchar *id) {
+    GString *s = g_string_new("/plugins/ultimateshell/bright_pct_");
+    for (const gchar *p = id ? id : ""; *p; p++)
+        g_string_append_c(s, (g_ascii_isalnum(*p) || *p == '_' || *p == '-') ? *p : '_');
+    return g_string_free(s, FALSE);
+}
+
+static void bright_apply_to_monitor(SystrayWidget *tray, BrightnessMonitor *bm, gdouble pct);
+
+static void bright_scan_monitors(SystrayWidget *tray) {
+    if (!tray) return;
+    if (!tray->bright_mons)
+        tray->bright_mons = g_ptr_array_new_with_free_func(bright_mon_free);
+    g_ptr_array_set_size(tray->bright_mons, 0);
+
+    if (tray->pwr_backlight) {
+        gchar *d = g_build_filename("/sys/class/backlight", tray->pwr_backlight, NULL);
+        gint64 cur = pwr_read_num(d, "brightness", -1);
+        gint64 max = pwr_read_num(d, "max_brightness", -1);
+        g_free(d);
+        gint pct = (cur >= 0 && max > 0) ? (gint)CLAMP((cur * 100 + max / 2) / max, 1, 100) : 100;
+        BrightnessMonitor *bm = g_new0(BrightnessMonitor, 1);
+        bm->id = g_strdup(tray->pwr_backlight);
+        bm->name = g_strdup(_("Built-in Display"));
+        bm->is_backlight = TRUE;
+        bm->pct = pct;
+        g_ptr_array_add(tray->bright_mons, bm);
+    }
+
+    gchar *out = NULL;
+    if (g_spawn_command_line_sync("xrandr --query --verbose", &out, NULL, NULL, NULL) && out) {
+        gchar **lines = g_strsplit(out, "\n", -1);
+        BrightnessMonitor *cur_m = NULL;
+        for (gint i = 0; lines[i]; i++) {
+            const gchar *ln = lines[i];
+            if (ln[0] && ln[0] != ' ' && ln[0] != '\t') {
+                cur_m = NULL;
+                const gchar *sp = strchr(ln, ' ');
+                if (sp && g_str_has_prefix(sp + 1, "connected")) {
+                    g_autofree gchar *oname = g_strndup(ln, sp - ln);
+                    /* skip internal panel output if sysfs backlight already covers it */
+                    gboolean internal_dup = (tray->pwr_backlight &&
+                        (g_str_has_prefix(oname, "eDP") || g_str_has_prefix(oname, "LVDS") ||
+                         g_str_has_prefix(oname, "DSI")));
+                    if (!internal_dup) {
+                        BrightnessMonitor *bm = g_new0(BrightnessMonitor, 1);
+                        bm->id = g_strdup(oname);
+                        bm->name = g_strdup(oname);
+                        bm->is_backlight = FALSE;
+                        bm->pct = 100;
+                        g_ptr_array_add(tray->bright_mons, bm);
+                        cur_m = bm;
+                    }
+                }
+            } else if (cur_m) {
+                const gchar *bp = strstr(ln, "Brightness:");
+                if (bp) {
+                    gdouble bval = g_ascii_strtod(bp + 11, NULL);
+                    if (bval > 0.01 && bval <= 2.0)
+                        cur_m->pct = (gint)CLAMP(bval * 100.0 + 0.5, 10, 100);
+                    cur_m = NULL;
+                }
+            }
+        }
+        g_strfreev(lines);
+        g_free(out);
+    }
+
+    g_free(tray->bright_active_id);
+    tray->bright_active_id = (tray->shell && tray->shell->channel)
+        ? xfconf_channel_get_string(tray->shell->channel, "/plugins/ultimateshell/bright_active_id", NULL)
+        : NULL;
+    if (tray->shell && tray->shell->channel) {
+        for (guint i = 0; i < tray->bright_mons->len; i++) {
+            BrightnessMonitor *bm = g_ptr_array_index(tray->bright_mons, i);
+            if (bm->is_backlight) continue;
+            g_autofree gchar *key = bright_xfconf_key(bm->id);
+            gint saved = xfconf_channel_get_int(tray->shell->channel, key, -1);
+            if (saved >= 10 && saved <= 100) {
+                bm->pct = saved;
+                bright_apply_to_monitor(tray, bm, (gdouble)saved);
+            }
+        }
+    }
+
+    gboolean found = FALSE;
+    if (tray->bright_active_id) {
+        for (guint i = 0; i < tray->bright_mons->len; i++) {
+            BrightnessMonitor *bm = g_ptr_array_index(tray->bright_mons, i);
+            if (g_strcmp0(bm->id, tray->bright_active_id) == 0) { found = TRUE; break; }
+        }
+    }
+    if (!found) {
+        g_free(tray->bright_active_id);
+        tray->bright_active_id = (tray->bright_mons->len > 0)
+            ? g_strdup(((BrightnessMonitor *)g_ptr_array_index(tray->bright_mons, 0))->id)
+            : NULL;
+    }
+}
+
+static BrightnessMonitor *bright_get_active(SystrayWidget *tray) {
+    if (!tray || !tray->bright_mons || tray->bright_mons->len == 0) return NULL;
+    for (guint i = 0; i < tray->bright_mons->len; i++) {
+        BrightnessMonitor *bm = g_ptr_array_index(tray->bright_mons, i);
+        if (g_strcmp0(bm->id, tray->bright_active_id) == 0) return bm;
+    }
+    return g_ptr_array_index(tray->bright_mons, 0);
+}
+
+static void bright_apply_to_monitor(SystrayWidget *tray, BrightnessMonitor *bm, gdouble pct) {
+    if (!tray || !bm) return;
+    bm->pct = (gint)CLAMP(pct + 0.5, bm->is_backlight ? 1 : 10, 100);
+    if (tray->shell && tray->shell->channel) {
+        g_autofree gchar *key = bright_xfconf_key(bm->id);
+        xfconf_channel_set_int(tray->shell->channel, key, bm->pct);
+    }
+    if (bm->is_backlight) {
+        if (!tray->sys_bus) return;
+        gchar *d = g_build_filename("/sys/class/backlight", bm->id, NULL);
+        gint64 max = pwr_read_num(d, "max_brightness", -1);
+        g_free(d);
+        if (max <= 0) return;
+        guint32 val = (guint32)MAX(1, (gint64)(bm->pct * (gdouble)max / 100.0 + 0.5));
+        g_dbus_connection_call(tray->sys_bus, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+            "org.freedesktop.login1.Session", "SetBrightness",
+            g_variant_new("(ssu)", "backlight", bm->id, val),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL, NULL);
+    } else {
+        gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
+        g_ascii_formatd(buf, sizeof(buf), "%.2f", CLAMP(pct, 10.0, 100.0) / 100.0);
+        g_autofree gchar *cmd = g_strdup_printf("xrandr --output '%s' --brightness %s", bm->id, buf);
+        g_spawn_command_line_async(cmd, NULL);
+    }
+}
+
+static void qs_sync_bright_labels(SystrayWidget *tray);
+
 static void pwr_sync_brightness_slider(SystrayWidget *tray) {
-    if (!GTK_IS_RANGE(tray->pwr_bright_scale) || !tray->pwr_backlight) return;
-    gchar *d = g_build_filename("/sys/class/backlight", tray->pwr_backlight, NULL);
-    gint64 cur = pwr_read_num(d, "brightness", -1);
-    gint64 max = pwr_read_num(d, "max_brightness", -1);
-    g_free(d);
-    if (cur < 0 || max <= 0) return;
+    if (!GTK_IS_RANGE(tray->pwr_bright_scale)) return;
+    BrightnessMonitor *bm = bright_get_active(tray);
+    if (!bm) return;
+    if (bm->is_backlight) {
+        gchar *d = g_build_filename("/sys/class/backlight", bm->id, NULL);
+        gint64 cur = pwr_read_num(d, "brightness", -1);
+        gint64 max = pwr_read_num(d, "max_brightness", -1);
+        g_free(d);
+        if (cur >= 0 && max > 0) bm->pct = (gint)CLAMP((cur * 100 + max / 2) / max, 1, 100);
+    }
     tray->pwr_updating = TRUE;
-    gtk_range_set_value(GTK_RANGE(tray->pwr_bright_scale), 100.0 * (gdouble)cur / (gdouble)max);
+    gtk_range_set_value(GTK_RANGE(tray->pwr_bright_scale), (gdouble)bm->pct);
     tray->pwr_updating = FALSE;
+    qs_sync_bright_labels(tray);
 }
 
 static void on_pwr_brightness_changed(GtkRange *range, SystrayWidget *tray) {
-    if (tray->pwr_updating || !tray->pwr_backlight || !tray->sys_bus) return;
-    gchar *d = g_build_filename("/sys/class/backlight", tray->pwr_backlight, NULL);
-    gint64 max = pwr_read_num(d, "max_brightness", -1);
-    g_free(d);
-    if (max <= 0) return;
-    gdouble pct = CLAMP(gtk_range_get_value(range), 1.0, 100.0);   /* never fully black */
-    guint32 val = (guint32)MAX(1, (gint64)(pct * (gdouble)max / 100.0 + 0.5));
-    g_dbus_connection_call(tray->sys_bus, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
-        "org.freedesktop.login1.Session", "SetBrightness",
-        g_variant_new("(ssu)", "backlight", tray->pwr_backlight, val),
-        NULL, G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL, NULL);
+    if (tray->pwr_updating) return;
+    BrightnessMonitor *bm = bright_get_active(tray);
+    if (!bm) return;
+    bright_apply_to_monitor(tray, bm, gtk_range_get_value(range));
+    qs_sync_bright_labels(tray);
 }
 
 /* ---- rendering: icon, tooltip, flyout, auto-hide ---- */
@@ -3137,6 +3310,7 @@ static void pa_audio_setup(SystrayWidget *tray) {
 }
 
 static void refresh_bluetooth_ui(SystrayWidget *tray);
+static void schedule_bt_refresh(SystrayWidget *tray);
 
 static void update_network_and_audio(SystrayWidget *tray) {
     if (!tray->net_item || !tray->vol_item) return;
@@ -4875,7 +5049,8 @@ typedef struct {
     GtkWidget *media_card, *media_slot;
     GtkWidget *net_tile, *net_icon, *net_lbl, *bt_cell, *bt_tile, *bt_lbl;
     GtkWidget *dnd_tile, *dark_tile, *night_tile, *caf_tile, *air_tile;
-    GtkWidget *bright_row, *vol_btn, *mic_btn, *audio_slot, *grid, *cells[8];
+    GtkWidget *bright_row, *bright_pct, *bright_sub, *bright_slot;
+    GtkWidget *vol_btn, *mic_btn, *audio_slot, *grid, *cells[8];
     gint       ncells;
     gint       style;                               /* 0 = Windows 11 look, 1 = macOS look, 2 = GNOME look */
     GtkWidget *pm_cell, *pm_lbl;                    /* GNOME look: the Power Mode pill and its subtitle */
@@ -5227,7 +5402,8 @@ static void qs_sync(QuickSettings *q) {
     }
     qs_sync_toggles(q);
     /* sliders, battery */
-    if (q->bright_row) gtk_widget_set_visible(q->bright_row, t->pwr_backlight != NULL);
+    if (q->bright_row) gtk_widget_set_visible(q->bright_row, t->bright_mons && t->bright_mons->len > 0);
+    qs_sync_bright_labels(t);
     gtk_widget_set_visible(q->bat_btn, g_pwr.has_battery);
     if (g_pwr.has_battery) {
         gchar *tx = g_strdup_printf("%.0f%%", g_pwr.percent);
@@ -5291,12 +5467,53 @@ static void on_qs_airplane(GtkButton *b, QuickSettings *q) {
     g_timeout_add(1500, qs_sync_later, NULL);
 }
 
-static void qs_stop_bt_scan(SystrayWidget *t) {
-    if (t->bt_scanning && t->sys_bus && t->bt_adapter_path) {
+/* ---- Bounded Bluetooth scan session ------------------------------------
+ * BlueZ discovery runs until it is told to stop, so the shell owns a scan
+ * session with a fixed lifetime instead of tying it to popup visibility.
+ * A session ends on: timer expiry, the Stop Scan button, the detail page's
+ * Back button, before pairing, the standalone popup closing, or destroy.
+ * Note: the 3000/5000 values on these calls are D-Bus call timeouts.
+ */
+#define BT_SCAN_SECONDS 60
+
+static void bt_set_discovery_filter(SystrayWidget *tray);
+static void on_bt_dbus_call_done(GObject *source, GAsyncResult *res, gpointer user_data);
+static void schedule_bt_refresh(SystrayWidget *tray);
+
+static void bt_scan_cancel_timer(SystrayWidget *t) {
+    if (t && t->bt_scan_timer) { g_source_remove(t->bt_scan_timer); t->bt_scan_timer = 0; }
+}
+
+/* force: end the session even if no refresh has confirmed Discovering=true
+   yet, so an armed timer always closes the scan it opened. */
+static void bt_scan_stop_full(SystrayWidget *t, gboolean force) {
+    if (!t) return;
+    bt_scan_cancel_timer(t);
+    if ((t->bt_scanning || force) && t->sys_bus && t->bt_adapter_path) {
         g_dbus_connection_call(t->sys_bus, "org.bluez", t->bt_adapter_path, "org.bluez.Adapter1", "StopDiscovery",
                                NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, NULL, NULL);
         t->bt_scanning = FALSE;
     }
+}
+
+static void bt_scan_stop(SystrayWidget *t) { bt_scan_stop_full(t, FALSE); }
+
+static gboolean on_bt_scan_timeout(gpointer user_data) {
+    SystrayWidget *t = (SystrayWidget *)user_data;
+    t->bt_scan_timer = 0;          /* about to be removed by returning G_SOURCE_REMOVE */
+    bt_scan_stop_full(t, TRUE);
+    schedule_bt_refresh(t);        /* repaint the button as "Scan Nearby" */
+    return G_SOURCE_REMOVE;
+}
+
+static void bt_scan_start(SystrayWidget *t) {
+    if (!t || !t->sys_bus || !t->bt_adapter_path) return;
+    g_clear_pointer(&t->bt_error_msg, g_free);
+    bt_set_discovery_filter(t);
+    bt_scan_cancel_timer(t);
+    t->bt_scan_timer = g_timeout_add_seconds(BT_SCAN_SECONDS, on_bt_scan_timeout, t);
+    g_dbus_connection_call(t->sys_bus, "org.bluez", t->bt_adapter_path, "org.bluez.Adapter1", "StartDiscovery",
+                           NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, on_bt_dbus_call_done, t);
 }
 /* a detail page takes exactly the main page's size (no shrinking / growing; long lists scroll) */
 static void qs_show_page(QuickSettings *q, const gchar *name) {
@@ -5314,14 +5531,19 @@ static void qs_show_sound_devices(void) { if (g_qs) qs_show_page(g_qs, "sound");
 static void qs_show_sound_mixer(void) { if (g_qs) qs_show_page(g_qs, "mixer"); }
 static void qs_back_to_main(void) { if (g_qs) { gtk_stack_set_visible_child_name(GTK_STACK(g_qs->stack), "main"); gtk_widget_set_size_request(g_qs->stack, -1, -1); } }
 static void on_qs_net_more(GtkButton *b, QuickSettings *q) { refresh_network_popup_list(q->tray); qs_show_page(q, "net"); }
-static void on_qs_bt_more(GtkButton *b, QuickSettings *q) { qs_show_page(q, "bt"); refresh_bluetooth_ui(q->tray); }
+static void on_qs_bt_more(GtkButton *b, QuickSettings *q) {
+    qs_show_page(q, "bt");
+    refresh_bluetooth_ui(q->tray);
+    /* Again shortly after, in case the stack had not mapped the page yet */
+    schedule_bt_refresh(q->tray);
+}
 static void on_qs_power_more(GtkButton *b, QuickSettings *q) {
     power_query_profile(q->tray);
     pwr_sync_brightness_slider(q->tray);
     qs_show_page(q, "power");
 }
 static void on_qs_back(GtkButton *b, QuickSettings *q) {
-    qs_stop_bt_scan(q->tray);
+    bt_scan_stop(q->tray);
     gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "main");
     gtk_widget_set_size_request(q->stack, -1, -1);
     qs_sync(q);
@@ -5333,7 +5555,8 @@ static void on_qs_shell_settings(GtkButton *b, QuickSettings *q) {
     if (q->tray->shell && q->tray->shell->plugin) g_signal_emit_by_name(q->tray->shell->plugin, "configure-plugin");
 }
 static void on_qs_unmap(GtkWidget *w, QuickSettings *q) {
-    qs_stop_bt_scan(q->tray);
+    /* Deliberately does NOT stop discovery: this popup unmaps on focus-out,
+       which used to end the scan the moment the user clicked another window. */
     gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "main");
     gtk_widget_set_size_request(q->stack, -1, -1);
     if (g_ap && g_ap->pos_timer) { g_source_remove(g_ap->pos_timer); g_ap->pos_timer = 0; }
@@ -5372,27 +5595,7 @@ static GtkWidget *qs_page(QuickSettings *q, const gchar *title, GtkWidget **slot
     return pg;
 }
 
-/* one slider row: [icon button] ━━━○━━ [›] - the scale shares the sound popup's / power popup's adjustment */
-static GtkWidget *qs_slider_row(GtkAdjustment *adj, const gchar *icon, GtkWidget **icon_btn, GCallback icon_cb,
-                                GCallback more_cb, QuickSettings *q) {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *ib = gtk_button_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
-    gtk_button_set_relief(GTK_BUTTON(ib), GTK_RELIEF_NONE);
-    if (icon_cb) g_signal_connect(ib, "clicked", icon_cb, q); else gtk_widget_set_sensitive(ib, FALSE);
-    GtkWidget *sc = gtk_scale_new(GTK_ORIENTATION_HORIZONTAL, adj);
-    gtk_scale_set_draw_value(GTK_SCALE(sc), FALSE);
-    gtk_box_pack_start(GTK_BOX(row), ib, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(row), sc, TRUE, TRUE, 0);
-    if (more_cb) {
-        GtkWidget *m = gtk_button_new_from_icon_name("go-next-symbolic", GTK_ICON_SIZE_MENU);
-        gtk_button_set_relief(GTK_BUTTON(m), GTK_RELIEF_NONE);
-        gtk_widget_set_tooltip_text(m, _("Devices and apps"));
-        g_signal_connect(m, "clicked", more_cb, q);
-        gtk_box_pack_start(GTK_BOX(row), m, FALSE, FALSE, 0);
-    }
-    if (icon_btn) *icon_btn = ib;
-    return row;
-}
+static void on_qs_bright_more(GtkButton *b, QuickSettings *q);
 
 static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     qs_css();
@@ -5513,8 +5716,35 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
 
     GtkWidget *sliders = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     if (GTK_IS_RANGE(t->pwr_bright_scale)) {
-        q->bright_row = qs_slider_row(gtk_range_get_adjustment(GTK_RANGE(t->pwr_bright_scale)),
-                                      "display-brightness-symbolic", NULL, NULL, NULL, q);
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        GtkWidget *ib = ap_flat_icon_btn("display-brightness-symbolic", 20);
+        GtkWidget *mid = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        GtkWidget *sc = gtk_scale_new(GTK_ORIENTATION_HORIZONTAL,
+            gtk_range_get_adjustment(GTK_RANGE(t->pwr_bright_scale)));
+        gtk_scale_set_draw_value(GTK_SCALE(sc), FALSE);
+        gtk_style_context_add_class(gtk_widget_get_style_context(sc), "ap-scale");
+        gtk_widget_set_size_request(sc, 250, -1);
+        GtkWidget *sub = gtk_label_new("");
+        gtk_label_set_xalign(GTK_LABEL(sub), 0.0);
+        gtk_label_set_ellipsize(GTK_LABEL(sub), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(sub), 1);
+        gtk_style_context_add_class(gtk_widget_get_style_context(sub), "dim-label");
+        gtk_style_context_add_class(gtk_widget_get_style_context(sub), "ap-sub");
+        gtk_box_pack_start(GTK_BOX(mid), sc, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(mid), sub, FALSE, FALSE, 0);
+        GtkWidget *pct = gtk_label_new("100%");
+        gtk_label_set_width_chars(GTK_LABEL(pct), 4);
+        gtk_label_set_xalign(GTK_LABEL(pct), 1.0);
+        GtkWidget *more = ap_flat_icon_btn("go-next-symbolic", 16);
+        gtk_widget_set_tooltip_text(more, _("Choose display"));
+        g_signal_connect(more, "clicked", G_CALLBACK(on_qs_bright_more), q);
+        gtk_box_pack_start(GTK_BOX(row), ib, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(row), mid, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(row), pct, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(row), more, FALSE, FALSE, 0);
+        q->bright_row = row;
+        q->bright_pct = pct;
+        q->bright_sub = sub;
         gtk_box_pack_start(GTK_BOX(sliders), q->bright_row, FALSE, FALSE, 0);
     }
     /* volume + microphone: the sound popup's own rows (names, %, › device lists) */
@@ -5577,6 +5807,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_style_context_add_class(gtk_widget_get_style_context(q->mixer_slot), "qs-card");
     g_object_set(q->mixer_slot, "margin", 10, NULL);
     gtk_stack_add_named(GTK_STACK(q->stack), q->mixer_slot, "mixer");
+    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Displays"), &q->bright_slot), "bright");
     gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, "Power", &q->bat_slot), "power");
     gtk_container_add(GTK_CONTAINER(q->win), q->stack);
     return q;
@@ -5637,6 +5868,83 @@ static void qs_return(QuickSettings *q) {
     if (q->bat_content && t->bat_popup) qs_move(q->bat_content, t->bat_popup);
 }
 
+static void qs_sync_bright_labels(SystrayWidget *tray) {
+    if (!g_qs || !tray) return;
+    BrightnessMonitor *bm = bright_get_active(tray);
+    if (GTK_IS_LABEL(g_qs->bright_pct)) {
+        g_autofree gchar *tx = g_strdup_printf("%d%%", bm ? bm->pct : 100);
+        gtk_label_set_text(GTK_LABEL(g_qs->bright_pct), tx);
+    }
+    if (GTK_IS_LABEL(g_qs->bright_sub)) {
+        gtk_label_set_text(GTK_LABEL(g_qs->bright_sub), bm ? bm->name : _("Display"));
+        gtk_widget_set_visible(g_qs->bright_sub, bm != NULL);
+    }
+}
+
+static void on_qs_bright_row_clicked(GtkButton *b, QuickSettings *q) {
+    if (!q || !q->tray) return;
+    SystrayWidget *tray = q->tray;
+    const gchar *id = g_object_get_data(G_OBJECT(b), "mon-id");
+    if (!id) return;
+    g_free(tray->bright_active_id);
+    tray->bright_active_id = g_strdup(id);
+    if (tray->shell && tray->shell->channel)
+        xfconf_channel_set_string(tray->shell->channel, "/plugins/ultimateshell/bright_active_id", id);
+    pwr_sync_brightness_slider(tray);
+    on_qs_bright_more(NULL, q);
+}
+
+static void on_qs_bright_more(GtkButton *b, QuickSettings *q) {
+    (void)b;
+    if (!q || !q->tray || !q->bright_slot) return;
+    SystrayWidget *t = q->tray;
+    bright_scan_monitors(t);
+
+    gint mh = gtk_widget_get_allocated_height(q->main);
+    if (mh > 200) gtk_widget_set_size_request(q->bright_slot, -1, MAX(280, mh - 64));
+
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(q->bright_slot));
+    for (GList *l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
+    g_list_free(kids);
+
+    GtkWidget *sc = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 8);
+
+    for (guint i = 0; t->bright_mons && i < t->bright_mons->len; i++) {
+        BrightnessMonitor *bm = g_ptr_array_index(t->bright_mons, i);
+        gboolean active = (g_strcmp0(bm->id, t->bright_active_id) == 0);
+
+        GtkWidget *row_btn = gtk_button_new();
+        gtk_button_set_relief(GTK_BUTTON(row_btn), GTK_RELIEF_NONE);
+        GtkWidget *hb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        GtkWidget *ic = gtk_image_new_from_icon_name("video-display-symbolic", GTK_ICON_SIZE_MENU);
+        GtkWidget *lb = gtk_label_new(bm->name);
+        gtk_label_set_xalign(GTK_LABEL(lb), 0.0);
+        gtk_label_set_ellipsize(GTK_LABEL(lb), PANGO_ELLIPSIZE_END);
+        gtk_box_pack_start(GTK_BOX(hb), ic, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(hb), lb, TRUE, TRUE, 0);
+        if (active) {
+            GtkWidget *chk = gtk_image_new_from_icon_name("object-select-symbolic", GTK_ICON_SIZE_MENU);
+            gtk_box_pack_end(GTK_BOX(hb), chk, FALSE, FALSE, 0);
+        }
+        gtk_container_add(GTK_CONTAINER(row_btn), hb);
+        g_object_set_data_full(G_OBJECT(row_btn), "mon-id", g_strdup(bm->id), g_free);
+        g_signal_connect(row_btn, "clicked", G_CALLBACK(on_qs_bright_row_clicked), q);
+        gtk_box_pack_start(GTK_BOX(box), row_btn, FALSE, FALSE, 0);
+    }
+    if (!t->bright_mons || t->bright_mons->len == 0) {
+        GtkWidget *em = gtk_label_new(_("No controllable displays detected"));
+        gtk_style_context_add_class(gtk_widget_get_style_context(em), "dim-label");
+        gtk_box_pack_start(GTK_BOX(box), em, FALSE, FALSE, 8);
+    }
+    gtk_container_add(GTK_CONTAINER(sc), box);
+    gtk_box_pack_start(GTK_BOX(q->bright_slot), sc, TRUE, TRUE, 0);
+    gtk_widget_show_all(q->bright_slot);
+    gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "bright");
+}
+
 static void qs_open(SystrayWidget *t, GtkToggleButton *anchor) {
     if (!g_qs) g_qs = qs_create(t, GTK_WIDGET(anchor));
     QuickSettings *q = g_qs;
@@ -5686,7 +5994,8 @@ static void qs_on_tray_click(SystrayWidget *t, GtkToggleButton *btn) {
     g_qs_resetting = TRUE;
     gtk_toggle_button_set_active(btn, FALSE);
     g_qs_resetting = FALSE;
-    if (g_qs && gtk_widget_get_visible(g_qs->win)) { shell_popup_hide(g_qs->win); return; }
+    if (g_qs && shell_popup_is_open(g_qs->win)) { shell_popup_hide(g_qs->win); return; }
+    if (g_qs && gtk_widget_get_visible(g_qs->win)) return;   /* already fading out: leave it */
     if (g_qs) {
         gint64 *last = g_object_get_data(G_OBJECT(g_qs->win), "last-focus-hide-us");
         if (last && g_get_monotonic_time() - *last < 300000) return;
@@ -7157,6 +7466,8 @@ typedef struct {
     gchar    *alias;
     gboolean  powered;
     gboolean  discovering;
+    gboolean  discoverable;
+    gboolean  pairable;
 } BtAdapterInfo;
 
 static void free_bt_dev_info(gpointer data) {
@@ -7211,6 +7522,16 @@ static gboolean on_bt_error_expired(gpointer user_data) {
     g_clear_pointer(&tray->bt_error_msg, g_free);
     schedule_bt_refresh(tray);
     return G_SOURCE_REMOVE;
+}
+
+/* Records the message without asking for a refresh. Used from the refresh handler
+ * itself, where scheduling another one would spin on a failing call. */
+static void bt_set_error_quiet(SystrayWidget *tray, const gchar *msg) {
+    if (!tray || !msg) return;
+    g_free(tray->bt_error_msg);
+    tray->bt_error_msg = g_strdup(msg);
+    if (tray->bt_error_timer_id) g_source_remove(tray->bt_error_timer_id);
+    tray->bt_error_timer_id = g_timeout_add_seconds(12, on_bt_error_expired, tray);
 }
 
 static void bt_set_error(SystrayWidget *tray, const gchar *msg) {
@@ -7292,6 +7613,52 @@ static gboolean bt_device_is_trusted(SystrayWidget *tray, const gchar *dev_path)
     if (v && g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN)) t = g_variant_get_boolean(v);
     if (v) g_variant_unref(v);
     return t;
+}
+
+/* Is this a HID device (mouse, keyboard, gamepad)?
+ * Input devices have to reconnect unattended - including at the login screen,
+ * where no panel is running to answer an authorization prompt - so they are
+ * trusted on pair. Everything else stays untrusted, which is what lets
+ * AuthorizeService ask before an incoming connection is allowed. */
+static gboolean bt_device_is_input(SystrayWidget *tray, const gchar *dev_path) {
+    gboolean hid = FALSE;
+    GVariant *v = bt_get_device_prop(tray, dev_path, "UUIDs");
+    if (v && g_variant_is_of_type(v, G_VARIANT_TYPE_STRING_ARRAY)) {
+        gsize n = 0;
+        const gchar **u = g_variant_get_strv(v, &n);
+        for (gsize i = 0; i < n && !hid; i++)
+            /* 0x1124 = HID over BR/EDR, 0x1812 = HID over GATT (LE) */
+            if (g_ascii_strncasecmp(u[i], "00001124-", 9) == 0 ||
+                g_ascii_strncasecmp(u[i], "00001812-", 9) == 0) hid = TRUE;
+        g_free(u);
+    }
+    g_clear_pointer(&v, g_variant_unref);
+    if (hid) return TRUE;
+
+    v = bt_get_device_prop(tray, dev_path, "Class");
+    if (v && g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32))
+        hid = (((g_variant_get_uint32(v) >> 8) & 0x1f) == 0x05);   /* major class: peripheral */
+    g_clear_pointer(&v, g_variant_unref);
+    if (hid) return TRUE;
+
+    v = bt_get_device_prop(tray, dev_path, "Icon");
+    if (v && g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
+        hid = g_str_has_prefix(g_variant_get_string(v, NULL), "input-");
+    g_clear_pointer(&v, g_variant_unref);
+    return hid;
+}
+
+static void bt_notify(SystrayWidget *tray, const gchar *icon, const gchar *summary, const gchar *body) {
+    if (!tray || !tray->session_bus) return;
+    GVariantBuilder actions, hints;
+    g_variant_builder_init(&actions, G_VARIANT_TYPE("as"));
+    g_variant_builder_init(&hints, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&hints, "{sv}", "urgency", g_variant_new_byte(1));
+    g_dbus_connection_call(tray->session_bus, "org.freedesktop.Notifications",
+        "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+        g_variant_new("(susssasa{sv}i)", _("Bluetooth"), (guint32)0, icon,
+                      summary, body ? body : "", &actions, &hints, (gint32)5000),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL, NULL);
 }
 
 /* -------------------------------------------------------------------------
@@ -7585,12 +7952,113 @@ static void on_bluez_vanished(GDBusConnection *conn, const gchar *name, gpointer
 }
 
 /* One-time setup: system bus, agent object, BlueZ watch, live signal subscriptions. */
+/* =========================================================================
+ * rfkill: read the kernel killswitch state directly
+ * -------------------------------------------------------------------------
+ * /dev/rfkill is world-readable. Opening it replays one ADD event per switch
+ * that already exists, then streams changes, so reading needs no privileges
+ * and no helper binary.
+ *
+ * This replaces a `rfkill unblock bluetooth` shell-out that could never run:
+ * the binary lives in /usr/sbin, which is not on a normal user's PATH, and
+ * clearing a block needs CAP_NET_ADMIN regardless.
+ * ========================================================================= */
+#define ULT_RFKILL_TYPE_BLUETOOTH 2
+#define ULT_RFKILL_OP_DEL         1
+#define ULT_RFKILL_OP_CHANGE_ALL  3
+
+typedef struct __attribute__((packed)) {
+    guint32 idx;
+    guint8  type, op, soft, hard;
+} UltRfkillEvent;
+
+static void bt_rfkill_recompute(SystrayWidget *tray) {
+    gboolean soft = FALSE, hard = FALSE;
+    if (tray->rfk_switches) {
+        GHashTableIter it; gpointer k, v;
+        g_hash_table_iter_init(&it, tray->rfk_switches);
+        while (g_hash_table_iter_next(&it, &k, &v)) {
+            guint f = GPOINTER_TO_UINT(v);
+            if (f & 1u) soft = TRUE;
+            if (f & 2u) hard = TRUE;
+        }
+    }
+    if (soft != tray->bt_soft_blocked || hard != tray->bt_hard_blocked) {
+        tray->bt_soft_blocked = soft;
+        tray->bt_hard_blocked = hard;
+        schedule_bt_refresh(tray);
+    }
+}
+
+static gboolean on_rfkill_readable(gint fd, GIOCondition cond, gpointer user_data) {
+    SystrayWidget *tray = (SystrayWidget *)user_data;
+    if (cond & (G_IO_HUP | G_IO_ERR)) { tray->rfk_watch = 0; return G_SOURCE_REMOVE; }
+    for (;;) {
+        guint8 buf[32];
+        /* One event per read; newer kernels append fields, so take the first 8 bytes. */
+        ssize_t n = read(fd, buf, sizeof buf);
+        if (n < 0) { if (errno == EINTR) continue; break; }   /* EAGAIN == drained */
+        if (n < (ssize_t)sizeof(UltRfkillEvent)) break;
+        UltRfkillEvent ev;
+        memcpy(&ev, buf, sizeof ev);
+        if (ev.type != ULT_RFKILL_TYPE_BLUETOOTH) continue;
+        if (ev.op == ULT_RFKILL_OP_DEL)
+            g_hash_table_remove(tray->rfk_switches, GUINT_TO_POINTER(ev.idx));
+        else
+            g_hash_table_insert(tray->rfk_switches, GUINT_TO_POINTER(ev.idx),
+                GUINT_TO_POINTER((ev.soft ? 1u : 0u) | (ev.hard ? 2u : 0u)));
+    }
+    bt_rfkill_recompute(tray);
+    return G_SOURCE_CONTINUE;
+}
+
+static void bt_rfkill_init(SystrayWidget *tray) {
+    if (!tray || tray->rfk_open) return;
+    gint fd = open("/dev/rfkill", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return;            /* no killswitch interface: state stays unknown */
+    tray->rfk_open = TRUE;
+    tray->rfk_fd = fd;
+    tray->rfk_switches = g_hash_table_new(g_direct_hash, g_direct_equal);
+    tray->rfk_watch = g_unix_fd_add(fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_rfkill_readable, tray);
+    on_rfkill_readable(fd, G_IO_IN, tray);   /* drain the ADD replay now */
+}
+
+static void bt_rfkill_shutdown(SystrayWidget *tray) {
+    if (!tray || !tray->rfk_open) return;
+    if (tray->rfk_watch) { g_source_remove(tray->rfk_watch); tray->rfk_watch = 0; }
+    if (tray->rfk_fd >= 0) close(tray->rfk_fd);
+    tray->rfk_fd = -1;
+    g_clear_pointer(&tray->rfk_switches, g_hash_table_destroy);
+    g_clear_pointer(&tray->bt_conn_seen, g_hash_table_destroy);
+    tray->rfk_open = FALSE;
+}
+
+/* Clearing a soft block needs CAP_NET_ADMIN, so try the kernel directly (works
+ * wherever /dev/rfkill is writable) and otherwise hand it to NetworkManager,
+ * which runs privileged. NM is usually the thing that set the block in the
+ * first place - our own Airplane tile calls `nmcli radio all off`, and NM
+ * persists that across reboots - so this also clears the stored state.
+ * Caveat: `nmcli radio all on` re-enables Wi-Fi too; there is no NM lever for
+ * Bluetooth alone. */
+static void bt_try_unblock(SystrayWidget *tray) {
+    if (!tray || !tray->bt_soft_blocked) return;
+    gint fd = open("/dev/rfkill", O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        UltRfkillEvent ev = { 0, ULT_RFKILL_TYPE_BLUETOOTH, ULT_RFKILL_OP_CHANGE_ALL, 0, 0 };
+        ssize_t w = write(fd, &ev, sizeof ev);
+        close(fd);
+        if (w == (ssize_t)sizeof ev) return;
+    }
+    g_spawn_command_line_sync("nmcli radio all on", NULL, NULL, NULL, NULL);
+}
+
 static void bt_setup_live(SystrayWidget *tray) {
     if (!tray || tray->bt_live_ready) return;
     if (tray->shell && !tray->shell->tray_enable_bluetooth) return;
     if (!tray->sys_bus) tray->sys_bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, NULL);
     if (!tray->sys_bus) return;
     tray->bt_live_ready = TRUE;
+    bt_rfkill_init(tray);
 
     GError *err = NULL;
     GDBusNodeInfo *node = g_dbus_node_info_new_for_xml(bt_agent_xml, &err);
@@ -7667,7 +8135,7 @@ static void on_bt_connect_done(GObject *src, GAsyncResult *res, gpointer user_da
 
 static void bt_start_connect(BtOp *op) {
     bt_set_busy(op->tray, op->path, "Connecting…");
-    g_dbus_connection_call(op->tray->sys_bus, "org.bluez", op->path, "org.bluez.Device1", _("Connect"),
+    g_dbus_connection_call(op->tray->sys_bus, "org.bluez", op->path, "org.bluez.Device1", "Connect",
         NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 25000, NULL, on_bt_connect_done, op);
 }
 
@@ -7691,10 +8159,13 @@ static void on_bt_pair_done(GObject *src, GAsyncResult *res, gpointer user_data)
     g_clear_error(&err);
     bt_agent_close_display(op->tray);
 
-    /* Trust it so it can reconnect by itself later, then connect */
-    g_dbus_connection_call(op->tray->sys_bus, "org.bluez", op->path, "org.freedesktop.DBus.Properties", "Set",
-        g_variant_new("(ssv)", "org.bluez.Device1", "Trusted", g_variant_new_boolean(TRUE)),
-        NULL, G_DBUS_CALL_FLAGS_NONE, 4000, NULL, NULL, NULL);
+    /* Trust input devices only, so they can reconnect by themselves later.
+     * Trusting everything would silence AuthorizeService for every device. */
+    if (bt_device_is_input(op->tray, op->path)) {
+        g_dbus_connection_call(op->tray->sys_bus, "org.bluez", op->path, "org.freedesktop.DBus.Properties", "Set",
+            g_variant_new("(ssv)", "org.bluez.Device1", "Trusted", g_variant_new_boolean(TRUE)),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 4000, NULL, NULL, NULL);
+    }
     bt_start_connect(op);
 }
 
@@ -7720,17 +8191,13 @@ static void on_bt_dev_connect_clicked(GtkButton *btn, SystrayWidget *tray) {
 
     if (is_conn) {
         bt_set_busy(tray, path, "Disconnecting…");
-        g_dbus_connection_call(tray->sys_bus, "org.bluez", path, "org.bluez.Device1", _("Disconnect"),
+        g_dbus_connection_call(tray->sys_bus, "org.bluez", path, "org.bluez.Device1", "Disconnect",
             NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 10000, NULL, on_bt_disconnect_done, op);
     } else if (is_pair) {
         bt_start_connect(op);
     } else {
         /* Discovery must stop before pairing on many adapters */
-        if (tray->bt_scanning && tray->bt_adapter_path) {
-            g_dbus_connection_call(tray->sys_bus, "org.bluez", tray->bt_adapter_path,
-                "org.bluez.Adapter1", "StopDiscovery", NULL, NULL,
-                G_DBUS_CALL_FLAGS_NONE, 3000, NULL, NULL, NULL);
-        }
+        bt_scan_stop(tray);
         bt_set_busy(tray, path, "Pairing…");
         g_dbus_connection_call(tray->sys_bus, "org.bluez", path, "org.bluez.Device1", "Pair",
             NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 60000, NULL, on_bt_pair_done, op);
@@ -7770,7 +8237,7 @@ static void on_bt_dev_remove_clicked(GtkButton *btn, SystrayWidget *tray) {
  * ------------------------------------------------------------------------- */
 static void bt_set_audio_profile(const gchar *address, gboolean calls) {
     if (!address || !address[0]) return;
-    gchar *card = g_strdup_printf(_("bluez_card.%s"), address);
+    gchar *card = g_strdup_printf("bluez_card.%s", address);
     g_strdelimit(card, ":", '_');
     const gchar *script = calls
         ? "pactl set-card-profile \"$1\" headset-head-unit 2>/dev/null || "
@@ -7797,9 +8264,9 @@ static void on_bt_audio_calls_clicked(GtkButton *btn, SystrayWidget *tray) {
 static gboolean on_bt_power_state_set(GtkSwitch *sw, gboolean state, SystrayWidget *tray) {
     if (!tray || tray->updating_bt_ui) return FALSE;
     if (state) {
-        gchar *argv[] = { "rfkill", "unblock", "bluetooth", NULL };
-        g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL,
-                      NULL, NULL, NULL, NULL);
+        /* Synchronous: BlueZ answers Powered=true with org.bluez.Error.Blocked while the
+         * adapter is still soft-blocked, so the unblock has to land first. */
+        bt_try_unblock(tray);
     }
     if (tray->sys_bus && tray->bt_adapter_path) {
         g_dbus_connection_call(
@@ -7812,23 +8279,87 @@ static gboolean on_bt_power_state_set(GtkSwitch *sw, gboolean state, SystrayWidg
     return FALSE;
 }
 
+static void on_bt_dev_trust_toggled(GtkToggleButton *btn, SystrayWidget *tray) {
+    if (!tray || tray->updating_bt_ui || !tray->sys_bus) return;
+    const gchar *path = g_object_get_data(G_OBJECT(btn), "bt-path");
+    if (!path) return;
+    g_dbus_connection_call(tray->sys_bus, "org.bluez", path, "org.freedesktop.DBus.Properties", "Set",
+        g_variant_new("(ssv)", "org.bluez.Device1", "Trusted",
+                      g_variant_new_boolean(gtk_toggle_button_get_active(btn))),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 4000, NULL, on_bt_dbus_call_done, tray);
+}
+
 static void on_bt_scan_clicked(GtkButton *btn, SystrayWidget *tray) {
     if (!tray || !tray->sys_bus || !tray->bt_adapter_path) return;
-    const gchar *method = tray->bt_scanning ? "StopDiscovery" : "StartDiscovery";
-    g_dbus_connection_call(
-        tray->sys_bus, "org.bluez", tray->bt_adapter_path,
-        "org.bluez.Adapter1", method,
-        NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, on_bt_dbus_call_done, tray
-    );
+    if (tray->bt_scanning) bt_scan_stop(tray);
+    else                   bt_scan_start(tray);
 }
 
 static void on_bt_adapter_combo_changed(GtkComboBox *combo, SystrayWidget *tray) {
     if (!tray || tray->updating_bt_ui) return;
     const gchar *id = gtk_combo_box_get_active_id(combo);
     if (!id) return;
+    /* End any scan on the adapter being left, or its discovery session stays
+       open while the scan timer moves on to the newly selected adapter. */
+    if (g_strcmp0(id, tray->bt_adapter_path) != 0) bt_scan_stop(tray);
     g_free(tray->bt_selected_adapter);
     tray->bt_selected_adapter = g_strdup(id);
     schedule_bt_refresh(tray);
+}
+
+/* Ask for everything the adapter can see, and for repeated advertisements so RSSI
+ * keeps moving while the list is open. Failure here is not fatal: discovery still
+ * starts with whatever filter the adapter already had. */
+static void bt_set_discovery_filter(SystrayWidget *tray) {
+    GVariantBuilder f;
+    g_variant_builder_init(&f, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&f, "{sv}", "Transport", g_variant_new_string("auto"));
+    g_variant_builder_add(&f, "{sv}", "DuplicateData", g_variant_new_boolean(TRUE));
+    g_dbus_connection_call(
+        tray->sys_bus, "org.bluez", tray->bt_adapter_path,
+        "org.bluez.Adapter1", "SetDiscoveryFilter",
+        g_variant_new("(a{sv})", &f),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, NULL, NULL
+    );
+}
+
+/* Make the computer visible to other devices. Pairable rides along, since being
+ * discoverable but unpairable is of no use, and the timeout is cleared so the
+ * switch stays on until it is turned off. */
+static gboolean on_bt_discoverable_state_set(GtkSwitch *sw, gboolean state, SystrayWidget *tray) {
+    if (!tray || tray->updating_bt_ui) return FALSE;
+    if (!tray->sys_bus || !tray->bt_adapter_path) return FALSE;
+
+    if (state) {
+        g_dbus_connection_call(
+            tray->sys_bus, "org.bluez", tray->bt_adapter_path,
+            "org.freedesktop.DBus.Properties", "Set",
+            g_variant_new("(ssv)", "org.bluez.Adapter1", "DiscoverableTimeout",
+                          g_variant_new_uint32(0)),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 4000, NULL, NULL, NULL
+        );
+    }
+    g_dbus_connection_call(
+        tray->sys_bus, "org.bluez", tray->bt_adapter_path,
+        "org.freedesktop.DBus.Properties", "Set",
+        g_variant_new("(ssv)", "org.bluez.Adapter1", "Pairable", g_variant_new_boolean(state)),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 4000, NULL, NULL, NULL
+    );
+    g_dbus_connection_call(
+        tray->sys_bus, "org.bluez", tray->bt_adapter_path,
+        "org.freedesktop.DBus.Properties", "Set",
+        g_variant_new("(ssv)", "org.bluez.Adapter1", "Discoverable", g_variant_new_boolean(state)),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 4000, NULL, on_bt_dbus_call_done, tray
+    );
+    return FALSE;
+}
+
+/* The flyout's content is reparented into the Quick Settings stack by qs_adopt(),
+ * so bt_popup is never shown in that mode. Ask the widget that actually holds the
+ * list whether it is on screen instead. */
+static gboolean bt_ui_on_screen(SystrayWidget *tray) {
+    if (tray->bt_popup && gtk_widget_get_visible(tray->bt_popup)) return TRUE;
+    return tray->bt_list_box && gtk_widget_get_mapped(tray->bt_list_box);
 }
 
 /* Connected first, then paired, then strongest signal */
@@ -7874,6 +8405,8 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 a->path = g_strdup(obj_path);
                 g_variant_lookup(adapter_props, "Powered", "b", &a->powered);
                 g_variant_lookup(adapter_props, "Discovering", "b", &a->discovering);
+                g_variant_lookup(adapter_props, "Discoverable", "b", &a->discoverable);
+                g_variant_lookup(adapter_props, "Pairable", "b", &a->pairable);
                 g_variant_lookup(adapter_props, "Alias", "&s", &alias);
                 a->alias = g_strdup((alias && alias[0]) ? alias : obj_path);
                 adapters = g_list_append(adapters, a);
@@ -7893,7 +8426,7 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 g_variant_lookup(dev_props, "Icon", "&s", &icon);
                 g_variant_lookup(dev_props, "Adapter", "&o", &adapter);
                 g_variant_lookup(dev_props, "Paired", "b", &d->paired);
-                g_variant_lookup(dev_props, _("Connected"), "b", &d->connected);
+                g_variant_lookup(dev_props, "Connected", "b", &d->connected);
                 g_variant_lookup(dev_props, "Trusted", "b", &d->trusted);
                 if (g_variant_lookup(dev_props, "RSSI", "n", &rssi_val)) d->rssi = rssi_val;
 
@@ -7918,6 +8451,12 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
         g_variant_iter_free(obj_iter);
         g_variant_unref(res);
     } else if (err) {
+        if (!g_error_matches(err, G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN) &&
+            !g_error_matches(err, G_DBUS_ERROR, G_DBUS_ERROR_NAME_HAS_NO_OWNER)) {
+            gchar *msg = bt_friendly_error(err);
+            if (msg) bt_set_error_quiet(tray, msg);
+            g_free(msg);
+        }
         g_error_free(err);
     }
 
@@ -7936,20 +8475,44 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
     gboolean adapter_found = (chosen != NULL);
     gboolean powered       = chosen ? chosen->powered : FALSE;
     gboolean discovering   = chosen ? chosen->discovering : FALSE;
+    gboolean discoverable  = chosen ? chosen->discoverable : FALSE;
     g_free(tray->bt_adapter_path);
     tray->bt_adapter_path = chosen ? g_strdup(chosen->path) : NULL;
+    gboolean was_scanning = tray->bt_scanning;
     tray->bt_scanning = discovering;
+    /* Discovery ended outside our control (adapter powered off, another
+       client's StopDiscovery): drop the session timer. Only when we had
+       actually seen discovery running, so a refresh arriving between
+       StartDiscovery and BlueZ reporting Discovering=true can't cancel the
+       timer we just armed. */
+    if (was_scanning && !discovering) bt_scan_cancel_timer(tray);
+    tray->bt_discoverable = discoverable;
 
     /* Tray icon + tooltip (always, even with the flyout closed) */
     gint connected_count = 0;
     GString *conn_names = g_string_new("");
+    if (!tray->bt_conn_seen)
+        tray->bt_conn_seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     for (GList *l = devices; l; l = l->next) {
         BtDevInfo *d = (BtDevInfo *)l->data;
+
+        /* Notify on a change of connection state. The first pass only records
+           what is already connected, so a panel restart stays quiet. */
+        gboolean had = g_hash_table_contains(tray->bt_conn_seen, d->path);
+        gboolean was = had && GPOINTER_TO_INT(g_hash_table_lookup(tray->bt_conn_seen, d->path));
+        if (tray->bt_conn_seen_ready && was != d->connected) {
+            if (d->connected) bt_notify(tray, "bluetooth-active-symbolic", d->name, _("Connected"));
+            else              bt_notify(tray, "bluetooth-disabled-symbolic", d->name, _("Disconnected"));
+        }
+        g_hash_table_insert(tray->bt_conn_seen, g_strdup(d->path),
+                            GINT_TO_POINTER(d->connected ? 1 : 0));
+
         if (!d->connected) continue;
         connected_count++;
         if (conn_names->len > 0) g_string_append(conn_names, ", ");
         g_string_append(conn_names, d->name);
     }
+    tray->bt_conn_seen_ready = TRUE;
 
     gint icon_sz = CLAMP(tray->shell->tray_icon_size, 14, 32);
     const gchar *tray_ico = !(adapter_found && powered) ? "bluetooth-disabled-symbolic"
@@ -7958,7 +8521,9 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
     gtk_image_set_pixel_size(GTK_IMAGE(tray->bt_item->image), icon_sz);
 
     gchar *tip = NULL;
-    if (!adapter_found) tip = g_strdup(_("Bluetooth: Off / No Adapter"));
+    if (tray->bt_hard_blocked) tip = g_strdup(_("Bluetooth: Blocked by Hardware Switch"));
+    else if (tray->bt_soft_blocked) tip = g_strdup(_("Bluetooth: Blocked (Airplane Mode / rfkill)"));
+    else if (!adapter_found) tip = g_strdup(_("Bluetooth: Off / No Adapter"));
     else if (!powered)  tip = g_strdup(_("Bluetooth: Powered Off"));
     else if (connected_count > 0) tip = g_strdup_printf(_("Bluetooth: Connected to %s"), conn_names->str);
     else tip = g_strdup(_("Bluetooth: On (Not Connected)"));
@@ -7966,7 +8531,7 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
     g_free(tip);
     g_string_free(conn_names, TRUE);
 
-    if (!tray->bt_popup || !gtk_widget_get_visible(tray->bt_popup)) {
+    if (!bt_ui_on_screen(tray)) {
         g_list_free_full(devices, free_bt_dev_info);
         g_list_free_full(adapters, free_bt_adapter_info);
         return;
@@ -7993,12 +8558,23 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
         gtk_widget_set_sensitive(tray->bt_scan_btn, adapter_found && powered);
         gtk_button_set_label(GTK_BUTTON(tray->bt_scan_btn), discovering ? _("Stop Scan") : _("Scan Nearby"));
     }
+    if (GTK_IS_SWITCH(tray->bt_disc_sw)) {
+        gtk_widget_set_sensitive(tray->bt_disc_sw, adapter_found && powered);
+        gtk_switch_set_active(GTK_SWITCH(tray->bt_disc_sw), adapter_found && powered && discoverable);
+    }
     if (GTK_IS_LABEL(tray->bt_status_lbl)) {
-        const gchar *state = !adapter_found ? _("Service / Adapter Inactive")
+        const gchar *state = tray->bt_hard_blocked ? _("Blocked by Hardware Switch")
+                           : tray->bt_soft_blocked ? _("Blocked (Airplane Mode / rfkill)")
+                           : !adapter_found ? _("Service / Adapter Inactive")
                            : !powered       ? _("Powered Off")
-                           : discovering    ? "Scanning for Devices..."
-                           :                  "Ready";
+                           : discovering    ? _("Scanning for Devices...")
+                           :                  _("Ready");
         gchar *markup = NULL;
+        g_autofree gchar *state_owned = NULL;
+        if (adapter_found && powered && discoverable) {
+            state_owned = g_strdup_printf(_("%s \xc2\xb7 visible to other devices"), state);
+            state = state_owned;
+        }
         if (tray->bt_error_msg) {
             gchar *esc = g_markup_escape_text(tray->bt_error_msg, -1);
             markup = g_strdup_printf(_("<b>Bluetooth</b> — %s\n<span foreground='#e5534b'>%s</span>"), state, esc);
@@ -8030,8 +8606,6 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 BtDevInfo *d = (BtDevInfo *)l->data;
                 if (g_strcmp0(d->adapter, chosen->path) != 0) continue;
                 if (!d->paired && !d->connected && !discovering) continue;
-                /* Hide nameless scan results (bare addresses) */
-                if (!d->paired && !d->connected && !d->has_real_name) continue;
 
                 const gchar *busy = tray->bt_busy ? g_hash_table_lookup(tray->bt_busy, d->path) : NULL;
 
@@ -8096,6 +8670,23 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
 
                 gtk_box_pack_start(GTK_BOX(row), text_vbox, TRUE, TRUE, 0);
 
+                /* Controls sit on their own line under the name and status, so the
+                   device name keeps the full width of the row. */
+                GtkWidget *act_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+                gtk_widget_set_halign(act_box, GTK_ALIGN_START);
+                gtk_widget_set_margin_top(act_box, 4);
+
+                if (d->paired && !busy) {
+                    GtkWidget *trust_cb = gtk_check_button_new_with_label(_("Trust"));
+                    gtk_widget_set_valign(trust_cb, GTK_ALIGN_CENTER);
+                    gtk_widget_set_tooltip_text(trust_cb,
+                        _("Let this device connect on its own, without asking each time"));
+                    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(trust_cb), d->trusted);
+                    g_object_set_data_full(G_OBJECT(trust_cb), "bt-path", g_strdup(d->path), g_free);
+                    g_signal_connect(trust_cb, "toggled", G_CALLBACK(on_bt_dev_trust_toggled), tray);
+                    gtk_box_pack_start(GTK_BOX(act_box), trust_cb, FALSE, FALSE, 0);
+                }
+
                 GtkWidget *act_btn = gtk_button_new_with_label(
                     busy ? busy : (d->connected ? _("Disconnect") : (d->paired ? _("Connect") : _("Pair & Connect")))
                 );
@@ -8105,6 +8696,7 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 g_object_set_data(G_OBJECT(act_btn), "bt-conn", GINT_TO_POINTER(d->connected ? 1 : 0));
                 g_object_set_data(G_OBJECT(act_btn), "bt-pair", GINT_TO_POINTER(d->paired ? 1 : 0));
                 g_signal_connect(act_btn, "clicked", G_CALLBACK(on_bt_dev_connect_clicked), tray);
+                gtk_box_pack_start(GTK_BOX(act_box), act_btn, FALSE, FALSE, 0);
 
                 if (d->paired && !busy) {
                     GtkWidget *rem_btn = gtk_button_new_with_label("×");
@@ -8113,9 +8705,10 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                     g_object_set_data_full(G_OBJECT(rem_btn), "bt-path", g_strdup(d->path), g_free);
                     g_object_set_data_full(G_OBJECT(rem_btn), "bt-adapter", g_strdup(d->adapter), g_free);
                     g_signal_connect(rem_btn, "clicked", G_CALLBACK(on_bt_dev_remove_clicked), tray);
-                    gtk_box_pack_end(GTK_BOX(row), rem_btn, FALSE, FALSE, 0);
+                    gtk_box_pack_start(GTK_BOX(act_box), rem_btn, FALSE, FALSE, 0);
                 }
-                gtk_box_pack_end(GTK_BOX(row), act_btn, FALSE, FALSE, 0);
+
+                gtk_box_pack_start(GTK_BOX(text_vbox), act_box, FALSE, FALSE, 0);
 
                 gtk_box_pack_start(GTK_BOX(tray->bt_list_box), row, FALSE, FALSE, 0);
                 shown++;
@@ -8150,7 +8743,7 @@ static void refresh_bluetooth_ui(SystrayWidget *tray) {
         tray->sys_bus, "org.bluez", "/",
         "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
         NULL, G_VARIANT_TYPE("(a{oa{sa{sv}}})"),
-        flags, 1500, NULL, on_bt_managed_objects_ready, tray
+        flags, 5000, NULL, on_bt_managed_objects_ready, tray
     );
 }
 
@@ -8164,14 +8757,7 @@ static void on_bt_toggled(GtkToggleButton *btn, SystrayWidget *tray) {
         shell_toggle_popup_window(btn, tray->bt_popup);
         refresh_bluetooth_ui(tray);   /* live signals keep it current from here on */
     } else {
-        if (tray->bt_scanning && tray->sys_bus && tray->bt_adapter_path) {
-            g_dbus_connection_call(
-                tray->sys_bus, "org.bluez", tray->bt_adapter_path,
-                "org.bluez.Adapter1", "StopDiscovery",
-                NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, NULL, NULL
-            );
-            tray->bt_scanning = FALSE;
-        }
+        bt_scan_stop(tray);
         shell_toggle_popup_window(btn, tray->bt_popup);
     }
 }
@@ -9022,9 +9608,10 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(tray->pwr_profile_box), prof_row, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bat_vbox), tray->pwr_profile_box, FALSE, FALSE, 0);
 
-    /* Screen brightness (only when the machine has a backlight) */
+    /* Screen brightness (internal backlight + external xrandr displays) */
     tray->pwr_backlight = pwr_find_backlight();
-    if (tray->pwr_backlight) {
+    bright_scan_monitors(tray);
+    if (tray->bright_mons && tray->bright_mons->len > 0) {
         GtkWidget *br_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
         gtk_box_pack_start(GTK_BOX(br_row),
             gtk_image_new_from_icon_name("display-brightness-symbolic", GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
@@ -9033,6 +9620,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
         g_signal_connect(tray->pwr_bright_scale, "value-changed", G_CALLBACK(on_pwr_brightness_changed), tray);
         gtk_box_pack_start(GTK_BOX(br_row), tray->pwr_bright_scale, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(bat_vbox), br_row, FALSE, FALSE, 0);
+        pwr_sync_brightness_slider(tray);
     }
 
     GtkWidget *pwr_cfg_btn = gtk_button_new_with_label(_("Power Manager Settings..."));
@@ -9190,10 +9778,6 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_label_set_xalign(GTK_LABEL(tray->bt_status_lbl), 0.0);
     gtk_box_pack_start(GTK_BOX(bt_hdr), tray->bt_status_lbl, TRUE, TRUE, 0);
 
-    tray->bt_scan_btn = gtk_button_new_with_label(_("Scan Nearby"));
-    g_signal_connect(tray->bt_scan_btn, "clicked", G_CALLBACK(on_bt_scan_clicked), tray);
-    gtk_box_pack_end(GTK_BOX(bt_hdr), tray->bt_scan_btn, FALSE, FALSE, 0);
-
     tray->bt_power_sw = gtk_switch_new();
     gtk_widget_set_valign(tray->bt_power_sw, GTK_ALIGN_CENTER);
     g_signal_connect(tray->bt_power_sw, "state-set", G_CALLBACK(on_bt_power_state_set), tray);
@@ -9207,6 +9791,25 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_widget_set_tooltip_text(tray->bt_adapter_combo, _("Bluetooth adapter"));
     g_signal_connect(tray->bt_adapter_combo, "changed", G_CALLBACK(on_bt_adapter_combo_changed), tray);
     gtk_box_pack_start(GTK_BOX(bt_vbox), tray->bt_adapter_combo, FALSE, FALSE, 0);
+
+    /* Discoverable: let other devices find and pair with this computer */
+    GtkWidget *bt_disc_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *bt_disc_lbl = gtk_label_new(_("Discoverable"));
+    gtk_widget_set_halign(bt_disc_lbl, GTK_ALIGN_START);
+    gtk_label_set_xalign(GTK_LABEL(bt_disc_lbl), 0.0);
+    gtk_box_pack_start(GTK_BOX(bt_disc_row), bt_disc_lbl, TRUE, TRUE, 0);
+    /* Scan button sits on this row, to the right of the Discoverable switch.
+       pack_end fills from the right, so it is packed before the switch. */
+    tray->bt_scan_btn = gtk_button_new_with_label(_("Scan Nearby"));
+    g_signal_connect(tray->bt_scan_btn, "clicked", G_CALLBACK(on_bt_scan_clicked), tray);
+    gtk_box_pack_end(GTK_BOX(bt_disc_row), tray->bt_scan_btn, FALSE, FALSE, 0);
+    tray->bt_disc_sw = gtk_switch_new();
+    gtk_widget_set_valign(tray->bt_disc_sw, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(tray->bt_disc_sw,
+        _("Let nearby devices see this computer and ask to pair"));
+    g_signal_connect(tray->bt_disc_sw, "state-set", G_CALLBACK(on_bt_discoverable_state_set), tray);
+    gtk_box_pack_end(GTK_BOX(bt_disc_row), tray->bt_disc_sw, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(bt_vbox), bt_disc_row, FALSE, FALSE, 0);
 
     gtk_box_pack_start(GTK_BOX(bt_vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
 
