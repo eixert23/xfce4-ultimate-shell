@@ -363,6 +363,12 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         items[total].title           = _("Launchpad");
         total++;
     }
+    if (shell && GTK_IS_WIDGET(shell->workspace_view_btn) && gtk_widget_get_visible(shell->workspace_view_btn)) {
+        items[total].btn             = shell->workspace_view_btn;
+        items[total].is_pinned       = TRUE;
+        items[total].title           = _("Workspace View");
+        total++;
+    }
 
     gint tb_cnt = taskbar_collect_dock_render_items(&items[total], MAX_DOCK_ITEMS - total - 1);
     total += tb_cnt;
@@ -594,7 +600,8 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
 
     for (gint i = 0; i < total; i++) {
         GdkPixbuf *pb = items[i].pb_master;
-        if (!pb || !GDK_IS_PIXBUF(pb)) continue;
+        gboolean is_wv = (shell && items[i].btn == shell->workspace_view_btn);
+        if (!is_wv && (!pb || !GDK_IS_PIXBUF(pb))) continue;
 
         if (shell->dock_style == 1 && vert) {
             /* Ubuntu dock: a rounded tile behind the hovered icon, a softer one for the focused app */
@@ -628,32 +635,49 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
             iy = shelf_bottom_y - draw_sz - bounce;
         }
 
-        gint pb_w = gdk_pixbuf_get_width(pb);
-        gint pb_h = gdk_pixbuf_get_height(pb);
-        if (pb_w > 0 && pb_h > 0 && shell->dock_icon_shadow) {
-            /* soft drop shadow: the icon's own shape, dark, nudged down and spread a little */
-            static const gdouble OFF[][2] = { {0, 2.5}, {-1.0, 3.0}, {1.0, 3.0}, {0, 3.8}, {0, 1.6} };
-            gdouble k = draw_sz / 48.0;
-            for (guint o = 0; o < G_N_ELEMENTS(OFF); o++) {
+        if (is_wv) {
+            gdouble pad = draw_sz * 0.16;
+            gdouble b = draw_sz - pad * 2.0;
+            gdouble off = b * 0.30;
+            gdouble r = b * 0.16;
+            gdouble lw = MAX(1.4, draw_sz * 0.065);
+            cairo_save(cr);
+            cairo_set_line_width(cr, lw);
+            cairo_set_source_rgba(cr, fg_col.red, fg_col.green, fg_col.blue, 0.55);
+            draw_shelf_rounded_rect(cr, ix + pad, iy + pad, b - off, b - off, r);
+            cairo_stroke(cr);
+            cairo_set_source_rgba(cr, fg_col.red, fg_col.green, fg_col.blue, 1.0);
+            draw_shelf_rounded_rect(cr, ix + pad + off, iy + pad + off, b - off, b - off, r);
+            cairo_stroke(cr);
+            cairo_restore(cr);
+        } else {
+            gint pb_w = gdk_pixbuf_get_width(pb);
+            gint pb_h = gdk_pixbuf_get_height(pb);
+            if (pb_w > 0 && pb_h > 0 && shell->dock_icon_shadow) {
+                /* soft drop shadow: the icon's own shape, dark, nudged down and spread a little */
+                static const gdouble OFF[][2] = { {0, 2.5}, {-1.0, 3.0}, {1.0, 3.0}, {0, 3.8}, {0, 1.6} };
+                gdouble k = draw_sz / 48.0;
+                for (guint o = 0; o < G_N_ELEMENTS(OFF); o++) {
+                    cairo_save(cr);
+                    cairo_translate(cr, ix + OFF[o][0] * k, iy + OFF[o][1] * k);
+                    cairo_scale(cr, draw_sz / (gdouble)pb_w, draw_sz / (gdouble)pb_h);
+                    gdk_cairo_set_source_pixbuf(cr, pb, 0.0, 0.0);
+                    cairo_pattern_t *mask = cairo_pattern_reference(cairo_get_source(cr));
+                    cairo_set_source_rgba(cr, 0, 0, 0, 0.09);
+                    cairo_mask(cr, mask);
+                    cairo_pattern_destroy(mask);
+                    cairo_restore(cr);
+                }
+            }
+            if (pb_w > 0 && pb_h > 0) {
                 cairo_save(cr);
-                cairo_translate(cr, ix + OFF[o][0] * k, iy + OFF[o][1] * k);
+                cairo_translate(cr, ix, iy);
                 cairo_scale(cr, draw_sz / (gdouble)pb_w, draw_sz / (gdouble)pb_h);
                 gdk_cairo_set_source_pixbuf(cr, pb, 0.0, 0.0);
-                cairo_pattern_t *mask = cairo_pattern_reference(cairo_get_source(cr));
-                cairo_set_source_rgba(cr, 0, 0, 0, 0.09);
-                cairo_mask(cr, mask);
-                cairo_pattern_destroy(mask);
+                cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+                cairo_paint(cr);
                 cairo_restore(cr);
             }
-        }
-        if (pb_w > 0 && pb_h > 0) {
-            cairo_save(cr);
-            cairo_translate(cr, ix, iy);
-            cairo_scale(cr, draw_sz / (gdouble)pb_w, draw_sz / (gdouble)pb_h);
-            gdk_cairo_set_source_pixbuf(cr, pb, 0.0, 0.0);
-            cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
-            cairo_paint(cr);
-            cairo_restore(cr);
         }
 
         /* Running-app indicator: style from Settings > Indicators. The dock always marks a
@@ -790,6 +814,45 @@ static void update_dock_special_icon_masters(UltimateShell *shell, gint base_px)
     }
 }
 
+/* The Workspace View button lives next to Launchpad:
+   horizontal dock  → [Launchpad] [Workspace View] [apps]
+   vertical (Ubuntu) → apps … [Workspace View] [Show Applications] */
+static void sync_dock_ws_view(UltimateShell *shell, GtkWidget *ib, gboolean before_launchpad) {
+    GtkWidget *wv = shell ? shell->workspace_view_btn : NULL;
+    if (!GTK_IS_BOX(ib) || !GTK_IS_WIDGET(wv)) return;
+    if (gtk_widget_get_parent(wv) != ib) return;
+
+    gtk_box_set_child_packing(GTK_BOX(ib), wv, FALSE, FALSE, 2, GTK_PACK_START);
+    if (GTK_IS_WIDGET(g_dock_launchpad_btn)) {
+        gtk_widget_set_halign(wv, gtk_widget_get_halign(g_dock_launchpad_btn));
+        gtk_widget_set_valign(wv, gtk_widget_get_valign(g_dock_launchpad_btn));
+        gtk_widget_set_margin_top(wv, gtk_widget_get_margin_top(g_dock_launchpad_btn));
+        gtk_widget_set_margin_bottom(wv, before_launchpad ? 2 : gtk_widget_get_margin_bottom(g_dock_launchpad_btn));
+    }
+
+    GtkWidget *anchor = (GTK_IS_WIDGET(g_dock_launchpad_btn) &&
+                         gtk_widget_get_visible(g_dock_launchpad_btn) &&
+                         gtk_widget_get_parent(g_dock_launchpad_btn) == ib)
+                            ? g_dock_launchpad_btn
+                            : shell->taskbar_box;
+    if (!GTK_IS_WIDGET(anchor) || gtk_widget_get_parent(anchor) != ib) return;
+
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(ib));
+    gint ap = -1, wi = -1, i = 0;
+    for (GList *l = kids; l; l = l->next, i++) {
+        if (l->data == anchor) ap = i;
+        if (l->data == wv) wi = i;
+    }
+    g_list_free(kids);
+    if (ap < 0) return;
+
+    /* gtk_box_reorder_child removes wv before inserting, so the index is
+       measured in the list without it. */
+    gint target = ap - ((wi >= 0 && wi < ap) ? 1 : 0);
+    if (anchor == g_dock_launchpad_btn && !before_launchpad) target += 1;
+    gtk_box_reorder_child(GTK_BOX(ib), wv, target);
+}
+
 static void sync_dock_button_alignment(UltimateShell *shell) {
     if (!shell) return;
     GtkAlign h_al = GTK_ALIGN_CENTER;
@@ -861,6 +924,7 @@ static void sync_dock_button_alignment(UltimateShell *shell) {
             gtk_widget_set_margin_top(g_dock_launchpad_btn, 0);
             gtk_widget_set_margin_bottom(g_dock_launchpad_btn, 8);
         }
+        sync_dock_ws_view(shell, ib, TRUE);
         return;
     }
     if (GTK_IS_WIDGET(shell->taskbar_box)) gtk_widget_set_margin_top(shell->taskbar_box, 0);
@@ -893,6 +957,18 @@ static void sync_dock_button_alignment(UltimateShell *shell) {
                                       FALSE, FALSE, 0, GTK_PACK_START);
         }
 
+        if (fw && fw_mode == 0) {
+            if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
+                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_right, -1);
+            if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == ib)
+                gtk_box_reorder_child(GTK_BOX(ib), shell->dock_trash_btn, -1);
+        } else {
+            if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == ib)
+                gtk_box_reorder_child(GTK_BOX(ib), shell->dock_trash_btn, -1);
+            if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
+                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_right, -1);
+        }
+
         if (fw && fw_mode == 2) {
             if (GTK_IS_WIDGET(g_dock_launchpad_btn) && gtk_widget_get_parent(g_dock_launchpad_btn) == ib)
                 gtk_box_reorder_child(GTK_BOX(ib), g_dock_launchpad_btn, 0);
@@ -907,18 +983,7 @@ static void sync_dock_button_alignment(UltimateShell *shell) {
         if (GTK_IS_WIDGET(shell->taskbar_box) && gtk_widget_get_parent(shell->taskbar_box) == ib) {
             gtk_box_reorder_child(GTK_BOX(ib), shell->taskbar_box, 2);
         }
-
-        if (fw && fw_mode == 0) {
-            if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_right, 0);
-            if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), shell->dock_trash_btn, 1);
-        } else {
-            if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), shell->dock_trash_btn, 0);
-            if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_right, 1);
-        }
+        sync_dock_ws_view(shell, ib, FALSE);
     }
 }
 

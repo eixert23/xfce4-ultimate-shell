@@ -1,13 +1,285 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-10
+
+### Global menu
+- GTK applications' menus are now built straight from the menu model the application
+  exports, so item states follow the app live — Copy, Cut, Duplicate and Rename enable
+  and grey out exactly as they do in the application's own menus.
+- Keyboard shortcuts are shown next to menu items again.
+- Fixed the application's Help menu appearing twice, with its contents duplicated, in
+  applications that update their menus while they are open. The shell's own Window menu
+  and *Search Menus…* no longer live inside the application's menu bar; Help stays
+  rightmost in the strip.
+- Menu titles no longer show a gap where the keyboard mnemonic was ("T abs" → "Tabs").
+- Menu items highlight with the accent colour again, instead of the panel's hover tint.
+- Removed the obsolete `ultimate-menu-export` GTK module from the session's GTK modules.
+  An earlier build left it loading alongside `appmenu-gtk-module`, so menus were exported
+  twice and applications showed every entry duplicated. If you installed such a build,
+  delete the leftover `/usr/lib/<arch>/gtk-3.0/modules/libultimate-menu-export.so`.
+- The global menu requires `appmenu-gtk3-module`, and `appmenu-gtk2-module` for GTK 2
+  applications.
+
+### Panel
+- The clock and the Start button stay flat while their menu is open, like the Apple menu,
+  and no longer keep a highlight once the pointer has left.
+- Every shell popup now returns its button to rest when it closes, whichever way it was
+  closed.
+- **Panel opacity and dock background opacity are now two separate settings.** They were a
+  single value shown in two places under two names, so moving either one moved the other —
+  and because each page refreshed only its own half of the shell, the other half kept its
+  old look until something unrelated redrew it. *General ▸ Panel opacity* now affects the
+  panel alone, *Dock ▸ Dock Background Opacity* the dock alone, and both run 10–100 % (the
+  dock's spinner used to stop at 15 % while its own code clamped at 10). An existing setup
+  keeps the value it already had on both; a fresh install starts fully opaque.
+- New optional **network speed indicator** (*Settings ▸ Clock & Calendar*): download and
+  upload rates read from `/proc/net/dev`, stacked on a tall panel and side by side on a
+  short one.
+
+### Dock
+- Choosing the **Ubuntu dock** now sets it to *Always Visible*, alongside the left edge, full
+  height and no zoom it already applies. It is a default rather than a rule: the auto-hide
+  setting stays editable afterwards, and a choice you have already made is kept.
+
+### Clock & calendar
+- Today's date is marked with the shell accent, so it matches the panel rather than the
+  GTK theme's colour.
+- The highlight is centred on the day number instead of hanging below it.
+
+### Super key
+- **The shell now handles the Super (Windows) key itself, so it no longer collides with
+  your other Super shortcuts.** A tap on Super opens the Start menu and tapping again
+  closes it, while Super held down with another key is left entirely alone — Super+E,
+  Super+D, Super+P and the window manager's own Super bindings all keep working.
+  Previously the key was registered with Keyboard Shortcuts as a command, and those run on
+  key *press*, so the menu appeared the moment Super went down — before you reached the
+  second key. That is the long-standing Xfce behaviour behind "Super+E opens Thunar and the
+  menu" (xfce4-settings bugs 4038, 7845, 10845, 11434, 12743 and 13476). The shell now does
+  what Windows does: combinations act on key down, the menu acts on key up and only when
+  nothing else was pressed in between.
+- **New: Super+Tab opens the Workspace View** (*Settings ▸ Workspaces*). It takes Super+Tab
+  from the window switcher, which keeps Alt+Tab, and hands it back when the option is
+  turned off.
+- Detecting a tap means watching for key and button presses while Super is held, which the
+  shell does through the X RECORD extension. Nothing is recorded or stored: the only thing
+  read from an event is whether its keycode was a Super key. Where that extension is
+  unavailable the shell falls back to the old Keyboard Shortcuts binding, with the old
+  limitation.
+- **Fixed: on distributions that bind the bare Super keys, the Start menu closed on key
+  press instead of on release.** Xubuntu and MX point `Super_L` and `Super_R` at
+  `xfce4-popup-whiskermenu`, in both the `custom` and `default` sections. Any of those
+  makes Keyboard Shortcuts grab Super, and the grab pulls focus off the open menu before
+  the key is released. The shell took only `custom/Super_L`, which left the other three
+  holding the key; all four are now taken while the watcher runs, and all four are given
+  back when it stops.
+
+### Start menu
+- **Fixed: tapping the Super key a second time did not close the menu.** A shell popup stays
+  on screen for its exit animation and reports itself as still visible the whole way out, so
+  the Super handler saw a menu that was already closing as open, skipped the guard meant to
+  stop exactly this, and switched it back on. Popups now answer "am I open?" with the exit
+  animation taken into account. Quick Settings and the macOS Launchpad use the same answer,
+  so the three cannot drift apart again.
+- The full-screen Launchpad sheet no longer draws rounded corners.
+
+### Taskbar, dock & web apps
+- Installed web apps (Chrome, Chromium, Edge and Brave PWAs) get their own button
+  and icon in the taskbar, the dock and the top bar instead of folding into the
+  browser's group. A window's `WM_CLASS` instance is now its app identity when it
+  names a different application than the class, so several web apps no longer share
+  one button, minimising or quitting one no longer reaches the browser, and a pinned
+  web app shows as running. A web app whose `.desktop` file is gone still keeps its
+  own button and its own icon from the window. Force Quit is not offered for a web
+  app, since closing it means closing the browser that hosts it.
+- Window-to-`.desktop` matching now ranks candidates (exact desktop id, reverse-DNS
+  id, `StartupWMClass`, then the executable — a plain `Exec` before one carrying its
+  own arguments such as `--app-id=…`) instead of taking the first loose match. A web
+  app's launcher can no longer take over the browser's icon, name and launch target,
+  and vice versa.
+- Pinned apps whose desktop id is reverse-DNS (for example
+  `org.xfce.mousepad.desktop`) keep matching their windows; group keys are no longer
+  truncated at the last dot.
+- Newly installed or removed applications are picked up without restarting the panel.
+
+### Workspace View
+- New **Workspace View** button (a Windows 11 Task View style toggle): `[Start] [Workspace View]`
+  on the Windows taskbar, and next to Launchpad in the macOS and GNOME/Ubuntu docks.
+- Hovering the button shows a flyout of workspace cards with a **New workspace** tile,
+  after a short, configurable delay.
+- Clicking it opens a full-screen overview of the current workspace's windows on a dimmed
+  wallpaper, with a workspace strip along the bottom. Only the selected workspace's windows
+  are shown; the strip switches workspaces and the overview stays open.
+- Window cards use a live picture where X11 has a surface, and the window's icon for
+  minimized windows and windows on other workspaces. Pictures can refresh while the
+  overview is open (needs compositing).
+- Right-click a window for Activate, Show on All Workspaces, Move to Workspace and Close;
+  right-click a workspace for Switch, Rename, New and Remove Last Workspace, or open the
+  desktop background settings. A window can also be dragged onto a workspace card to
+  move it there.
+- Settings live in *Workspaces*: show the button, hover flyout, hover delay, Super+Tab and
+  live pictures.
+- A new install now starts with the Workspace View button shown and the workspace indicator
+  dots hidden, since the button covers the same ground — except in the GNOME layout, where
+  the indicator is the top bar's workspace pill and stays on. Switching to the GNOME layout
+  turns it back on; switching away leaves it as you had it. A configuration that has been
+  saved before keeps what it had.
+- The Workspace View button now sits inside the dock's pill next to Launchpad / Show
+  Applications, and magnifies and auto-hides with the rest of the dock instead of standing
+  apart from it. Its icon is drawn centred and square at every dock size.
+- The hover flyout and the full overview no longer clip: the workspace strip keeps a usable
+  height on small screens, and the window grid is centred rather than pushed to one side.
+- **Fixed: you could not add more than five workspaces from the hover flyout.** The
+  New-workspace tile sat inside the scrolling card strip, so once five workspaces existed it
+  was pushed out of the visible part of the flyout and could no longer be clicked. The tile
+  is now pinned beside the strip in both the flyout and the overview, and stays reachable
+  however many workspaces there are.
+- The workspace cards scroll sideways with the mouse wheel, and both the flyout and the
+  overview strip open showing the workspace you are on instead of always the first one. The
+  flyout keeps one size whatever the workspace count, and no longer asks for more width than
+  the screen it has to fit on.
+- **Keyboard navigation in the overview**: it opens with the window you were last using
+  selected; ← and → step through the windows and carry on into the next row, ↑ and ↓ move a
+  row at a time, Enter switches to the selected window, and `Delete` or `Ctrl+W` closes it.
+  ↓ from the last row and `Tab` both drop into the workspace strip, where ← and → move
+  between workspaces, Enter switches to one, and the last stop is the New-workspace tile;
+  ↑ or `Tab` comes back to the card you left. The selected card is outlined, which is
+  distinct from the hover highlight.
+- Fixed the last row of windows being cut off behind the workspace strip. The grid's width
+  was measured without leaving room for its own scrollbar, so a row could come out a couple
+  of pixels too wide, lose a column, and need a row that did not fit.
+- Window cards now size themselves to the screen and to how many windows are open — a
+  couple of windows get large cards, a full workspace gets a denser grid — and the pictures
+  keep the window's own proportions. The grid also opens at its proper width; it used to
+  come up as two narrow columns the first time and only correct itself on the next refresh.
+- The overview is built fresh each time it opens, but raising or focusing a window no longer
+  rebuilds it. The cards are kept and only their titles refreshed, so pictures do not flicker
+  and the keyboard selection is not lost every time something on the desktop changes.
+- Window pictures are cached and refreshed while the overview is up, so the cards are filled
+  in as soon as it appears. With the overview closed the shell no longer takes a picture of
+  the active window on every focus change.
+- **Fixed: the wallpaper behind the overview did not match the desktop.** The shell drew it
+  stretched to fill the screen whatever *Style* the desktop was set to, so with the usual
+  *Zoomed* setting a photo that is not the screen's shape appeared at the wrong scale — on a
+  3:2 photo and a 16:9 screen, 1.17x out vertically. All six xfdesktop styles are now
+  followed — None, Centered, Tiled, Stretched, Scaled and Zoomed — per monitor and per
+  workspace, aligned pixel for pixel to the monitor the overview is on, on the overview
+  background and on the workspace cards alike.
+- Fixed *Apply to all workspaces* being ignored by the overview: the setting is stored at the
+  root of the desktop channel, and the shell was looking for it under the monitor's own
+  section, where it never exists.
+- Fixed the overview picking the wrong monitor's wallpaper. xfdesktop keeps a section for
+  every monitor it has ever seen, and the shell took whichever one happened to come first
+  when the connector name did not match, which could show a different image than the one on
+  screen. The connector name is now matched exactly, sections without per-workspace settings
+  are used only as a last resort, and the choice no longer varies between runs.
+- Changing the desktop wallpaper now shows up in the Workspace View straight away. It used to
+  keep the first wallpaper it had seen until the panel was restarted.
+- The wallpaper is prepared once at the size it is drawn at, instead of being held at twice
+  the screen's size and rescaled on every repaint: about 4 MB rather than 17 MB at
+  1366x768, and more on larger screens. The desktop settings are also read once per change
+  rather than once per workspace card per repaint.
+
+### Quick Settings
+- The **brightness** slider now reaches external monitors as well as the internal backlight:
+  `/sys/class/backlight` panels are set through logind, and connected `xrandr` outputs
+  through their own brightness property.
+- The brightness row matches Volume and Mic — the same flat icon button, width, percentage
+  readout and `›` arrow — with the active display named underneath it.
+- New **Displays** sub-page behind that arrow, listing each connected display as a flat row
+  with a tick on the active one, in the same shape as *Output Device* and *Input Device*.
+- The chosen display and each display's brightness are remembered across restarts.
+
+### Bluetooth
+- **Fixed: the Bluetooth page did nothing while Quick Settings was turned on.** Quick
+  Settings borrows the Bluetooth flyout's content, so the flyout window itself is never
+  shown — and every refresh was giving up on that test. Scanning did start, and BlueZ did
+  report what it found, but the device list, the status line, the power switch and the
+  *Scan Nearby* button were never updated, so nothing ever appeared. They now follow
+  whichever window the content is in.
+- **New Discoverable switch**: the shell never made the adapter discoverable, so a phone or
+  another computer could not find this machine at all. The flyout now has a *Discoverable*
+  switch which also makes the adapter pairable and leaves it on until it is turned off, and
+  the status line says when the computer is visible to other devices.
+- Devices picked up by a scan that have not sent their name yet are listed by address
+  instead of being dropped, so a scan shows what it found as it finds it.
+- Scanning now asks for every transport and for repeated advertisements, so signal strength
+  keeps up to date while the list is open and the ordering by signal means something.
+- **Fixed: a scan stopped the moment you looked away.** Discovery was ended when the Quick
+  Settings popup unmapped, and that popup unmaps on focus-out — so clicking any other window
+  cancelled the scan a second or two after it began. A scan is now a session of its own with
+  a 60-second life, ended by the timer, the *Stop Scan* button, the *Back* button, the start
+  of pairing, or the panel shutting down. Switching adapters ends the scan on the one being
+  left.
+- **Fixed: the killswitch was never actually cleared.** Turning Bluetooth on shelled out to
+  `rfkill unblock bluetooth`, which could not work: `rfkill` lives in `/usr/sbin`, which is
+  not on a normal user's `PATH`, and clearing a block needs root in any case. The shell now
+  reads the kernel's `/dev/rfkill` directly for soft- and hard-block state — no helper
+  binary, no extra package — and clears a soft block through the kernel where that is
+  permitted, otherwise through NetworkManager. A blocked adapter now says so (*Blocked by
+  Hardware Switch*, *Blocked (Airplane Mode / rfkill)*) instead of looking like missing
+  hardware. Note that the Airplane toggle blocks Bluetooth through NetworkManager, which
+  remembers that state across reboots.
+- **Only input devices are trusted automatically.** Pairing used to mark every device
+  trusted so it could reconnect unattended. That also told BlueZ to authorize every later
+  incoming connection without asking, so the shell's *Allow this device to connect?* dialog
+  never appeared. Mice, keyboards and other HID devices are still trusted on pair — they
+  have to reconnect with no one logged in — and everything else now asks. Devices paired
+  before this release keep the trust they were given.
+- **New per-device *Trust* checkbox** in each paired device's row, so "always allow" can be
+  granted or revoked at any time.
+- **Notifications when a device connects or disconnects.** Nothing was shown before, so a
+  connection that worked and one that silently failed looked the same.
+- Device rows put the name and status on their own line, with *Trust*, *Connect* /
+  *Disconnect* and *Remove* beneath them, so long device names are no longer squeezed.
+- *Scan Nearby* moved next to the *Discoverable* switch, which also gives the status line
+  the full width of the panel.
+- A Bluetooth error is reported instead of being swallowed: a failing or slow BlueZ call
+  used to look exactly like "no adapter found". The call also waits longer (5 s) before
+  giving up on a busy system bus.
+- Fixed *Connect*, *Disconnect*, the connected state and the audio profile switch breaking
+  on every non-English interface: the BlueZ method and property names were being run
+  through the translation catalogues, so the shell was calling methods named *Conectar* or
+  *Connecter* and asking for a property named *Conectado*.
+
+### Internationalisation
+- **New: an *Interface language* setting** in *Shell Settings ▸ General*, with the languages
+  the shell ships. It changes the shell's own interface only, leaving the rest of the desktop
+  in the system language, and it sets `LANGUAGE` rather than `LANG` — so the chosen locale
+  does not have to have been generated with `locale-gen`, and numbers, dates and sorting stay
+  as the system has them. The panel restarts to apply it. Left on *Follow the system
+  language*, nothing changes. A session whose locale is `C`/`POSIX` stays English either way,
+  because gettext ignores the setting there.
+- The catalogues were refreshed against the current sources: about 580 strings were filled in
+  across Spanish, French, Arabic, Hindi and Chinese (Simplified), taking each from roughly 71%
+  to 96%. This also replaced 50 entries that `msgmerge` had guessed from unrelated strings and
+  left marked fuzzy — *Windows 11* as *Ventana*, *Night Light* as *Claro* — which gettext was
+  skipping, so those items showed in English. The remaining untranslated strings are the long
+  settings-dialog help paragraphs.
+
+### Packaging
+- `bluez` and `network-manager` moved from `Suggests` to `Recommends` in the `.deb`, so the
+  Bluetooth and network sections work on a fresh install instead of appearing inert.
+
+### Fixes
+- **Fixed: the panel, popup and menu backgrounds lost their transparency in any locale
+  that writes decimals with a comma** — Spanish, French, German, Portuguese, Italian,
+  Russian and others. The opacity values were formatted with `printf("%.2f")`, which
+  follows the locale, so the CSS read `alpha(@theme_bg_color, 0,85)` and GTK rejected the
+  whole rule with *Expected ')' in color definition*. Those values now go through
+  `g_ascii_formatd`, which always writes a dot.
+- Repaired UTF-8 text in the global menu that a re-encode had mangled: *Search Menus…*,
+  the search placeholder, the "»" overflow title and the "▸" path separator render
+  correctly again and match the translation catalogues.
 
 ### Build
 - `meson setup` now fails with a clear error when `msgfmt` (gettext) is missing, instead of
   warning and quietly building an English-only plugin.
 
 ### Docs
-- Troubleshooting: what to check when the interface stays in English on a non-English system.
+- Troubleshooting: what to check when the interface stays in English on a non-English system,
+  what to do when the Start menu closes on Super *press* (a distribution binding the bare
+  Super keys), and what to check when Bluetooth pairing fails with blueman installed.
+- Credits: blueman, for the two Bluetooth designs this release adopts.
 
 ## 0.4.3 — 2026-12-05
 

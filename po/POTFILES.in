@@ -2,6 +2,7 @@ src/app-title.c
 src/clock-widget.c
 src/dock-window.c
 src/global-menu.c
+src/net-speed.c
 src/notifications.c
 src/shell-plugin.c
 src/start-menu.c
@@ -9,3 +10,4 @@ src/systray.c
 src/taskbar.c
 src/windowck.c
 src/workspace-indicator.c
+src/workspace-view.c

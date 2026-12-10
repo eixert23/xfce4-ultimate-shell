@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build a .deb of Ultimate Shell, stamped for the distro you run this on.
-#   sh packaging/build-deb.sh             -> xfce4-ultimate-shell_0.4.3-1~noble_amd64.deb
-#   sh packaging/build-deb.sh forky       -> xfce4-ultimate-shell_0.4.3-1~forky_amd64.deb
+#   sh packaging/build-deb.sh             -> xfce4-ultimate-shell_0.5.0-1~noble_amd64.deb
+#   sh packaging/build-deb.sh forky       -> xfce4-ultimate-shell_0.5.0-1~forky_amd64.deb
 # Needs the build dependencies from README.md plus:  sudo apt install dpkg-dev
 #
 # Build it on the distro it is meant for. The panel ABI (4.18 vs 4.20) and the
@@ -82,8 +82,8 @@ Installed-Size: $SIZE
 Section: xfce
 Priority: optional
 Depends: $DEPENDS
-Recommends: appmenu-gtk3-module, pavucontrol
-Suggests: xfce4-taskmanager, bluez, upower, power-profiles-daemon
+Recommends: appmenu-gtk3-module, pavucontrol, bluez, network-manager
+Suggests: xfce4-taskmanager, upower, power-profiles-daemon
 Description: macOS- and Windows-style desktop shell for the Xfce panel
  Ultimate Shell turns the Xfce panel into a complete desktop shell: a macOS
  layout (top bar, global menu, dock, Launchpad) or a Windows layout (Start

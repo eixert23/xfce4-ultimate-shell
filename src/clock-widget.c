@@ -24,6 +24,7 @@ typedef struct {
     GtkWidget     *notif_empty;
     GtkWidget     *dnd_switch;
     guint          timer_id;
+    guint          prelight_poll_id;   /* hover watchdog, see clock_prelight_poll */
     GTimeZone     *tz;
     GFileMonitor  *tz_mon;
 } ClockWidget;
@@ -375,6 +376,11 @@ static GtkWidget *make_calendar(ClockWidget *cw, const gchar *css_class) {
     gtk_calendar_set_display_options(GTK_CALENDAR(cal), o);
     gtk_style_context_add_class(gtk_widget_get_style_context(cal), "ult-cal");
     if (css_class) gtk_style_context_add_class(gtk_widget_get_style_context(cal), css_class);
+    /* Packed with expand/fill in most flyouts, GtkCalendar stretches, its rows grow,
+       and it top-aligns the day number inside the taller cell - the selection pill then
+       hangs well below the digit. Centring it keeps every row at its natural height. */
+    gtk_widget_set_valign(cal, GTK_ALIGN_CENTER);
+    gtk_widget_set_vexpand(cal, FALSE);
     g_signal_connect(cal, "month-changed", G_CALLBACK(on_cal_month_changed), cw);
     cw->calendar = cal;
     return cal;
@@ -456,16 +462,55 @@ static void on_dnd_switch(GObject *sw, GParamSpec *ps, ClockWidget *cw) {
     notifications_set_dnd(gtk_switch_get_active(GTK_SWITCH(sw)));
 }
 
+/* The selection pill and today's mark follow the shell's accent, the same colour
+   the panel uses, so the flyout matches it in every colour mode. Reloaded on every
+   style rebuild because the accent can change under us. */
+static void cal_update_accent_css(UltimateShell *shell) {
+    static GtkCssProvider *ap = NULL;
+    if (!ap) {
+        ap = gtk_css_provider_new();
+        /* above the shell's own sheet (PRIORITY_USER), which paints every calendar
+           inside .ultimate-popup-win transparent with the plain foreground colour --
+           provider priority beats specificity, so a lower one never reaches the day. */
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(ap),
+                                                  GTK_STYLE_PROVIDER_PRIORITY_USER + 120);
+    }
+    ShellPalette pl;
+    shell_palette_get(shell, &pl);
+    g_autofree gchar *ac  = gdk_rgba_to_string(&pl.accent);
+    g_autofree gchar *afg = gdk_rgba_to_string(&pl.accent_fg);
+    gboolean follow_gtk = (shell && shell->color_mode == COLOR_FOLLOW_GTK);
+    const gchar *use_ac  = follow_gtk ? "@theme_selected_bg_color" : ac;
+    const gchar *use_afg = follow_gtk ? "@theme_selected_fg_color" : afg;
+
+    /* Today only. GtkCalendar renders a day marked with gtk_calendar_mark_day() in
+       the :checked state; .highlight is NOT it - that class belongs to the day-name
+       row and the week-number column, so styling it tints those instead. */
+    g_autofree gchar *css = g_strdup_printf(
+        "calendar.ult-cal:selected {"
+        "  background-color: %s; color: %s; border-radius: 99px;"
+        "}"
+        "calendar.ult-cal:checked {"
+        "  color: %s; font-weight: bold;"
+        "}"
+        "calendar.ult-cal:checked:selected {"
+        "  color: %s;"
+        "}", use_ac, use_afg, use_ac, use_afg);
+    gtk_css_provider_load_from_data(ap, css, -1, NULL);
+}
+
+void clock_widget_update_accent(UltimateShell *shell) {
+    cal_update_accent_css(shell);
+}
+
 static void ensure_clock_css(void) {
     static GtkCssProvider *p = NULL;
     if (p) return;
     p = gtk_css_provider_new();
     gtk_css_provider_load_from_data(p,
-        ".ult-cal-accent { color: @theme_selected_bg_color; }"
-        ".ult-cal-link { color: @theme_selected_bg_color; padding: 2px 4px; }"
+        ".ult-cal-link { padding: 2px 4px; }"
         ".ult-cal-link:hover { text-decoration-line: underline; }"
         "calendar.ult-cal { background: transparent; border: none; padding: 4px; }"
-        "calendar.ult-cal:selected { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; border-radius: 99px; }"
         "calendar.ult-cal.header { font-weight: bold; }"
         "calendar.ult-cal-win10 { font-size: 11pt; padding: 8px 2px; }"
         "calendar.ult-cal-win11 { font-size: 10pt; padding: 6px 2px; }"
@@ -481,6 +526,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
     if (!g_clock_widget) return;
     ClockWidget *cw = g_clock_widget;
     ensure_clock_css();
+    cal_update_accent_css(shell);
 
     if (cw->popup_root) { gtk_widget_destroy(cw->popup_root); cw->popup_root = NULL; }
     cw->header_time_lbl = cw->header_date_lbl = cw->header_day_lbl = NULL;
@@ -645,7 +691,60 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
     clock_tick(cw);
 }
 
-static void on_flyout_unmap(GtkWidget *w, ClockWidget *cw) { clock_schedule(cw); }
+/* ---- hover watchdog (revert: drop clock_prelight_poll + its two callers) ----
+   A pointer grab (the flyout, a menu, a drag) swallows the leave-notify that would
+   clear the button's hover state, and the tint then stays behind after the pointer
+   has gone. Waiting for that event cannot fix it, so while the button is prelit we
+   check the pointer's real position a few times a second and clear the flag as soon
+   as it is outside. The source stops itself the moment it fires, so nothing polls
+   while the pointer is away. */
+static gboolean clock_prelight_poll(gpointer data) {
+    ClockWidget *cw = data;
+    if (!GTK_IS_WIDGET(cw->btn)) { cw->prelight_poll_id = 0; return G_SOURCE_REMOVE; }
+
+    GdkWindow *win = gtk_widget_get_window(cw->btn);
+    GdkDisplay *dpy = gtk_widget_get_display(cw->btn);
+    GdkSeat *seat = dpy ? gdk_display_get_default_seat(dpy) : NULL;
+    GdkDevice *ptr = seat ? gdk_seat_get_pointer(seat) : NULL;
+    gboolean inside = FALSE;
+    if (win && ptr) {
+        gint px = 0, py = 0;
+        gdk_window_get_device_position(win, ptr, &px, &py, NULL);
+        GtkAllocation a;
+        gtk_widget_get_allocation(cw->btn, &a);      /* same coordinate space: the panel window */
+        inside = (px >= a.x && px < a.x + a.width && py >= a.y && py < a.y + a.height);
+    }
+    if (inside) return G_SOURCE_CONTINUE;
+
+    gtk_widget_unset_state_flags(cw->btn, GTK_STATE_FLAG_PRELIGHT);
+    cw->prelight_poll_id = 0;
+    return G_SOURCE_REMOVE;
+}
+
+static void clock_prelight_off(ClockWidget *cw) {
+    if (cw->prelight_poll_id) { g_source_remove(cw->prelight_poll_id); cw->prelight_poll_id = 0; }
+    if (GTK_IS_WIDGET(cw->btn)) gtk_widget_unset_state_flags(cw->btn, GTK_STATE_FLAG_PRELIGHT);
+}
+
+static gboolean on_clock_btn_crossing(GtkWidget *w, GdkEventCrossing *ev, ClockWidget *cw) {
+    if (ev->detail == GDK_NOTIFY_INFERIOR) return FALSE;      /* moved onto our own label */
+    if (ev->type == GDK_ENTER_NOTIFY) {
+        gtk_widget_set_state_flags(w, GTK_STATE_FLAG_PRELIGHT, FALSE);
+        if (!cw->prelight_poll_id) cw->prelight_poll_id = g_timeout_add(250, clock_prelight_poll, cw);
+    } else {
+        clock_prelight_off(cw);
+    }
+    return FALSE;
+}
+
+static void on_flyout_map(GtkWidget *w, ClockWidget *cw) {
+    clock_prelight_off(cw);
+}
+
+static void on_flyout_unmap(GtkWidget *w, ClockWidget *cw) {
+    clock_prelight_off(cw);
+    clock_schedule(cw);
+}
 
 static void on_clock_toggled(GtkToggleButton *btn, ClockWidget *cw) {
     if (gtk_toggle_button_get_active(btn)) {
@@ -695,7 +794,12 @@ GtkWidget *clock_widget_new(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(cw->panel_box), cw->panel_date_lbl, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(cw->btn), cw->panel_box);
 
+    gtk_widget_add_events(cw->btn, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+    g_signal_connect(cw->btn, "enter-notify-event", G_CALLBACK(on_clock_btn_crossing), cw);
+    g_signal_connect(cw->btn, "leave-notify-event", G_CALLBACK(on_clock_btn_crossing), cw);
+
     cw->popup_win = shell_create_popup_window(cw->btn, 320, 300, FALSE);
+    g_signal_connect(cw->popup_win, "map", G_CALLBACK(on_flyout_map), cw);
     g_signal_connect(cw->popup_win, "unmap", G_CALLBACK(on_flyout_unmap), cw);   /* back to per-minute */
 
     /* time-zone changes (Settings ▸ Date & Time, travelling) */

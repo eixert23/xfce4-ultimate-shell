@@ -11,7 +11,7 @@ desktop shell, in three styles you can switch between at any time:
 - **GNOME style** — top bar with the workspace pill and the focused app's name, the clock
   in the centre and Quick Settings on the right, with a macOS or Ubuntu-style dock.
 
-> **Status: beta (0.4.3).** It is used daily and tested on XFCE 4.20 / Debian, but expect
+> **Status: beta (0.5.0).** It is used daily and tested on XFCE 4.20 / Debian, but expect
 > rough edges. X11 only — Wayland is not supported.
 >
 > **How this is made:** I started the project and wrote the first code; it's since been
@@ -118,7 +118,9 @@ sudo pacman -S --needed base-devel meson ninja gettext gtk3 xfce4-panel libxfce4
 **Optional, recommended**
 - `appmenu-gtk3-module` (`appmenu-gtk-module`) — global menu for GTK apps
 - `pavucontrol` — "Mixer…" button; `xfce4-taskmanager` — Task Manager entry
-- `bluez` — Bluetooth; `upower`, `power-profiles-daemon` — power section
+- `bluez` — Bluetooth section; `network-manager` — network section, Wi-Fi and Airplane
+  toggles (both are pulled in automatically by the `.deb`)
+- `upower`, `power-profiles-daemon` — power section
 
 ## Build & install
 
@@ -150,11 +152,31 @@ xfce4-panel -r
 >   ```
 >   The `.desktop` file should end up in `/usr/share/xfce4/panel/plugins` and the library in
 >   `/usr/lib/<arch>/xfce4/panel/plugins` (e.g. `x86_64-linux-gnu` on Debian).
-> - The interface is in English although your system is in another language → the plugin
->   follows `LANG`/`LC_MESSAGES`, there is no language setting. Check that the catalogue was
->   installed (`ls /usr/share/locale/es/LC_MESSAGES/xfce4-ultimate-shell.mo`) and that `locale`
->   reports the language you expect. Translations need `gettext` (`msgfmt`) **at build time**;
->   they were also added after 0.4.2, so pull and rebuild if your checkout is older.
+> - **The Start menu closes when you press Super, instead of on release** → your
+>   distribution binds the bare Super keys to another menu. Xubuntu and MX ship
+>   `Super_L`/`Super_R` pointing at `xfce4-popup-whiskermenu`. That binding makes
+>   Keyboard Shortcuts grab Super, which pulls focus off the open menu on key press.
+>   The shell now takes those four bindings (`custom`/`default` × `Super_L`/`Super_R`)
+>   while *Super opens the Start menu* is on, and gives them back when it is turned off
+>   or the panel shuts down. Your distribution's menu shortcut will not work while this
+>   option is enabled.
+> - **Bluetooth pairing fails, or no pairing dialog appears, with blueman installed** →
+>   blueman and the shell both register a BlueZ pairing agent, and BlueZ gives the
+>   pairing conversation to whichever registered last. Symptoms are a pair that times
+>   out or is rejected for no visible reason, while the same device pairs in blueman.
+>   blueman's applet also holds its own discovery session, which can keep the adapter
+>   scanning after the shell has stopped. Disable blueman's autostart, or quit
+>   `blueman-applet`, if you use the shell's Bluetooth section.
+> - The interface is in English although your system is in another language → by default the
+>   plugin follows `LANG`/`LC_MESSAGES`. You can also pick a language directly in
+>   **Shell Settings ▸ General ▸ Interface language**, which applies to the shell's own
+>   interface only and needs no generated locale; the panel restarts to apply it. If you are
+>   relying on the system language, check that the catalogue was installed
+>   (`ls /usr/share/locale/es/LC_MESSAGES/xfce4-ultimate-shell.mo`) and that `locale` reports
+>   the language you expect. Note that a session whose locale is `C`/`POSIX` stays English
+>   whichever way you choose, because gettext ignores the language setting there.
+>   Translations need `gettext` (`msgfmt`) **at build time**; they were also added after
+>   0.4.2, so pull and rebuild if your checkout is older.
 
 Then: right-click the panel ▸ **Panel ▸ Add New Items…** ▸ **Ultimate Shell**.
 
@@ -164,14 +186,14 @@ Every release carries one package per distro. Install the one that matches your 
 
 | System | Package |
 |---|---|
-| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.4.3-1~noble_amd64.deb` |
-| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.4.3-1~resolute_amd64.deb` |
-| Debian 12 (bookworm) | `xfce4-ultimate-shell_0.4.3-1~bookworm_amd64.deb` |
-| Debian 13 (trixie) | `xfce4-ultimate-shell_0.4.3-1~trixie_amd64.deb` |
-| Debian testing (forky) | `xfce4-ultimate-shell_0.4.3-1~forky_amd64.deb` |
+| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.5.0-1~noble_amd64.deb` |
+| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.5.0-1~resolute_amd64.deb` |
+| Debian 12 (bookworm) | `xfce4-ultimate-shell_0.5.0-1~bookworm_amd64.deb` |
+| Debian 13 (trixie) | `xfce4-ultimate-shell_0.5.0-1~trixie_amd64.deb` |
+| Debian testing (forky) | `xfce4-ultimate-shell_0.5.0-1~forky_amd64.deb` |
 
 ```sh
-sudo apt install ./xfce4-ultimate-shell_0.4.3-1~noble_amd64.deb
+sudo apt install ./xfce4-ultimate-shell_0.5.0-1~noble_amd64.deb
 xfce4-panel -r
 ```
 
@@ -265,6 +287,31 @@ it only uses libwnck:
 ## Contributing
 Bug reports with your XFCE version, distribution and a screenshot help a lot.
 Build with `meson setup build && ninja -C build`; please keep the build free of warnings.
+
+## Credits
+The global menu is written from scratch on GDBus, GtkMenuBar and GMenuModel — no code from
+the projects below is used in it — but it would not exist without their work.
+
+- [**vala-panel-appmenu**](https://gitlab.com/vala-panel-project/vala-panel-appmenu) by
+  **Konstantin Pugin** (rilian-la-te), LGPL-3.0-or-later — the project that made the global
+  menu work on XFCE, and the approach this one follows: reading `_GTK_UNIQUE_BUS_NAME` and
+  the `_GTK_*_OBJECT_PATH` properties from the focused window, binding the exported
+  `GMenuModel` to a menu bar, and attaching the `app`, `win` and `unity` action groups
+  beside it. Its **`appmenu-gtk-module`** is what makes GTK applications export their menus
+  at all, and this shell requires it.
+- **Canonical** for the `com.canonical.AppMenu.Registrar` and `com.canonical.dbusmenu`
+  protocols, which this shell implements directly, and for `unity-gtk-module`, which
+  `appmenu-gtk-module` continues.
+
+The Bluetooth section owes two of its designs to
+[**blueman**](https://github.com/blueman-project/blueman), GPL-3.0 — no code from it is
+used, and none could be, since blueman is Python and this is C: a device scan as a session
+with a fixed life of its own rather than one tied to a window being visible, and reading the
+kernel's `/dev/rfkill` directly for killswitch state instead of calling an external tool.
+
+Translations for Spanish, French, Chinese (Simplified), Hindi and Arabic were started by
+[@n3storm](https://github.com/n3storm) in
+[#2](https://github.com/eixert23/xfce4-ultimate-shell/pull/2).
 
 ## License
 GPL-2.0-or-later — see [LICENSE](LICENSE).

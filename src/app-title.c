@@ -4,6 +4,7 @@
 #include "app-title.h"
 #include "global-menu.h"
 #include "taskbar.h"
+#include "app-identity.h"
 
 typedef struct {
     UltimateShell *shell;
@@ -16,11 +17,10 @@ static AppTitle *g_at = NULL;
 
 static GAppInfo *at_app_info(WnckWindow *w) {
     if (!w) return NULL;
-    const gchar *cls = wnck_window_get_class_group_name(w);
-    const gchar *inst = wnck_window_get_class_instance_name(w);
-    GAppInfo *ai = (cls && cls[0]) ? taskbar_find_app_info(cls) : NULL;
-    if (!ai && inst && inst[0]) ai = taskbar_find_app_info(inst);
-    return ai;
+    /* One resolver for the shell: it separates a web app (WM_CLASS instance
+       "crx_<appid>") from the browser whose class the window shares. */
+    GDesktopAppInfo *di = ultimate_app_info_for_window(w);
+    return di ? G_APP_INFO(di) : NULL;   /* new ref */
 }
 
 static void at_disconnect(AppTitle *a) {
