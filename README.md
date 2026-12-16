@@ -11,7 +11,7 @@ desktop shell, in three styles you can switch between at any time:
 - **GNOME style** — top bar with the workspace pill and the focused app's name, the clock
   in the centre and Quick Settings on the right, with a macOS or Ubuntu-style dock.
 
-> **Status: beta (0.5.0).** It is used daily and tested on XFCE 4.20 / Debian, but expect
+> **Status: beta (0.6.0).** It is used daily and tested on XFCE 4.20 / Debian, but expect
 > rough edges. X11 only — Wayland is not supported.
 >
 > **How this is made:** I started the project and wrote the first code; it's since been
@@ -34,6 +34,10 @@ desktop shell, in three styles you can switch between at any time:
 **Layouts & panel**
 - macOS, Windows and GNOME layouts with one switch; four Windows panel layouts (Start +
   taskbar left or centered, workspaces left/right)
+- Arrange each panel yourself: every item placed left, centre or right, in any order
+- Save your whole setup as a shell and switch between saved shells
+- Per-panel position, length, edge distance and corner radius; the panel can float and
+  dock to the edge at full length when a window is maximized
 - Workspace indicator (GNOME-style pills, dots or numbers; click, scroll, right-click menu)
 - Animations (Off / Subtle / Full, adjustable speed) and a desktop-compositing switch
 
@@ -46,8 +50,14 @@ desktop shell, in three styles you can switch between at any time:
 - Frameless panel with its own soft shadow; panel and dock opacity
 
 **Dock (macOS and GNOME)**
-- Two styles: the macOS dock (magnification, positions bottom/left/right, hover name
-  labels) and the Ubuntu dock (left edge, full height, hover tiles, window previews)
+- Two styles, each with its own settings: the macOS dock (magnification, hover name
+  labels) and the Ubuntu dock (hover tiles, window previews). Both can sit at the
+  bottom, left or right
+- The Ubuntu dock has three looks: the full-length strip, a floating shelf like the
+  macOS dock, or a panel. As a panel at the bottom it can also carry panel items —
+  clock, system tray, workspace indicator, show desktop, notifications, network speed
+- Arrange the dock yourself: Launchpad, docked apps, workspace view button and trash in
+  any order, in three sections
 - Auto-hide modes
 - Badges and progress bars sent by apps (e.g. unread mail, Firefox downloads)
 - Drop a file on an icon to open it with that app
@@ -84,6 +94,10 @@ desktop shell, in three styles you can switch between at any time:
 - Microphone-in-use indicator, Bluetooth (pairing, audio profiles), removable drives,
   battery/power profiles/brightness, network, clipboard history
 - Overflow menu with drag-to-rearrange; StatusNotifier and XEmbed icons
+
+**Native XFCE plugins** — host any xfce4-panel plugin inside the shell (CPU graph,
+Applications Menu, Clipman, Weather, Whisker Menu, …), with its own configuration dialog,
+icon size and padding; add more than one instance of a plugin that allows it
 
 **Clock & calendar** — Windows 7 / 10 / 11 and GNOME-macOS flyouts (the GNOME one shows
 your notifications); many date formats, week numbers, follows time-zone changes
@@ -186,14 +200,14 @@ Every release carries one package per distro. Install the one that matches your 
 
 | System | Package |
 |---|---|
-| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.5.0-1~noble_amd64.deb` |
-| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.5.0-1~resolute_amd64.deb` |
-| Debian 12 (bookworm) | `xfce4-ultimate-shell_0.5.0-1~bookworm_amd64.deb` |
-| Debian 13 (trixie) | `xfce4-ultimate-shell_0.5.0-1~trixie_amd64.deb` |
-| Debian testing (forky) | `xfce4-ultimate-shell_0.5.0-1~forky_amd64.deb` |
+| Ubuntu / Xubuntu 24.04 LTS (noble) | `xfce4-ultimate-shell_0.6.0-1~noble_amd64.deb` |
+| Ubuntu / Xubuntu 26.04 LTS (resolute) | `xfce4-ultimate-shell_0.6.0-1~resolute_amd64.deb` |
+| Debian 12 (bookworm) | `xfce4-ultimate-shell_0.6.0-1~bookworm_amd64.deb` |
+| Debian 13 (trixie) | `xfce4-ultimate-shell_0.6.0-1~trixie_amd64.deb` |
+| Debian testing (forky) | `xfce4-ultimate-shell_0.6.0-1~forky_amd64.deb` |
 
 ```sh
-sudo apt install ./xfce4-ultimate-shell_0.5.0-1~noble_amd64.deb
+sudo apt install ./xfce4-ultimate-shell_0.6.0-1~noble_amd64.deb
 xfce4-panel -r
 ```
 
