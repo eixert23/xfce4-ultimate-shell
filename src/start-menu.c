@@ -2910,10 +2910,11 @@ static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_
         }
     }
 
-    out_rect->x      = left_edge;
-    out_rect->y      = top_edge;
-    out_rect->width  = MAX(400, right_edge - left_edge);
-    out_rect->height = MAX(320, bottom_edge - top_edge);
+    const gint fs_gap = 6;
+    out_rect->x      = left_edge + fs_gap;
+    out_rect->y      = top_edge + fs_gap;
+    out_rect->width  = MAX(400, (right_edge - left_edge) - (fs_gap * 2));
+    out_rect->height = MAX(320, (bottom_edge - top_edge) - (fs_gap * 2));
 
     if (GTK_IS_WIDGET(ui->popup_win)) {
         g_object_set_data(G_OBJECT(ui->popup_win), "fs-x", GINT_TO_POINTER(out_rect->x));
@@ -3789,7 +3790,9 @@ static void build_win10_menu(StartMenuUI *ui) {
     gtk_box_set_spacing(GTK_BOX(ui->root_container), 0);
     gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type here to search"));
 
-    GtkWidget *cols = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    GtkWidget *cols = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_margin_start(cols, 4); gtk_widget_set_margin_end(cols, 4);
+    gtk_widget_set_margin_top(cols, 4); gtk_widget_set_margin_bottom(cols, 4);
 
     /* 1. rail: account up top, places + power at the bottom */
     GtkWidget *rail = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
@@ -3809,7 +3812,6 @@ static void build_win10_menu(StartMenuUI *ui) {
 
     /* 2. A–Z list (with search on top or bottom) */
     GtkWidget *mid = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    gtk_widget_set_margin_top(mid, 10); gtk_widget_set_margin_bottom(mid, 10);
     gtk_widget_set_size_request(mid, 250, -1);
     ui->win10_list_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(ui->win10_list_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -3832,6 +3834,7 @@ static void build_win10_menu(StartMenuUI *ui) {
     gtk_widget_set_halign(letters, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(letters, GTK_ALIGN_CENTER);
     ui->win10_list_stack = gtk_stack_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->win10_list_stack), "qs-card");
     gtk_stack_set_transition_type(GTK_STACK(ui->win10_list_stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
     gtk_stack_add_named(GTK_STACK(ui->win10_list_stack), ui->win10_list_scroll, "list");
     gtk_stack_add_named(GTK_STACK(ui->win10_list_stack), letters, "letters");
@@ -3842,10 +3845,9 @@ static void build_win10_menu(StartMenuUI *ui) {
 
     /* 3. tiles */
     ui->win10_tiles_pane = gtk_scrolled_window_new(NULL, NULL);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->win10_tiles_pane), "qs-card");
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(ui->win10_tiles_pane), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     GtkWidget *tiles_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_set_margin_start(tiles_box, 14); gtk_widget_set_margin_end(tiles_box, 14);
-    gtk_widget_set_margin_top(tiles_box, 12);
     GtkWidget *ttl = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(ttl), "<b>Pinned</b>");
     gtk_label_set_xalign(GTK_LABEL(ttl), 0.0);
@@ -4478,6 +4480,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_container_add(GTK_CONTAINER(search_scroll), ui->flow_box);
 
         ui->fs_mode_stack = gtk_stack_new();
+        gtk_style_context_add_class(gtk_widget_get_style_context(ui->fs_mode_stack), "qs-card");
         gtk_stack_add_named(GTK_STACK(ui->fs_mode_stack), deck_eb, "deck");
         gtk_stack_add_named(GTK_STACK(ui->fs_mode_stack), search_scroll, "search");
 
@@ -4544,11 +4547,11 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gboolean search_top = should_place_search_top(shell, TRUE);
 
         /* Main Padded Upper Content Area (Search + Header + Pinned Grid / All Apps) */
-        GtkWidget *upper_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
-        gtk_widget_set_margin_start(upper_vbox, 26);
-        gtk_widget_set_margin_end(upper_vbox, 26);
-        gtk_widget_set_margin_top(upper_vbox, 20);
-        gtk_widget_set_margin_bottom(upper_vbox, 12);
+        GtkWidget *upper_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+        gtk_widget_set_margin_start(upper_vbox, 12);
+        gtk_widget_set_margin_end(upper_vbox, 12);
+        gtk_widget_set_margin_top(upper_vbox, 12);
+        gtk_widget_set_margin_bottom(upper_vbox, 8);
 
         gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Search for apps, settings, and documents"));
         gtk_style_context_add_class(gtk_widget_get_style_context(ui->search_entry), "win11-search-pill");
@@ -4611,11 +4614,15 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_stack_add_named(GTK_STACK(ui->win11_stack), pinned_page, "pinned");
         gtk_stack_add_named(GTK_STACK(ui->win11_stack), scroll_list, "all");
 
+        GtkWidget *win11_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+        gtk_style_context_add_class(gtk_widget_get_style_context(win11_card), "qs-card");
+        gtk_box_pack_start(GTK_BOX(win11_card), tab_header, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(win11_card), ui->win11_stack, TRUE, TRUE, 0);
+
         if (search_top) {
             gtk_box_pack_start(GTK_BOX(upper_vbox), ui->search_entry, FALSE, FALSE, 0);
         }
-        gtk_box_pack_start(GTK_BOX(upper_vbox), tab_header, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(upper_vbox), ui->win11_stack, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(upper_vbox), win11_card, TRUE, TRUE, 0);
         if (!search_top) {
             gtk_box_pack_start(GTK_BOX(upper_vbox), ui->search_entry, FALSE, FALSE, 0);
         }
@@ -4644,6 +4651,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
 
         /* Item 2: Left Column VBox with Categories Default Stack + Bottom "All Programs ▸" Button */
         GtkWidget *left_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+        gtk_style_context_add_class(gtk_widget_get_style_context(left_vbox), "qs-card");
         ui->win7_left_stack = gtk_stack_new();
         gtk_stack_set_transition_type(GTK_STACK(ui->win7_left_stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
 
@@ -4676,6 +4684,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(left_vbox), ui->win7_toggle_btn, FALSE, FALSE, 0);
 
         GtkWidget *right_pane = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+        gtk_style_context_add_class(gtk_widget_get_style_context(right_pane), "qs-card");
         gtk_widget_set_size_request(right_pane, (cat_mode == START_CAT_DISPLAY_ICON_ONLY) ? (cat_icon_px + 24) : 165, -1);
 
         if (show_user) {
@@ -4746,7 +4755,6 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         }
 
         gtk_box_pack_start(GTK_BOX(columns), left_vbox, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(columns), gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(columns), right_pane, FALSE, FALSE, 0);
 
         GtkWidget *bottom_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -4783,6 +4791,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
 
         GtkWidget *columns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         GtkWidget *cat_scroll = gtk_scrolled_window_new(NULL, NULL);
+        gtk_style_context_add_class(gtk_widget_get_style_context(cat_scroll), "qs-card");
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(cat_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         gtk_widget_set_size_request(cat_scroll, (cat_mode == START_CAT_DISPLAY_ICON_ONLY) ? (cat_icon_px + 28) : 170, -1);
 
@@ -4899,8 +4908,8 @@ void start_menu_rebuild_style(UltimateShell *shell) {
             }
         }
 
+        gtk_style_context_add_class(gtk_widget_get_style_context(right_pane), "qs-card");
         gtk_box_pack_start(GTK_BOX(columns), cat_scroll, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(columns), gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(columns), right_pane, TRUE, TRUE, 0);
 
         gtk_box_pack_start(GTK_BOX(ui->root_container), columns, TRUE, TRUE, 0);
@@ -4923,6 +4932,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gboolean search_top = should_place_search_top(shell, TRUE);
 
         GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+        gtk_style_context_add_class(gtk_widget_get_style_context(scroll), "qs-card");
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         ui->list_box = gtk_list_box_new();
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->list_box), GTK_SELECTION_NONE);
@@ -4949,8 +4959,10 @@ void start_menu_rebuild_style(UltimateShell *shell) {
     }
 
     if (sm_style_fullscreen(shell)) {
-        gtk_container_add(GTK_CONTAINER(ui->popup_win), ui->root_container);   /* fills the screen: no edges */
+        gtk_container_set_border_width(GTK_CONTAINER(ui->popup_win), 0);
+        gtk_container_add(GTK_CONTAINER(ui->popup_win), ui->root_container);
     } else {
+        gtk_container_set_border_width(GTK_CONTAINER(ui->popup_win), 0);
         gtk_container_add(GTK_CONTAINER(ui->popup_win), wrap_with_edge_handles(ui, ui->root_container));
     }
     {
@@ -4998,10 +5010,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         if (!gcss) {
             gcss = gtk_css_provider_new();
             gtk_css_provider_load_from_data(gcss,
-                ".ultimate-popup-win.gnome-app-grid, window.ultimate-popup-win.gnome-app-grid.background,"
-                " .gnome-app-grid decoration,"
-                " .ultimate-popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad.background,"
-                " .fullscreen-launchpad decoration { border-radius: 0; border: none; box-shadow: none; }", -1, NULL);
+                ".gnome-app-grid decoration, .fullscreen-launchpad decoration { border: none; box-shadow: none; }", -1, NULL);
             gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(gcss),
                                                       GTK_STYLE_PROVIDER_PRIORITY_USER + 130);
         }

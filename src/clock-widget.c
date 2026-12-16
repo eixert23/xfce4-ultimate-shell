@@ -241,7 +241,10 @@ static void update_panel(ClockWidget *cw, GDateTime *now) {
         gtk_widget_hide(cw->panel_date_lbl);
     } else {
         gchar *d = g_date_time_format(now, date_fmt_idx_to_strftime(sh));
-        if (sh->clock_format == CLOCK_FMT_TIME_ONLY) {         /* "Single line": time · date */
+        if (sh->clock_format == CLOCK_FMT_TIME_ONLY_PURE) {
+            set_label_markup(cw->panel_time_lbl, time_pt, tw, t);
+            gtk_widget_hide(cw->panel_date_lbl);
+        } else if (sh->clock_format == CLOCK_FMT_TIME_ONLY) {         /* "Single line": time · date */
             gchar *one = g_strdup_printf("%s  ·  %s", t, d ? d : "");
             set_label_markup(cw->panel_time_lbl, time_pt, tw, one);
             g_free(one);
@@ -539,7 +542,6 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
            "Change date and time settings…" at the bottom. ~ 380 × 270 */
         gtk_widget_set_size_request(cw->popup_win, 380, 270);
         cw->popup_root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-        gtk_container_set_border_width(GTK_CONTAINER(cw->popup_root), 10);
         cw->header_date_lbl = gtk_label_new(NULL);
         gtk_style_context_add_class(gtk_widget_get_style_context(cw->header_date_lbl), "ult-cal-accent");
         gtk_label_set_xalign(GTK_LABEL(cw->header_date_lbl), 0.5);
@@ -569,7 +571,6 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
            "Date and time settings" at the bottom. ~ 360 × 470 */
         gtk_widget_set_size_request(cw->popup_win, 360, 470);
         cw->popup_root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-        gtk_container_set_border_width(GTK_CONTAINER(cw->popup_root), 18);
         cw->header_time_lbl = gtk_label_new(NULL);
         gtk_label_set_xalign(GTK_LABEL(cw->header_time_lbl), 0.0);
         GtkWidget *date_btn = gtk_button_new();
@@ -596,7 +597,6 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
            weekday + date and the month calendar on the right. ~ 700 × 440 */
         gtk_widget_set_size_request(cw->popup_win, 700, 440);
         cw->popup_root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        gtk_container_set_border_width(GTK_CONTAINER(cw->popup_root), 12);
 
         GtkWidget *left = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
         gtk_widget_set_size_request(left, 380, -1);
@@ -669,7 +669,6 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
            over a compact calendar with a round accent "today". ~ 336 × 360 */
         gtk_widget_set_size_request(cw->popup_win, 336, 360);
         cw->popup_root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-        gtk_container_set_border_width(GTK_CONTAINER(cw->popup_root), 14);
         GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *hb = gtk_button_new();
         gtk_button_set_relief(GTK_BUTTON(hb), GTK_RELIEF_NONE);
@@ -684,6 +683,7 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(cw->popup_root), cal, TRUE, TRUE, 0);
     }
 
+    gtk_style_context_add_class(gtk_widget_get_style_context(cw->popup_root), "qs-card");
     gtk_container_add(GTK_CONTAINER(cw->popup_win), cw->popup_root);
     gtk_widget_show_all(cw->popup_root);
     cal_go_today(cw);
@@ -752,9 +752,7 @@ static void on_clock_toggled(GtkToggleButton *btn, ClockWidget *cw) {
         if (cw->notif_list) fill_notification_list(cw);
         if (cw->dnd_switch) gtk_switch_set_active(GTK_SWITCH(cw->dnd_switch), notifications_get_dnd());
     }
-    /* GNOME mode: the clock sits in the middle, so its popup opens centred under it */
-    g_object_set_data(G_OBJECT(cw->popup_win), "center-on-button",
-                      (cw->shell && cw->shell->mode == LAYOUT_MACOS && cw->shell->gnome_style) ? GINT_TO_POINTER(1) : NULL);
+    g_object_set_data(G_OBJECT(cw->popup_win), "center-on-button", GINT_TO_POINTER(1));
     shell_toggle_popup_window(btn, cw->popup_win);
     clock_tick(cw);                                         /* header now; seconds ticking while open */
 }
@@ -798,7 +796,14 @@ GtkWidget *clock_widget_new(UltimateShell *shell) {
     g_signal_connect(cw->btn, "enter-notify-event", G_CALLBACK(on_clock_btn_crossing), cw);
     g_signal_connect(cw->btn, "leave-notify-event", G_CALLBACK(on_clock_btn_crossing), cw);
 
-    cw->popup_win = shell_create_popup_window(cw->btn, 320, 300, FALSE);
+    cw->popup_win = shell_create_popup_window(cw->btn, 400, -1, FALSE);
+    gtk_widget_set_size_request(cw->popup_win, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(cw->popup_win), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
+    gtk_container_set_border_width(GTK_CONTAINER(cw->popup_win), 4);
     g_signal_connect(cw->popup_win, "map", G_CALLBACK(on_flyout_map), cw);
     g_signal_connect(cw->popup_win, "unmap", G_CALLBACK(on_flyout_unmap), cw);   /* back to per-minute */
 

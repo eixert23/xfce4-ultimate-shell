@@ -7,6 +7,7 @@
 #include "start-menu.h"
 #include "clock-widget.h"
 #include "dock-window.h"
+#include "plugin-host.h"
 #include "taskbar.h"
 #include "windowck.h"
 #include "global-menu.h"
@@ -19,6 +20,7 @@
 #include "notifications.h"
 #include "app-title.h"
 #include <string.h>
+#include <stdlib.h>   /* atoi, for the section model */
 #include <glib/gstdio.h>
 
 GtkWidget *shell_create_badged_icon(GtkWidget *base_icon, GtkWidget **out_badge_label) {
@@ -174,14 +176,19 @@ void shell_apply_theme(UltimateShell *shell) {
     gchar *defs = shell_palette_define_css(shell);
     gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
     gdouble pop_a = CLAMP(shell->start_opacity > 0 ? shell->start_opacity : 95, 20, 100) / 100.0;
+    gdouble card_a = CLAMP(shell->card_opacity > 0 ? shell->card_opacity : 85, 20, 100) / 100.0;
     /* Same reason as rgba_css(): these go straight into alpha() in the CSS. */
-    gchar bar_as[G_ASCII_DTOSTR_BUF_SIZE], pop_as[G_ASCII_DTOSTR_BUF_SIZE];
+    gchar bar_as[G_ASCII_DTOSTR_BUF_SIZE], pop_as[G_ASCII_DTOSTR_BUF_SIZE], card_as[G_ASCII_DTOSTR_BUF_SIZE];
     g_ascii_formatd(bar_as, sizeof bar_as, "%.2f", bar_a);
     g_ascii_formatd(pop_as, sizeof pop_as, "%.2f", pop_a);
+    g_ascii_formatd(card_as, sizeof card_as, "%.2f", card_a);
     css = g_strdup_printf(
             "%s"
-            ".xfce4-panel, #ultimate-root-box {"
-            "  background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color; padding: 0 6px;"
+            ".xfce4-panel {"
+            "  background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color;"
+            "}"
+            "#ultimate-root-box {"
+            "  background-color: transparent; background-image: none; color: @theme_fg_color; padding: 0 6px;"
             "}"
             "#ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn {"
             "  background: transparent; background-image: none; color: @theme_fg_color; border: none; border-radius: 4px; padding: 2px 8px; font-weight: 600;"
@@ -210,6 +217,8 @@ void shell_apply_theme(UltimateShell *shell) {
             ".ultimate-popup-win, window.ultimate-popup-win.background {"
             "  background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color; border: 1px solid @ult_border; border-radius: 8px;"
             "}"
+            ".qs-card { background-color: alpha(@theme_bg_color, %s); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 10px; padding: 14px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }"
+            ".qs-card.qs-compact { padding: 3px 6px; }"
             ".ultimate-popup-win label { color: @theme_fg_color; }"
             ".ultimate-popup-win list, .ultimate-popup-win row, .ultimate-popup-win flowbox, .ultimate-popup-win flowboxchild, .ultimate-popup-win calendar, .ultimate-popup-win viewport, .ultimate-popup-win scrolledwindow {"
             "  background-color: transparent; background-image: none; color: @theme_fg_color; border: none;"
@@ -218,6 +227,11 @@ void shell_apply_theme(UltimateShell *shell) {
             ".ultimate-popup-win flowboxchild:hover, .ultimate-popup-win flowboxchild:selected {"
             "  background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; border-radius: 6px;"
             "}"
+            ".ultimate-popup-win list.ult-net-list row:hover, .ultimate-popup-win list.ult-net-list row:selected {"
+            "  background-color: alpha(@theme_fg_color, 0.08); color: @theme_fg_color; border-radius: 8px;"
+            "}"
+            "switch.ult-compact-sw { min-width: 34px; min-height: 18px; }"
+            "switch.ult-compact-sw slider { min-width: 16px; min-height: 16px; }"
             ".app-grid-tile { background-color: transparent; border-radius: 10px; border: 1px solid transparent; transition: all 140ms ease; }"
             ".app-grid-tile.app-tile-hovered, .app-grid-tile:hover { background-color: alpha(@theme_selected_bg_color, 0.25); border-color: @theme_selected_bg_color; border-radius: 10px; }"
             "row.app-grid-tile, .ultimate-popup-win list row.app-grid-tile { background-color: transparent; border-radius: 10px; border: 1px solid transparent; margin: 2px 4px; padding: 2px 4px; transition: all 140ms ease; }"
@@ -257,14 +271,46 @@ void shell_apply_theme(UltimateShell *shell) {
             ".notif-badge {"
             "  background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; border-radius: 9px;"
             "  min-width: 14px; min-height: 14px; padding: 0 3px; font-size: 9px; font-weight: bold;"
+            "}"
+            ".ult-hosted-launcher, .ult-hosted-launcher box {"
+            "  min-width: 0px; min-height: 0px; padding: 0px; margin: 0px;"
+            "}"
+            ".ult-hosted-launcher button {"
+            "  min-width: 0px; min-height: 0px; padding: 4px 0px; margin: 0px;"
+            "  background: transparent; background-image: none; border: 1px solid transparent; border-radius: 5px; transition: all 140ms ease;"
+            "}"
+            ".ult-hosted-launcher button:hover {"
+            "  background-color: @ult_hover; background-image: none; border-color: transparent; border-radius: 5px;"
             "}",
             defs, bar_as,
             "transparent", dock_radius,
-            pop_as, pop_as
+            pop_as, card_as, pop_as
         );
     g_free(defs);
+    {
+        static GtkCssProvider *card_css = NULL;
+        if (!card_css) {
+            card_css = gtk_css_provider_new();
+            gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(card_css),
+                                                      GTK_STYLE_PROVIDER_PRIORITY_USER + 135);
+        }
+        gchar *ccss = g_strdup_printf(
+            ".qs-card, .qs-tile:not(.qs-on), .qs-mcard, button.qs-mtile:not(.qs-on):not(:hover),"
+            " .qs-gcard, .qs-gpill:not(.qs-on):not(:hover), .qs-ghead button:not(:hover) {"
+            "  background-color: alpha(@theme_bg_color, %s);"
+            "}", card_as);
+        gtk_css_provider_load_from_data(card_css, ccss, -1, NULL);
+        g_free(ccss);
+    }
 
     gint dock_ph  = CLAMP(shell->dock_pad_h, 0, 40);
+    /* The padding on a dock item is what separates it from the next one, so it
+       has to lie along the dock: left and right when it runs across the screen,
+       top and bottom when it runs down one side. */
+    gboolean dock_vert = (shell->mode == LAYOUT_MACOS && shell->dock_pos != DOCK_POS_BOTTOM);
+    gint item_gap = MAX(1, dock_ph / 3);
+    gchar *dock_item_pad = dock_vert ? g_strdup_printf("%dpx 2px", item_gap)
+                                     : g_strdup_printf("2px %dpx", item_gap);
     const gchar *ico_sh  = shell->dock_icon_shadow ? "0 3px 5px rgba(0, 0, 0, 0.55)" : "none";
 
     gint wck_pad = CLAMP(shell->winck_btn_pad, 0, 20);
@@ -289,7 +335,7 @@ void shell_apply_theme(UltimateShell *shell) {
         "   border-color: transparent;"
         "   box-shadow: none;"
         "   outline: none;"
-        "   padding: 2px %dpx;"
+        "   padding: %s;"
         " }"
         " #ultimate-dock-box image {"
         "   -gtk-icon-shadow: %s;"
@@ -311,11 +357,6 @@ void shell_apply_theme(UltimateShell *shell) {
         " .ultimate-popup-win entry, .ultimate-popup-win entry placeholder, entry.win11-search-pill {"
         "   font-weight: %d;"
         " }"
-        " .ultimate-popup-win.fullscreen-launchpad, window.ultimate-popup-win.fullscreen-launchpad.background {"
-        "   border-radius: 0px;"
-        "   border: none;"
-        "   box-shadow: none;"
-        " }"
         " calendar:indeterminate, GtkCalendar:indeterminate, calendar.view:indeterminate {"
         "   color: rgba(0,0,0,0);"
         "   background: transparent;"
@@ -323,7 +364,7 @@ void shell_apply_theme(UltimateShell *shell) {
         "   text-shadow: none;"
         " }"),
         MAX(6, dock_ph),
-        MAX(1, dock_ph / 3), ico_sh,
+        dock_item_pad, ico_sh,
         wck_pad / 2,
         (shell->start_style_cat_weight[CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1)] >= 700) ? 700 :
         ((shell->start_style_cat_weight[CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1)] >= 500) ? 600 : 400)
@@ -332,6 +373,7 @@ void shell_apply_theme(UltimateShell *shell) {
     gtk_css_provider_load_from_data(shell->dynamic_css, full_css, -1, NULL);
     g_free(full_css);
     g_free(dock_extra_css);
+    g_free(dock_item_pad);
     g_free(css);
 
     shell_apply_appearance_css(shell);
@@ -352,6 +394,187 @@ void shell_apply_theme(UltimateShell *shell) {
     if (shell->dock_window) gtk_widget_queue_draw(shell->dock_window);
 }
 
+/* Where each panel's arrangement is stored. One row per panel, one column
+   per section; see ShellArrangement and ShellSection. */
+static const gchar *shell_layout_keys[SHELL_ARR_COUNT][SHELL_SEC_COUNT] = {
+    { "/plugins/ultimateshell/layout_win_left",
+      "/plugins/ultimateshell/layout_win_center",
+      "/plugins/ultimateshell/layout_win_right"   },
+    { "/plugins/ultimateshell/layout_mac_left",
+      "/plugins/ultimateshell/layout_mac_center",
+      "/plugins/ultimateshell/layout_mac_right"   },
+    { "/plugins/ultimateshell/layout_gnome_left",
+      "/plugins/ultimateshell/layout_gnome_center",
+      "/plugins/ultimateshell/layout_gnome_right" },
+};
+
+/* ---------------------------------------------------------------------------
+ * Each dock style keeps its own settings. The macOS dock uses the original
+ * key names; the Ubuntu dock uses the same names with "_u" on the end, and
+ * falls back to the macOS value the first time, so nothing jumps on upgrade.
+ * ------------------------------------------------------------------------ */
+static const gchar *dock_key(UltimateShell *shell, const gchar *base) {
+    static gchar bufs[4][96];
+    static gint n = 0;
+    n = (n + 1) & 3;
+    g_snprintf(bufs[n], sizeof bufs[0], "/plugins/ultimateshell/%s%s", base,
+               (shell != NULL && shell->dock_style == 1) ? "_u" : "");
+    return bufs[n];
+}
+
+static gint dock_get_int(UltimateShell *shell, const gchar *base, gint def) {
+    if (shell->channel == NULL) return def;
+    gchar *p = g_strdup_printf("/plugins/ultimateshell/%s", base);
+    gint v = xfconf_channel_get_int(shell->channel, p, def);
+    g_free(p);
+    if (shell->dock_style == 1) v = xfconf_channel_get_int(shell->channel, dock_key(shell, base), v);
+    return v;
+}
+static gboolean dock_get_bool(UltimateShell *shell, const gchar *base, gboolean def) {
+    if (shell->channel == NULL) return def;
+    gchar *p = g_strdup_printf("/plugins/ultimateshell/%s", base);
+    gboolean v = xfconf_channel_get_bool(shell->channel, p, def);
+    g_free(p);
+    if (shell->dock_style == 1) v = xfconf_channel_get_bool(shell->channel, dock_key(shell, base), v);
+    return v;
+}
+static gchar *dock_get_string(UltimateShell *shell, const gchar *base, const gchar *def) {
+    if (shell->channel == NULL) return g_strdup(def);
+    gchar *p = g_strdup_printf("/plugins/ultimateshell/%s", base);
+    gchar *v = xfconf_channel_get_string(shell->channel, p, def);
+    g_free(p);
+    if (shell->dock_style == 1) {
+        gchar *u = xfconf_channel_get_string(shell->channel, dock_key(shell, base), NULL);
+        if (u != NULL) { g_free(v); v = u; }
+    }
+    return v;
+}
+
+/* The arrangement is the one dock setting that must not cross styles: each
+   dock keeps its own order, captured from its own strip. */
+static gchar *dock_get_string_strict(UltimateShell *shell, const gchar *base, const gchar *def) {
+    if (shell->channel == NULL) return g_strdup(def);
+    gchar *v = xfconf_channel_get_string(shell->channel, dock_key(shell, base), NULL);
+    return v ? v : g_strdup(def);
+}
+
+/* TRUE until this style has been saved once. */
+static gboolean dock_style_is_fresh(UltimateShell *shell) {
+    if (shell->channel == NULL) return FALSE;
+    return !xfconf_channel_has_property(shell->channel, dock_key(shell, "dock_pos"));
+}
+
+static void dock_settings_load(UltimateShell *shell) {
+    gboolean fresh = dock_style_is_fresh(shell);
+
+    shell->dock_pos            = (DockPositionMode) dock_get_int(shell, "dock_pos", DOCK_POS_BOTTOM);
+    shell->dock_autohide       = (DockAutohideMode) dock_get_int(shell, "dock_autohide", DOCK_HIDE_INTELLIGENT);
+    shell->dock_hide_delay_sec = dock_get_int(shell, "dock_hide_delay_sec", 10);
+    shell->dock_icon_size      = dock_get_int(shell, "dock_icon_size", 36);
+    shell->dock_opacity        = dock_get_int(shell, "dock_opacity", 100);
+    shell->dock_full_width_layout = dock_get_int(shell, "dock_full_width_layout", 0);
+    shell->dock_border_w       = dock_get_int(shell, "dock_border_w", 1);
+    shell->dock_border_opacity = dock_get_int(shell, "dock_border_opacity", 65);
+    shell->dock_radius_val     = dock_get_int(shell, "dock_radius_val", 16);
+    shell->dock_pad_h          = dock_get_int(shell, "dock_pad_h", 12);
+    shell->dock_pad_v          = dock_get_int(shell, "dock_pad_v", 6);
+    shell->dock_zoom_scale     = dock_get_int(shell, "dock_zoom_scale", 148);
+    shell->dock_edge_dist      = dock_get_int(shell, "dock_edge_dist", 6);
+
+    shell->dock_show_tooltips  = dock_get_bool(shell, "dock_show_tooltips", FALSE);
+    shell->dock_magnify        = dock_get_bool(shell, "dock_magnify", TRUE);
+    shell->dock_full_width     = dock_get_bool(shell, "dock_full_width", FALSE);
+    shell->dock_show_trash     = dock_get_bool(shell, "dock_show_trash", TRUE);
+    shell->dock_show_launchpad = dock_get_bool(shell, "dock_show_launchpad", TRUE);
+    /* Shared by both docks (it lives on the Dock heading), so it is read from
+       the one key rather than per style - the macOS name, which is where every
+       existing setting already sits. */
+    shell->dock_icon_shadow    = shell->channel
+        ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_icon_shadow", TRUE)
+        : TRUE;
+
+    g_free(shell->dock_border_color);
+    shell->dock_border_color   = dock_get_string(shell, "dock_border_color", "#3894FF");
+    g_free(shell->dock_launchpad_icon);
+    shell->dock_launchpad_icon = dock_get_string(shell, "dock_launchpad_icon", "");
+
+    static const gchar *sec_keys[SHELL_SEC_COUNT] = { "dock_sec_left", "dock_sec_center", "dock_sec_right" };
+    for (gint i = 0; i < SHELL_SEC_COUNT; i++) {
+        g_free(shell->dock_slots[i]);
+        shell->dock_slots[i] = dock_get_string_strict(shell, sec_keys[i], "");
+    }
+
+    /* The Ubuntu dock's mode owns its expansion: the strip is always full
+       length, the shelf never is, and the panel is whatever was ticked.
+       Neither floating look keeps a gap from the edge - that is the macOS
+       dock's trait, not this one. */
+    if (shell->dock_style == 1) {
+        const gint m = CLAMP(shell->dock_ubu_mode, 0, 2);
+        if (m == 0)      shell->dock_full_width = TRUE;
+        else if (m == 1) shell->dock_full_width = FALSE;
+        shell->dock_edge_dist = 0;
+    }
+
+    /* First time this style is used, give it the look it is named after. */
+    if (shell->dock_style == 1 && fresh) {
+        shell->dock_pos        = DOCK_POS_LEFT;
+        shell->dock_full_width = TRUE;
+        shell->dock_magnify    = FALSE;
+        shell->dock_autohide   = DOCK_HIDE_NEVER;
+
+        /* The familiar split - apps at the top, Show Apps pinned at the bottom -
+           is the arrangement's job now, not a hard-coded order in the dock. */
+        if ((shell->dock_slots[0] == NULL || shell->dock_slots[0][0] == '\0') &&
+            (shell->dock_slots[1] == NULL || shell->dock_slots[1][0] == '\0') &&
+            (shell->dock_slots[2] == NULL || shell->dock_slots[2][0] == '\0')) {
+            g_free(shell->dock_slots[0]);
+            g_free(shell->dock_slots[2]);
+            shell->dock_slots[0] = g_strdup("dock-ws-view;dock-apps;dock-trash");
+            shell->dock_slots[2] = g_strdup("dock-launchpad");
+        }
+    }
+}
+
+static void dock_settings_save(UltimateShell *shell) {
+    if (shell->channel == NULL) return;
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_pos"), (gint) shell->dock_pos);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_autohide"), (gint) shell->dock_autohide);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_hide_delay_sec"), shell->dock_hide_delay_sec);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_icon_size"), shell->dock_icon_size);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_opacity"), shell->dock_opacity);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_full_width_layout"), shell->dock_full_width_layout);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_border_w"), shell->dock_border_w);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_border_opacity"), shell->dock_border_opacity);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_radius_val"), shell->dock_radius_val);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_pad_h"), shell->dock_pad_h);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_pad_v"), shell->dock_pad_v);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_zoom_scale"), shell->dock_zoom_scale);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_edge_dist"), shell->dock_edge_dist);
+    xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_show_tooltips"), shell->dock_show_tooltips);
+    xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_magnify"), shell->dock_magnify);
+    xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_full_width"), shell->dock_full_width);
+    xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_show_trash"), shell->dock_show_trash);
+    xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_show_launchpad"), shell->dock_show_launchpad);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_icon_shadow", shell->dock_icon_shadow);
+    xfconf_channel_set_string(shell->channel, dock_key(shell, "dock_border_color"),
+                              shell->dock_border_color ? shell->dock_border_color : "#3894FF");
+    xfconf_channel_set_string(shell->channel, dock_key(shell, "dock_launchpad_icon"),
+                              shell->dock_launchpad_icon ? shell->dock_launchpad_icon : "");
+    static const gchar *sec_keys_w[SHELL_SEC_COUNT] = { "dock_sec_left", "dock_sec_center", "dock_sec_right" };
+    for (gint i = 0; i < SHELL_SEC_COUNT; i++)
+        xfconf_channel_set_string(shell->channel, dock_key(shell, sec_keys_w[i]),
+                                  shell->dock_slots[i] ? shell->dock_slots[i] : "");
+}
+
+/* The workspace indicator belongs to the GNOME top bar, so each layout keeps
+   its own answer: on in GNOME, off in macOS and Windows until asked for. */
+static const gchar *ws_enabled_key_for(ShellLayoutMode mode, gboolean gnome) {
+    if (mode == LAYOUT_MACOS)
+        return gnome ? "/plugins/ultimateshell/ws_enabled_gnome"
+                     : "/plugins/ultimateshell/ws_enabled_mac";
+    return "/plugins/ultimateshell/ws_enabled";
+}
+
 static void save_settings_to_xfconf(UltimateShell *shell) {
     if (!shell || !shell->channel) return;
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/layout_mode", (gint)shell->mode);
@@ -362,9 +585,25 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
 
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/win_panel_size", shell->win_panel_size);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/mac_panel_size", shell->mac_panel_size);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/panel_length", shell->panel_length);
+    {
+        static const gchar *const pfx[SHELL_ARR_COUNT] = { "", "mac_", "gnome_" };
+        for (gint a = 0; a < SHELL_ARR_COUNT; a++) {
+            gchar k[80];
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%spanel_length", pfx[a]);
+            xfconf_channel_set_int(shell->channel, k, shell->panel_length[a]);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_expand" : "panel_expand");
+            xfconf_channel_set_bool(shell->channel, k, shell->win_panel_expand[a]);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_defloat_max" : "panel_defloat_max");
+            xfconf_channel_set_bool(shell->channel, k, shell->win_panel_defloat_max[a]);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_edge_dist" : "panel_edge_dist");
+            xfconf_channel_set_int(shell->channel, k, shell->win_panel_edge_dist[a]);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_radius" : "panel_radius");
+            xfconf_channel_set_int(shell->channel, k, shell->win_panel_radius[a]);
+        }
+    }
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_font", shell->ui_font ? shell->ui_font : "");
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ui_radius", shell->ui_radius);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ui_btn_radius", shell->ui_btn_radius);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ui_border_w", shell->ui_border_w);
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_border_color", shell->ui_border_color ? shell->ui_border_color : "");
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_hover_color", shell->ui_hover_color ? shell->ui_hover_color : "");
@@ -372,6 +611,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ui_panel_frameless", shell->ui_panel_frameless);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ui_panel_shadow", shell->ui_panel_shadow);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/wm_fill_maximized", shell->wm_fill_maximized);
+    xfconf_channel_set_int(shell->channel,  "/plugins/ultimateshell/win_panel_pos", shell->win_panel_pos);
 
     /* Clock & Calendar */
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/cal_style", (gint)shell->cal_style);
@@ -397,18 +637,25 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tb_icon_spacing", shell->tb_icon_spacing);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tb_icon_padding", shell->tb_icon_padding);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tb_show_inactive_ind", shell->tb_show_inactive_ind);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_ind_style", shell->dock_ind_style);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ind_urgent_pulse", shell->ind_urgent_pulse);
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ind_color", shell->ind_color ? shell->ind_color : "");
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ind_inactive_color", shell->ind_inactive_color ? shell->ind_inactive_color : "");
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ind_urgent_color", shell->ind_urgent_color ? shell->ind_urgent_color : "");
+    xfconf_channel_set_int (shell->channel, "/plugins/ultimateshell/dock_ind_style", shell->dock_ind_style);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_ind_urgent_pulse", shell->dock_ind_urgent_pulse);
+    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/dock_ind_color", shell->dock_ind_color ? shell->dock_ind_color : "");
+    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/dock_ind_inactive_color", shell->dock_ind_inactive_color ? shell->dock_ind_inactive_color : "");
+    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/dock_ind_urgent_color", shell->dock_ind_urgent_color ? shell->dock_ind_urgent_color : "");
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_thumbnails", shell->show_thumbnails);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_ubu_mode", shell->dock_ubu_mode);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_use_panel_widgets", shell->dock_use_panel_widgets);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tb_middle_click_close", shell->tb_middle_click_close);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", shell->show_desktop_enabled);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", shell->show_notif_icon);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", shell->winck_enabled);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/winck_pos", shell->winck_pos);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_enabled", shell->ws_enabled);
+    xfconf_channel_set_bool(shell->channel, ws_enabled_key_for(shell->mode, shell->gnome_style),
+                            shell->ws_enabled);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ws_style", shell->ws_style);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ws_size", shell->ws_size);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_scroll", shell->ws_scroll);
@@ -434,6 +681,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/start_btn_icon", shell->start_btn_icon ? shell->start_btn_icon : "");
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/desktop_label", shell->desktop_label ? shell->desktop_label : "Finder");
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/start_opacity", shell->start_opacity);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/card_opacity", shell->card_opacity);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", shell->start_hover_effect);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", shell->start_generic_names);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_recommended", shell->start_show_recommended);
@@ -501,6 +749,11 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/super_key_start", shell->super_key_start);
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_language",
                               shell->ui_language ? shell->ui_language : "");
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/layout_model", shell->layout_model);
+    for (gint a = 0; a < SHELL_ARR_COUNT; a++)
+        for (gint i = 0; i < SHELL_SEC_COUNT; i++)
+            xfconf_channel_set_string(shell->channel, shell_layout_keys[a][i],
+                                      shell->layout_slots[a][i] ? shell->layout_slots[a][i] : "");
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", shell->tray_request_symbolic);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", shell->tray_enable_network);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_audio", shell->tray_enable_audio);
@@ -508,37 +761,23 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_clipboard", shell->tray_enable_clipboard);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_removable", shell->tray_enable_removable);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_bluetooth", shell->tray_enable_bluetooth);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_enable_screenshot", shell->tray_enable_screenshot);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tray_icon_size", shell->tray_icon_size);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/tray_icon_spacing", shell->tray_icon_spacing);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/audio_vol_step", shell->audio_vol_step);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/audio_max_vol", shell->audio_max_vol);
 
-    /* macOS Dock */
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_pos", (gint)shell->dock_pos);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_autohide", (gint)shell->dock_autohide);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_hide_delay_sec", shell->dock_hide_delay_sec);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_show_tooltips", shell->dock_show_tooltips);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_icon_size", shell->dock_icon_size);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/panel_opacity", shell->panel_opacity);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_opacity", shell->dock_opacity);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_magnify", shell->dock_magnify);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_full_width", shell->dock_full_width);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_style", shell->dock_style);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_full_width_layout", shell->dock_full_width_layout);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_show_trash", shell->dock_show_trash);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_border_w", shell->dock_border_w);
-    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/dock_border_color", shell->dock_border_color ? shell->dock_border_color : "#3894FF");
-    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/dock_launchpad_icon", shell->dock_launchpad_icon ? shell->dock_launchpad_icon : "");
+    dock_settings_save(shell);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gm_show_icon", shell->gm_show_icon);
+    xfconf_channel_set_int (shell->channel, "/plugins/ultimateshell/gm_icon_size", shell->gm_icon_size);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gm_show_name", shell->gm_show_name);
+    xfconf_channel_set_int (shell->channel, "/plugins/ultimateshell/gm_name_weight", shell->gm_name_weight);
+    xfconf_channel_set_int (shell->channel, "/plugins/ultimateshell/gm_name_max", shell->gm_name_max);
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/mac_apple_icon", shell->mac_apple_icon ? shell->mac_apple_icon : "");
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/start_btn_icon_size", shell->start_btn_icon_size);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/mac_apple_icon_size", shell->mac_apple_icon_size);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_border_opacity", shell->dock_border_opacity);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_radius_val", shell->dock_radius_val);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_pad_h", shell->dock_pad_h);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_pad_v", shell->dock_pad_v);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_zoom_scale", shell->dock_zoom_scale);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_edge_dist", shell->dock_edge_dist);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_icon_shadow", shell->dock_icon_shadow);
 
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/prefs_w", shell->prefs_w);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/prefs_h", shell->prefs_h);
@@ -567,18 +806,36 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
 
     shell->win_panel_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win_panel_size", 42) : 42;
     shell->mac_panel_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/mac_panel_size", 28) : 28;
-    shell->panel_length = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/panel_length", 100) : 100, 10, 100);
+    {
+        static const gchar *const pfx[SHELL_ARR_COUNT] = { "", "mac_", "gnome_" };
+        for (gint a = 0; a < SHELL_ARR_COUNT; a++) {
+            gchar k[80];
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%spanel_length", pfx[a]);
+            shell->panel_length[a] = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, k, 100) : 100, 10, 100);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_expand" : "panel_expand");
+            gboolean def_exp = (a == 0);
+            shell->win_panel_expand[a] = shell->channel ? xfconf_channel_get_bool(shell->channel, k, def_exp) : def_exp;
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_defloat_max" : "panel_defloat_max");
+            shell->win_panel_defloat_max[a] = shell->channel ? xfconf_channel_get_bool(shell->channel, k, FALSE) : FALSE;
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_edge_dist" : "panel_edge_dist");
+            shell->win_panel_edge_dist[a] = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, k, 0) : 0, 0, 64);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_radius" : "panel_radius");
+            shell->win_panel_radius[a] = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, k, 0) : 0, 0, 24);
+        }
+    }
 #define UI_S(k) (shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/" k, "") : g_strdup(""))
 #define UI_I(k, d) (shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/" k, d) : d)
     g_free(shell->ui_font);         shell->ui_font = UI_S("ui_font");
     g_free(shell->ui_border_color); shell->ui_border_color = UI_S("ui_border_color");
     g_free(shell->ui_hover_color);  shell->ui_hover_color = UI_S("ui_hover_color");
-    shell->ui_radius   = CLAMP(UI_I("ui_radius", -1), -1, 24);
+    shell->ui_radius     = CLAMP(UI_I("ui_radius", -1), -1, 24);
+    shell->ui_btn_radius = CLAMP(UI_I("ui_btn_radius", -1), -1, 14);
     shell->ui_border_w = CLAMP(UI_I("ui_border_w", -1), -1, 4);
     shell->ui_panel_frameless = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ui_panel_frameless", TRUE) : TRUE;
     shell->ui_panel_shadow = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ui_panel_shadow", TRUE) : TRUE;
     shell->wm_fill_maximized = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/wm_fill_maximized", TRUE) : TRUE;
     shell->ui_popup_shadow = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ui_popup_shadow", TRUE) : TRUE;
+    shell->win_panel_pos = CLAMP(UI_I("win_panel_pos", 0), 0, 1);
 #undef UI_S
 #undef UI_I
 
@@ -606,7 +863,6 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->tb_icon_spacing = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tb_icon_spacing", 4) : 4;
     shell->tb_icon_padding = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tb_icon_padding", 2) : 2;
     shell->tb_show_inactive_ind = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_show_inactive_ind", TRUE) : TRUE;
-    shell->dock_ind_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_ind_style", DOCK_IND_PILL), 0, 4) : DOCK_IND_PILL;
     shell->ind_urgent_pulse = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ind_urgent_pulse", TRUE) : TRUE;
     g_free(shell->ind_color);
     shell->ind_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/ind_color", "") : g_strdup("");
@@ -614,18 +870,34 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->ind_inactive_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/ind_inactive_color", "") : g_strdup("");
     g_free(shell->ind_urgent_color);
     shell->ind_urgent_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/ind_urgent_color", "") : g_strdup("");
+    /* The dock keeps its own indicator, seeded from the panel's so nothing
+       changes appearance the first time. */
+    shell->dock_ind_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_ind_style", DOCK_IND_PILL), 0, 4) : DOCK_IND_PILL;
+    shell->dock_ind_urgent_pulse = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_ind_urgent_pulse", shell->ind_urgent_pulse) : TRUE;
+    g_free(shell->dock_ind_color);
+    shell->dock_ind_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/dock_ind_color", shell->ind_color ? shell->ind_color : "") : g_strdup("");
+    g_free(shell->dock_ind_inactive_color);
+    shell->dock_ind_inactive_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/dock_ind_inactive_color", shell->ind_inactive_color ? shell->ind_inactive_color : "") : g_strdup("");
+    g_free(shell->dock_ind_urgent_color);
+    shell->dock_ind_urgent_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/dock_ind_urgent_color", shell->ind_urgent_color ? shell->ind_urgent_color : "") : g_strdup("");
     shell->show_thumbnails = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_thumbnails", TRUE) : TRUE;
+    shell->dock_ubu_mode = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_ubu_mode", 0) : 0;
+    shell->dock_use_panel_widgets = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_use_panel_widgets", FALSE) : FALSE;
     shell->tb_middle_click_close = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_middle_click_close", FALSE) : FALSE;
     shell->show_desktop_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", TRUE) : TRUE;
     shell->show_notif_icon = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", TRUE) : TRUE;
     shell->winck_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", FALSE) : FALSE;
     shell->winck_pos = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/winck_pos", 1) : 1;   /* default: far right */
-    /* The GNOME top bar's workspace pill is this indicator, so it is on by default
-       there; the other layouts have the Workspace View button instead. gnome_style is
-       read straight from the channel because it is loaded further down. */
-    gboolean ws_dflt = shell->channel &&
+    /* The GNOME top bar's workspace pill is this indicator, so GNOME has it on
+       and the other two layouts have the Workspace View button instead. Each
+       layout remembers its own answer. gnome_style is read straight from the
+       channel because it is loaded further down. */
+    gboolean ws_gnome = shell->channel &&
         xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE);
-    shell->ws_enabled     = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_enabled", ws_dflt) : FALSE;
+    gboolean ws_dflt = (shell->mode == LAYOUT_MACOS && ws_gnome);
+    shell->ws_enabled = shell->channel
+        ? xfconf_channel_get_bool(shell->channel, ws_enabled_key_for(shell->mode, ws_gnome), ws_dflt)
+        : ws_dflt;
     shell->ws_style       = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/ws_style", 0) : 0;
     shell->ws_size        = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/ws_size", 7) : 7;
     shell->ws_scroll      = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_scroll", TRUE) : TRUE;
@@ -664,6 +936,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->start_btn_icon = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/start_btn_icon", "") : g_strdup("");
     shell->desktop_label = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/desktop_label", "Finder") : g_strdup("Finder");
     shell->start_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_opacity", 95) : 95;
+    shell->card_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/card_opacity", 85) : 85;
     shell->start_hover_effect = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", TRUE) : TRUE;
     shell->start_generic_names = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", FALSE) : FALSE;
     shell->start_show_recommended = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_recommended", FALSE) : FALSE;
@@ -749,6 +1022,14 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     g_free(shell->ui_language);
     shell->ui_language = shell->channel
         ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/ui_language", "") : g_strdup("");
+    shell->layout_model = shell->channel
+        ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/layout_model", FALSE) : FALSE;
+    for (gint a = 0; a < SHELL_ARR_COUNT; a++)
+        for (gint i = 0; i < SHELL_SEC_COUNT; i++) {
+            g_free(shell->layout_slots[a][i]);
+            shell->layout_slots[a][i] = shell->channel
+                ? xfconf_channel_get_string(shell->channel, shell_layout_keys[a][i], "") : g_strdup("");
+        }
     shell->tray_request_symbolic = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", FALSE) : FALSE;
     shell->tray_enable_network = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", TRUE) : TRUE;
     shell->tray_enable_audio = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_audio", TRUE) : TRUE;
@@ -756,6 +1037,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->tray_enable_clipboard = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_clipboard", TRUE) : TRUE;
     shell->tray_enable_removable = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_removable", TRUE) : TRUE;
     shell->tray_enable_bluetooth = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_bluetooth", TRUE) : TRUE;
+    shell->tray_enable_screenshot = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_screenshot", TRUE) : TRUE;
     shell->tray_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_icon_size", 18) : 18;
     shell->tray_icon_spacing = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_icon_spacing", 4) : 4;
     shell->audio_vol_step = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/audio_vol_step", 5) : 5;
@@ -790,13 +1072,10 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
 #undef US_I
 #undef US_S
 
-    /* macOS Dock */
-    shell->dock_pos = shell->channel ? (DockPositionMode)xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_pos", DOCK_POS_BOTTOM) : DOCK_POS_BOTTOM;
-    shell->dock_autohide = shell->channel ? (DockAutohideMode)xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_autohide", DOCK_HIDE_INTELLIGENT) : DOCK_HIDE_INTELLIGENT;
-    shell->dock_hide_delay_sec = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_hide_delay_sec", 10) : 10;
-    shell->dock_show_tooltips = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_show_tooltips", FALSE) : FALSE;
-    shell->dock_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_icon_size", 36) : 36;
-    shell->dock_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_opacity", 100) : 100;
+    /* Dock: the style first, then that style's own settings */
+    shell->dock_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_style", 0), 0, 1) : 0;
+    dock_settings_load(shell);
+
     /* The panel and the dock used to share one opacity. On the first run after
        that split, take the old shared value so nothing changes appearance. */
     shell->panel_opacity = 100;
@@ -807,31 +1086,16 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
             shell->panel_opacity = shell->dock_opacity;
     }
     shell->panel_opacity = CLAMP(shell->panel_opacity, 10, 100);
-    shell->dock_magnify = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_magnify", TRUE) : TRUE;
-    shell->dock_full_width = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_full_width", FALSE) : FALSE;
-    shell->dock_full_width_layout = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_full_width_layout", 0) : 0;
-    shell->dock_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_style", 0), 0, 1) : 0;
-    if (shell->dock_style == 1) {   /* Ubuntu dock: left edge, full height, no zoom */
-        shell->dock_pos = DOCK_POS_LEFT; shell->dock_full_width = TRUE; shell->dock_magnify = FALSE;
-        /* and always visible - a default rather than a rule, so it can still be changed */
-        if (!shell->channel ||
-            !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/dock_autohide"))
-            shell->dock_autohide = DOCK_HIDE_NEVER;
-    }
-    shell->dock_show_trash = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_show_trash", TRUE) : TRUE;
-    shell->dock_border_w = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_border_w", 1) : 1;
-    shell->dock_border_color = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/dock_border_color", "#3894FF") : g_strdup("#3894FF");
-    shell->dock_launchpad_icon = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/dock_launchpad_icon", "") : g_strdup("");
+    shell->gm_show_icon   = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gm_show_icon", TRUE) : TRUE;
+    shell->gm_icon_size   = shell->channel ? xfconf_channel_get_int (shell->channel, "/plugins/ultimateshell/gm_icon_size", 16) : 16;
+    shell->gm_show_name   = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gm_show_name", TRUE) : TRUE;
+    shell->gm_name_weight = shell->channel ? xfconf_channel_get_int (shell->channel, "/plugins/ultimateshell/gm_name_weight", 2) : 2;
+    shell->gm_name_max    = shell->channel ? xfconf_channel_get_int (shell->channel, "/plugins/ultimateshell/gm_name_max", 25) : 25;
+    global_menu_set_appearance(shell->gm_show_icon, shell->gm_icon_size, shell->gm_show_name,
+                               shell->gm_name_weight, shell->gm_name_max);
     shell->mac_apple_icon = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/mac_apple_icon", "") : g_strdup("");
     shell->start_btn_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_btn_icon_size", 24) : 24;
     shell->mac_apple_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/mac_apple_icon_size", 18) : 18;
-    shell->dock_border_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_border_opacity", 65) : 65;
-    shell->dock_radius_val = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_radius_val", 16) : 16;
-    shell->dock_pad_h = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_pad_h", 12) : 12;
-    shell->dock_pad_v = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_pad_v", 6) : 6;
-    shell->dock_zoom_scale = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_zoom_scale", 148) : 148;
-    shell->dock_edge_dist = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_edge_dist", 6) : 6;
-    shell->dock_icon_shadow = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_icon_shadow", TRUE) : TRUE;
 
     shell->prefs_w = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/prefs_w", 640) : 640;
     shell->prefs_h = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/prefs_h", 680) : 680;
@@ -1355,14 +1619,17 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
     GdkRectangle geom = { 0, 0, 1920, 1080 };
     if (mon) gdk_monitor_get_geometry(mon, &geom);
 
-    gint target_sz = is_mac ? CLAMP(shell->mac_panel_size, 22, 48)
-                            : CLAMP(shell->win_panel_size, 32, 64);
-    /* XFCE Panel snap positions: p=6 is Top-Center, p=8 is Bottom-Center */
-    gint target_y  = is_mac ? geom.y : (geom.y + geom.height - target_sz);
-    gchar *pos_str = g_strdup_printf("p=%d;x=%d;y=%d",
-                                     is_mac ? 6 : 8,
-                                     geom.x + (geom.width / 2),
-                                     target_y);
+    const gint pa      = (gint)shell_arrangement(shell);
+    gboolean defloat   = (shell->win_panel_defloat_max[pa] && shell->win_panel_max_active);
+    gint target_sz     = is_mac ? CLAMP(shell->mac_panel_size, 22, 48)
+                                : CLAMP(shell->win_panel_size, 32, 64);
+    gint edge          = defloat ? 0 : CLAMP(shell->win_panel_edge_dist[pa], 0, 64);
+    gint total_sz      = target_sz + edge;
+    gboolean on_top    = is_mac || (shell->win_panel_pos == 1);
+    gint target_x      = geom.x + (geom.width / 2);
+    gint target_y      = on_top ? geom.y : (geom.y + geom.height - total_sz);
+    gint snap_p        = on_top ? 9 : 10;
+    gchar *pos_str = g_strdup_printf("p=%d;x=%d;y=%d", snap_p, target_x, target_y);
 
     shell->applying_layout_size = TRUE;
     /* the panel answers later, and may first report its old size: ignore it for a while */
@@ -1383,19 +1650,19 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
             if (g_strcmp0(cur_pos, pos_str) != 0) {
                 xfconf_channel_set_string(shell->channel, prop_pos, pos_str);
             }
-            if (cur_sz != (guint)target_sz) {
-                xfconf_channel_set_uint(shell->channel, prop_sz, (guint)target_sz);
+            if (cur_sz != (guint)total_sz) {
+                xfconf_channel_set_uint(shell->channel, prop_sz, (guint)total_sz);
             }
             if (!cur_lock) {
                 xfconf_channel_set_bool(shell->channel, prop_lock, TRUE);
             }
-            /* Use a fixed percentage so XFCE doesn't auto-size the panel to its contents.
-               xfce4-panel stores length as a double, even though the UI uses whole percent. */
-            if (xfconf_channel_get_bool(shell->channel, prop_la, TRUE)) {
-                xfconf_channel_set_bool(shell->channel, prop_la, FALSE);
+            gboolean want_la = defloat ? FALSE : shell->win_panel_expand[pa];
+            gdouble  want_len = defloat ? 100.0 : (gdouble)CLAMP(shell->panel_length[pa], 10, 100);
+            if (xfconf_channel_get_bool(shell->channel, prop_la, !want_la) != want_la) {
+                xfconf_channel_set_bool(shell->channel, prop_la, want_la);
             }
-            if (fabs(xfconf_channel_get_double(shell->channel, prop_len, 0.0) - shell->panel_length) > 0.01) {
-                xfconf_channel_set_double(shell->channel, prop_len, shell->panel_length);
+            if (fabs(xfconf_channel_get_double(shell->channel, prop_len, 0.0) - want_len) > 0.01) {
+                xfconf_channel_set_double(shell->channel, prop_len, want_len);
             }
             g_free(cur_pos);
         }
@@ -1609,14 +1876,707 @@ static void shell_place(GtkWidget *w, GtkWidget *box, gint pos, gboolean expand,
     g_object_unref(w);
 }
 
+/* =========================================================================
+ * Panel section model
+ * -------------------------------------------------------------------------
+ * The panel has three sections - left, centre and right - and every built-in
+ * widget sits in one of them. The arrangement is three ";"-separated lists of
+ * slot ids, each entry "id:expand:padding".
+ *
+ * The lists are never written by hand. The first time a layout is used the
+ * existing code arranges the panel and shell_layout_capture() reads the result
+ * back out of the widget tree, so the model reproduces the hardcoded layouts
+ * exactly and a preset is simply "arrange it the old way, then capture".
+ *
+ * Windows layouts only for now: macOS and GNOME move the taskbar and the
+ * Workspace View button into the dock, so their placement stays where it is.
+ * ========================================================================= */
+
+/* Which arrangements a slot makes sense in. The taskbar and the Workspace
+   View button move into the dock on macOS, the Apple-menu controls and the
+   application title only exist there, so each panel offers only its own. */
+#define SLOT_WIN   (1u << 0)
+#define SLOT_MAC   (1u << 1)
+#define SLOT_GNOME (1u << 2)
+#define SLOT_ALL   (SLOT_WIN | SLOT_MAC | SLOT_GNOME)
+
+typedef struct {
+    const gchar *id;       /* stable, stored in xfconf             */
+    const gchar *label;    /* shown in Shell Settings              */
+    gsize        offset;   /* of the GtkWidget* field in the shell */
+    guint        modes;    /* SLOT_* mask                          */
+} ShellSlot;
+
+#define SHELL_SLOT(field) G_STRUCT_OFFSET(UltimateShell, field)
+
+static const ShellSlot shell_slots[] = {
+    { "start",         N_("Start Menu"),              SHELL_SLOT(start_btn),            SLOT_ALL },
+    { "winck",         N_("Windowck Buttons"),        SHELL_SLOT(windowck_widget),      SLOT_ALL },
+    { "global-menu",   N_("Global Menu"),             SHELL_SLOT(global_menu_widget),   SLOT_ALL },
+    { "app-title",     N_("Application Title"),       SHELL_SLOT(app_title_widget),     SLOT_ALL },
+    { "taskbar",       N_("Taskbar"),                 SHELL_SLOT(taskbar_box),          SLOT_WIN },
+    { "ws-indicator",  N_("Workspace Indicator"),     SHELL_SLOT(ws_widget),            SLOT_ALL },
+    { "ws-view",       N_("Workspace View Button"),   SHELL_SLOT(workspace_view_btn),   SLOT_WIN },
+    { "show-desktop",  N_("Show Desktop"),            SHELL_SLOT(show_desktop_btn),     SLOT_ALL },
+    { "net-speed",     N_("Network Speed"),           SHELL_SLOT(net_speed_widget),     SLOT_ALL },
+    { "systray",       N_("System Tray"),             SHELL_SLOT(systray_widget),       SLOT_ALL },
+    { "clock",         N_("Clock & Calendar"),        SHELL_SLOT(clock_widget),         SLOT_ALL },
+    { "notifications", N_("Notifications"),           SHELL_SLOT(notif_widget),         SLOT_ALL },
+};
+
+/* ---------------------------------------------------------------------------
+ * Native xfce4-panel plugins hosted inside the shell. In the arrangement they
+ * are entries of the form "native:<module>", alongside the built-in ids.
+ * ------------------------------------------------------------------------ */
+#define SHELL_NATIVE_PREFIX "native:"
+
+static void shell_sync_global_menu_owner(UltimateShell *shell);
+
+static gchar *shell_native_prop(const gchar *prefix, const gchar *module) {
+    gchar *safe = g_strdup(module ? module : "");
+    for (gchar *p = safe; *p; p++) if (!g_ascii_isalnum(*p) && *p != '-' && *p != '_') *p = '_';
+    gchar *prop = g_strdup_printf("/plugins/ultimateshell/%s_%s", prefix, safe);
+    g_free(safe);
+    return prop;
+}
+
+static gint shell_native_icon_size(UltimateShell *shell, const gchar *module) {
+    if (!shell || !shell->channel || !module || !module[0]) return 0;
+    gchar *prop = shell_native_prop("native_icon_sz", module);
+    gint v = xfconf_channel_get_int(shell->channel, prop, 0);
+    g_free(prop);
+    return CLAMP(v, 0, 64);
+}
+
+static gint shell_native_icon_pad(UltimateShell *shell, const gchar *module) {
+    if (!shell || !shell->channel || !module || !module[0]) return 2;
+    gchar *prop = shell_native_prop("native_icon_pad", module);
+    gint v = xfconf_channel_get_int(shell->channel, prop, 2);
+    g_free(prop);
+    return CLAMP(v, 0, 24);
+}
+
+static void shell_hosted_sync_geometry(UltimateShell *shell, GtkWidget *w) {
+    if (!GTK_IS_WIDGET(w)) return;
+    gboolean is_mac = (shell->mode == LAYOUT_MACOS);
+    gint size = is_mac ? CLAMP(shell->mac_panel_size, 16, 64)
+                       : CLAMP(shell->win_panel_size, 16, 128);
+    const gchar *nid = g_object_get_data(G_OBJECT(w), "ult-native-id");
+    gint custom_ic = nid ? shell_native_icon_size(shell, nid) : 0;
+    gint icon_sz = (custom_ic > 0) ? CLAMP(custom_ic, 12, 64) : MAX(16, size - 10);
+    gint pad = nid ? shell_native_icon_pad(shell, nid) : 2;
+    plugin_host_set_geometry(w, FALSE, size, icon_sz, shell->dark_mode, is_mac);
+    if (nid && g_str_has_prefix(nid, "launcher")) {
+        gtk_widget_set_margin_start(w, 0);
+        gtk_widget_set_margin_end(w, 0);
+        plugin_host_hide_arrows(w);
+        plugin_host_set_launcher_pad(w, pad);
+    } else {
+        gtk_widget_set_margin_start(w, pad);
+        gtk_widget_set_margin_end(w, pad);
+    }
+}
+
+static void on_hosted_widget_realize(GtkWidget *w, gpointer data) {
+    UltimateShell *shell = data;
+    if (shell && GTK_IS_WIDGET(w)) shell_hosted_sync_geometry(shell, w);
+}
+
+static gchar *native_base_module(const gchar *id) {
+    if (!id) return g_strdup("");
+    const gchar *hash = strchr(id, '#');
+    return hash ? g_strndup(id, (gsize)(hash - id)) : g_strdup(id);
+}
+
+static GtkWidget *shell_hosted_get(UltimateShell *shell, const gchar *module, gboolean create) {
+    if (shell == NULL || module == NULL || module[0] == '\0') return NULL;
+    if (shell->hosted == NULL)
+        shell->hosted = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+
+    GtkWidget *w = g_hash_table_lookup(shell->hosted, module);
+    if (GTK_IS_WIDGET(w)) return w;
+    g_hash_table_remove(shell->hosted, module);      /* a stale, destroyed one */
+    if (!create) return NULL;
+
+    /* Release the registrar first: built while we still hold it, an appmenu
+       plugin fights us for the name and may give up and destroy itself. */
+    if (strstr(module, "appmenu") != NULL) {
+        shell->gm_standby = FALSE;
+        global_menu_set_enabled(FALSE);
+        if (GTK_IS_WIDGET(shell->global_menu_widget))
+            gtk_widget_hide(shell->global_menu_widget);
+    }
+
+    gchar *base = native_base_module(module);
+    w = plugin_host_new(base, plugin_host_unique_id(module));
+    g_free(base);
+    if (w == NULL) {
+        shell_sync_global_menu_owner(shell);   /* it never came up: take it back */
+        return NULL;
+    }
+    g_object_set_data_full(G_OBJECT(w), "ult-native-id", g_strdup(module), g_free);
+    g_signal_connect_after(w, "realize", G_CALLBACK(on_hosted_widget_realize), shell);
+    g_hash_table_insert(shell->hosted, g_strdup(module), w);
+    shell_hosted_sync_geometry(shell, w);
+    return w;
+}
+
+/* Our Global Menu and any native appmenu plugin both want to own
+   com.canonical.AppMenu.Registrar. Two owners means they take the name off
+   each other, which is most of why adding one is slow, so ours stands down
+   while a native one is placed and takes the name back when it goes. */
+static gchar *ssui_entry_id(const gchar *entry, gboolean *out_expand, guint *out_pad);
+static gboolean ss_native_is_on(UltimateShell *shell, const gchar *module);
+
+static gboolean shell_hosted_has_appmenu(UltimateShell *shell) {
+    if (shell == NULL) return FALSE;
+    if (shell->hosted != NULL) {
+        GHashTableIter it;
+        gpointer k, v;
+        g_hash_table_iter_init(&it, shell->hosted);
+        while (g_hash_table_iter_next(&it, &k, &v))
+            if (GTK_IS_WIDGET(v) && strstr((const gchar *) k, "appmenu") != NULL) return TRUE;
+    }
+    /* At startup nothing is hosted yet, but the active arrangement says what is
+       coming - and ours must not claim the name before the plugin is built.
+       Only check the active arrangement: appmenu in another arrangement must not
+       disable the built-in Global Menu in this one. */
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *str = shell->layout_slots[arr][sec];
+        if (str == NULL || str[0] == '\0') continue;
+        gchar **e = g_strsplit(str, ";", -1);
+        for (gint k = 0; e[k] != NULL; k++) {
+            if (!g_str_has_prefix(e[k], SHELL_NATIVE_PREFIX)) continue;
+            if (strstr(e[k], "appmenu") == NULL) continue;
+            /* Only a plugin that is still ticked counts: a slot left behind
+               by an untick that has not been committed yet would otherwise
+               tell us an appmenu is placed when none is. */
+            gchar *eid = ssui_entry_id(e[k], NULL, NULL);
+            gboolean on = (eid != NULL) &&
+                          ss_native_is_on(shell, eid + strlen(SHELL_NATIVE_PREFIX));
+            g_free(eid);
+            if (on) { g_strfreev(e); return TRUE; }
+        }
+        g_strfreev(e);
+    }
+    return FALSE;
+}
+
+static void shell_sync_global_menu_owner(UltimateShell *shell) {
+    if (shell == NULL) return;
+    gboolean has_am = shell_hosted_has_appmenu(shell);
+    gboolean show_gm = shell->layout_model
+        ? (shell_slot_is_placed(shell, "global-menu") && !has_am)
+        : ((shell->mode == LAYOUT_MACOS) && !shell->gnome_style && !has_am);
+    if (has_am || show_gm) shell->gm_standby = FALSE;
+    gboolean own_reg = show_gm || (shell->gm_standby && !has_am &&
+                                   shell_arrangement(shell) == SHELL_ARR_MAC);
+    global_menu_set_enabled(own_reg);
+    if (GTK_IS_WIDGET(shell->global_menu_widget))
+        gtk_widget_set_visible(shell->global_menu_widget, show_gm);
+}
+
+/* A hosted plugin built in the middle of panel startup comes up before the
+   session's windows can be found - the appmenu plugin ends up with nothing
+   registered and no width. Give the panel a moment to settle first, then build
+   it and re-run the arrangement to put it in place. */
+typedef struct { UltimateShell *shell; gchar *module; } ShellHostedPending;
+static GHashTable *g_hosted_tried = NULL;
+
+static gboolean shell_hosted_create_later(gpointer data) {
+    ShellHostedPending *p = data;
+    gchar *slot_id = g_strdup_printf(SHELL_NATIVE_PREFIX "%s", p->module);
+    gboolean wanted = shell_slot_is_placed(p->shell, slot_id) &&
+                      ss_native_is_on(p->shell, p->module);
+    g_free(slot_id);
+
+    if (wanted) {
+        if (shell_hosted_get(p->shell, p->module, TRUE) != NULL)
+            shell_layout_apply_model(p->shell);
+    } else if (g_hosted_tried != NULL) {
+        g_hash_table_remove(g_hosted_tried, p->module);
+    }
+    shell_sync_global_menu_owner(p->shell);
+    g_free(p->module);
+    g_free(p);
+    return G_SOURCE_REMOVE;
+}
+
+static void shell_hosted_schedule(UltimateShell *shell, const gchar *module) {
+    if (shell == NULL || module == NULL || module[0] == '\0') return;
+    if (g_hosted_tried == NULL)
+        g_hosted_tried = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    if (g_hash_table_contains(g_hosted_tried, module)) return;   /* once per session */
+    g_hash_table_add(g_hosted_tried, g_strdup(module));
+
+    ShellHostedPending *p = g_new0(ShellHostedPending, 1);
+    p->shell  = shell;
+    p->module = g_strdup(module);
+    g_timeout_add_seconds(2, shell_hosted_create_later, p);
+}
+
+static void shell_hosted_drop(UltimateShell *shell, const gchar *module) {
+    if (shell == NULL || module == NULL) return;
+    if (g_hosted_tried != NULL)
+        g_hash_table_remove(g_hosted_tried, module);
+    if (shell->hosted != NULL) {
+        GtkWidget *w = g_hash_table_lookup(shell->hosted, module);
+        g_hash_table_remove(shell->hosted, module);
+        if (GTK_IS_WIDGET(w)) {
+            plugin_host_save(w);
+            gtk_widget_destroy(w);
+        }
+    }
+    if (strstr(module, "appmenu") != NULL) {
+        if (shell_arrangement(shell) == SHELL_ARR_MAC && !shell_hosted_has_appmenu(shell))
+            shell->gm_standby = TRUE;
+        shell_sync_global_menu_owner(shell);
+    }
+}
+
+/* Some built-ins only exist when a setting says so. The arrangement may still
+   name them, so anything that places or lists them has to ask. */
+static gboolean shell_slot_enabled(UltimateShell *shell, const gchar *id) {
+    if (shell == NULL || id == NULL) return TRUE;
+    if (g_strcmp0(id, "ws-indicator") == 0)
+        return workspace_indicator_should_show(shell);
+    if (g_strcmp0(id, "ws-view")      == 0) return shell->ws_view_enabled;
+    if (g_strcmp0(id, "show-desktop") == 0) return shell->show_desktop_enabled;
+    if (g_strcmp0(id, "winck")        == 0) return shell->winck_enabled;
+    return TRUE;
+}
+
+/* Which mask applies to the arrangement the shell is in now. */
+ShellArrangement shell_arrangement(UltimateShell *shell) {
+    if (shell != NULL && shell->mode == LAYOUT_MACOS)
+        return shell->gnome_style ? SHELL_ARR_GNOME : SHELL_ARR_MAC;
+    return SHELL_ARR_WIN;
+}
+
+static guint shell_mode_bit(UltimateShell *shell) {
+    switch (shell_arrangement(shell)) {
+        case SHELL_ARR_MAC:   return SLOT_MAC;
+        case SHELL_ARR_GNOME: return SLOT_GNOME;
+        default:              return SLOT_WIN;
+    }
+}
+
+static GtkWidget *shell_slot_widget(UltimateShell *shell, const ShellSlot *slot) {
+    if (!shell || !slot) return NULL;
+    return *(GtkWidget **) G_STRUCT_MEMBER_P(shell, slot->offset);
+}
+
+static const ShellSlot *shell_slot_by_id(const gchar *id);
+static gboolean shell_panel_claims(UltimateShell *shell, const gchar *id);
+
+/* Panel items a dock can carry while it is treated as a panel. Anything that
+   describes the focused window (window buttons, global menu, app title) is
+   left out: in a dock it would be orphaned from the window it talks about. */
+static const gchar *const DOCK_PANEL_SLOTS[] = {
+    "clock", "systray", "ws-indicator", "show-desktop", "notifications", "net-speed", NULL
+};
+
+gboolean shell_dock_panel_slot(const gchar *id) {
+    for (gint i = 0; DOCK_PANEL_SLOTS[i] != NULL; i++)
+        if (g_strcmp0(id, DOCK_PANEL_SLOTS[i]) == 0) return TRUE;
+    return FALSE;
+}
+
+gboolean shell_dock_hosts_panel_widgets(UltimateShell *shell) {
+    return shell != NULL && shell->mode == LAYOUT_MACOS && shell->dock_style == 1
+        && CLAMP(shell->dock_ubu_mode, 0, 2) == 2 && shell->dock_use_panel_widgets;
+}
+
+GtkWidget *shell_dock_panel_widget(UltimateShell *shell, const gchar *id) {
+    if (!shell_dock_hosts_panel_widgets(shell) || !shell_dock_panel_slot(id)) return NULL;
+    return shell_slot_widget(shell, shell_slot_by_id(id));
+}
+
+/* While the dock could not carry panel items its entries were invisible to the
+   panel's list, so the same item could be ticked there. Coming back, both would
+   claim it. The panel wins - it was the later, explicit choice - and the dock
+   drops its parked entry. */
+static void shell_dock_drop_panel_conflicts(UltimateShell *shell) {
+    if (shell == NULL) return;
+    gboolean changed = FALSE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *str = shell->dock_slots[sec];
+        if (str == NULL || str[0] == '\0') continue;
+        GString *keep = g_string_new(NULL);
+        gchar **ids = g_strsplit(str, ";", -1);
+        for (gint k = 0; ids[k] != NULL; k++) {
+            if (ids[k][0] == '\0') continue;
+            if (shell_dock_panel_slot(ids[k]) && shell_panel_claims(shell, ids[k])) {
+                changed = TRUE;
+                continue;
+            }
+            if (keep->len > 0) g_string_append_c(keep, ';');
+            g_string_append(keep, ids[k]);
+        }
+        g_strfreev(ids);
+        gchar *built = g_string_free(keep, FALSE);
+        g_free(shell->dock_slots[sec]);
+        shell->dock_slots[sec] = built;
+    }
+    if (changed) save_settings_to_xfconf(shell);
+}
+
+/* Is this item already spoken for by the dock, or by the panel? One widget
+   cannot be in both, so each list greys what the other is using. */
+gboolean shell_dock_claims(UltimateShell *shell, const gchar *id) {
+    if (!shell_dock_hosts_panel_widgets(shell) || id == NULL) return FALSE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *str = shell->dock_slots[sec];
+        if (str == NULL || str[0] == '\0') continue;
+        gchar **ids = g_strsplit(str, ";", -1);
+        for (gint k = 0; ids[k] != NULL; k++)
+            if (g_strcmp0(ids[k], id) == 0) { g_strfreev(ids); return TRUE; }
+        g_strfreev(ids);
+    }
+    return FALSE;
+}
+
+static gboolean shell_panel_claims(UltimateShell *shell, const gchar *id) {
+    if (shell == NULL || id == NULL) return FALSE;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *str = shell->layout_slots[arr][sec];
+        if (str == NULL || str[0] == '\0') continue;
+        gchar **e = g_strsplit(str, ";", -1);
+        for (gint k = 0; e[k] != NULL; k++) {
+            gchar *eid = ssui_entry_id(e[k], NULL, NULL);
+            gboolean hit = (g_strcmp0(eid, id) == 0);
+            g_free(eid);
+            if (hit) { g_strfreev(e); return TRUE; }
+        }
+        g_strfreev(e);
+    }
+    return FALSE;
+}
+
+static const ShellSlot *shell_slot_for_widget(UltimateShell *shell, GtkWidget *w) {
+    for (gsize i = 0; i < G_N_ELEMENTS(shell_slots); i++)
+        if (shell_slot_widget(shell, &shell_slots[i]) == w) return &shell_slots[i];
+    return NULL;
+}
+
+static const ShellSlot *shell_slot_by_id(const gchar *id) {
+    for (gsize i = 0; i < G_N_ELEMENTS(shell_slots); i++)
+        if (g_strcmp0(shell_slots[i].id, id) == 0) return &shell_slots[i];
+    return NULL;
+}
+
+static GtkWidget *shell_section_box(UltimateShell *shell, ShellSection sec) {
+    switch (sec) {
+        case SHELL_SEC_LEFT:   return shell->left_box;
+        case SHELL_SEC_CENTER: return shell->center_group;
+        case SHELL_SEC_RIGHT:  return shell->right_box;
+        default:               return NULL;
+    }
+}
+
+/* Read the live widget tree back into the model, packing included. */
+void shell_layout_capture(UltimateShell *shell) {
+    if (!shell) return;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        GtkWidget *box = shell_section_box(shell, (ShellSection) sec);
+        GString *out = g_string_new(NULL);
+        if (GTK_IS_BOX(box)) {
+            GList *kids = gtk_container_get_children(GTK_CONTAINER(box));
+            for (GList *l = kids; l != NULL; l = l->next) {
+                GtkWidget *w = GTK_WIDGET(l->data);
+                const ShellSlot *slot = shell_slot_for_widget(shell, w);
+                const gchar *host_mod = (slot == NULL) ? plugin_host_module_of(w) : NULL;
+                if (slot == NULL && host_mod == NULL) continue;    /* spacers and the like */
+                if (slot != NULL && (slot->modes & shell_mode_bit(shell)) == 0) continue;
+                gboolean expand = FALSE, fill = FALSE;
+                guint pad = 0;
+                GtkPackType pt = GTK_PACK_START;
+                gtk_box_query_child_packing(GTK_BOX(box), w, &expand, &fill, &pad, &pt);
+                if (out->len > 0) g_string_append_c(out, ';');
+                if (slot != NULL)
+                    g_string_append_printf(out, "%s:%d:%u", slot->id, expand ? 1 : 0, pad);
+                else
+                    g_string_append_printf(out, SHELL_NATIVE_PREFIX "%s:%d:%u",
+                                           host_mod, expand ? 1 : 0, pad);
+            }
+            g_list_free(kids);
+        }
+        g_free(shell->layout_slots[arr][sec]);
+        shell->layout_slots[arr][sec] = g_string_free(out, FALSE);
+    }
+}
+
+gboolean shell_layout_model_is_empty(UltimateShell *shell) {
+    if (!shell) return TRUE;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++)
+        if (shell->layout_slots[arr][sec] != NULL && shell->layout_slots[arr][sec][0] != '\0')
+            return FALSE;
+    return TRUE;
+}
+
+gboolean shell_slot_is_placed(UltimateShell *shell, const gchar *id) {
+    if (shell == NULL || id == NULL) return FALSE;
+    /* A dock treated as a panel can hold a panel item, and an item it holds is
+       placed - otherwise the visibility pass hides what the dock just took. */
+    if (shell_dock_claims(shell, id)) return TRUE;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *s = shell->layout_slots[arr][sec];
+        if (s == NULL || s[0] == '\0') continue;
+        gchar **e = g_strsplit(s, ";", -1);
+        gboolean found = FALSE;
+        for (gint k = 0; e[k] != NULL && !found; k++) {
+            gchar *eid = ssui_entry_id(e[k], NULL, NULL);
+            if (g_strcmp0(eid, id) == 0) found = TRUE;
+            g_free(eid);
+        }
+        g_strfreev(e);
+        if (found) return TRUE;
+    }
+    return FALSE;
+}
+
+/* Hide the built-ins this arrangement no longer places, show the rest. */
+static void ssui_sync_visibility(UltimateShell *shell, ShellArrangement arr) {
+    if (shell == NULL || arr != shell_arrangement(shell)) return;
+    for (gsize i = 0; i < G_N_ELEMENTS(shell_slots); i++) {
+        const ShellSlot *slot = &shell_slots[i];
+        GtkWidget *w = shell_slot_widget(shell, slot);
+        if ((slot->modes & shell_mode_bit(shell)) == 0) {
+            if (GTK_IS_WIDGET(w) && g_strcmp0(slot->id, "taskbar") != 0 &&
+                g_strcmp0(slot->id, "ws-view") != 0) gtk_widget_hide(w);
+            continue;
+        }
+        if (!GTK_IS_WIDGET(w)) continue;
+        gboolean show = shell_slot_is_placed(shell, slot->id) && shell_slot_enabled(shell, slot->id);
+        gtk_widget_set_visible(w, show);
+        if (show && g_strcmp0(slot->id, "app-title") == 0) app_title_refresh();
+    }
+    shell_sync_global_menu_owner(shell);
+    windowck_apply_settings(shell);
+}
+
+/* Place the built-ins from the model. Anything the model does not name is
+   left alone for layout/order, then ssui_sync_visibility hides unplaced slots. */
+void shell_layout_apply_model(UltimateShell *shell) {
+    if (!shell || !shell->layout_model) return;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        GtkWidget *box = shell_section_box(shell, (ShellSection) sec);
+        if (!GTK_IS_BOX(box) || shell->layout_slots[arr][sec] == NULL) continue;
+        gchar **entries = g_strsplit(shell->layout_slots[arr][sec], ";", -1);
+        gint pos = 0;
+        for (gint i = 0; entries[i] != NULL; i++) {
+            if (entries[i][0] == '\0') continue;
+            if (g_str_has_prefix(entries[i], SHELL_NATIVE_PREFIX)) {
+                gchar **nf = g_strsplit(entries[i] + strlen(SHELL_NATIVE_PREFIX), ":", 3);
+                GtkWidget *hw = shell_hosted_get(shell, nf[0], FALSE);
+                if (hw == NULL) {
+                    shell_hosted_schedule(shell, nf[0]);   /* placed when it is up */
+                    g_strfreev(nf);
+                    continue;
+                }
+                if (GTK_IS_WIDGET(hw)) {
+                    gboolean ex = (nf[1] != NULL && atoi(nf[1]) != 0);
+                    guint    pd = (nf[2] != NULL) ? (guint) atoi(nf[2]) : 0;
+                    shell_place(hw, box, pos++, ex, pd);
+                    /* a plugin may mark itself hexpand, which GTK honours whatever
+                       the box was told - the arrangement decides instead */
+                    gtk_widget_set_hexpand(hw, ex);
+                    gtk_widget_set_halign(hw, ex ? GTK_ALIGN_FILL : GTK_ALIGN_START);
+                    gtk_widget_show_all(hw);
+                    if (g_str_has_prefix(nf[0], "launcher")) {
+                        gtk_style_context_add_class(gtk_widget_get_style_context(hw), "ult-hosted-launcher");
+                    }
+                    shell_hosted_sync_geometry(shell, hw);
+                }
+                g_strfreev(nf);
+                continue;
+            }
+            gchar **f = g_strsplit(entries[i], ":", 3);
+            const ShellSlot *slot = shell_slot_by_id(f[0]);
+            GtkWidget *w = shell_slot_widget(shell, slot);
+            if (slot != NULL && (slot->modes & shell_mode_bit(shell)) == 0) w = NULL;
+            if (GTK_IS_WIDGET(w)) {
+                gboolean expand = (f[1] != NULL && atoi(f[1]) != 0);
+                guint    pad    = (f[2] != NULL) ? (guint) atoi(f[2]) : 0;
+                shell_place(w, box, pos++, expand, pad);
+                /* it may have started hidden, but only show it if it is on */
+                if (shell_slot_enabled(shell, f[0])) gtk_widget_show(w);
+                else                                 gtk_widget_hide(w);
+            }
+            g_strfreev(f);
+        }
+        g_strfreev(entries);
+    }
+    /* A dock treated as a panel carries panel items too: park the claimed ones
+       in the dock's box, where the dock's own arrangement orders them. One
+       widget cannot be in two places, so column 2 greys what the other holds. */
+    if (GTK_IS_BOX(shell->dock_inner_box)) {
+        const gboolean hosting = shell_dock_hosts_panel_widgets(shell);
+        if (hosting) shell_dock_drop_panel_conflicts(shell);
+        for (gint sec = 0; hosting && sec < SHELL_SEC_COUNT; sec++) {
+            const gchar *str = shell->dock_slots[sec];
+            if (str == NULL || str[0] == '\0') continue;
+            gchar **ids = g_strsplit(str, ";", -1);
+            for (gint k = 0; ids[k] != NULL; k++) {
+                GtkWidget *w = shell_dock_panel_widget(shell, ids[k]);
+                if (!GTK_IS_WIDGET(w)) continue;
+                if (gtk_widget_get_parent(w) != shell->dock_inner_box)
+                    shell_place(w, shell->dock_inner_box, -1, FALSE, 0);
+                gtk_widget_show(w);
+            }
+            g_strfreev(ids);
+        }
+        if (!hosting) {
+            /* left parented where they are, but out of sight until claimed again */
+            for (gint i = 0; DOCK_PANEL_SLOTS[i] != NULL; i++) {
+                GtkWidget *w = shell_slot_widget(shell, shell_slot_by_id(DOCK_PANEL_SLOTS[i]));
+                if (GTK_IS_WIDGET(w) && gtk_widget_get_parent(w) == shell->dock_inner_box)
+                    gtk_widget_hide(w);
+            }
+        }
+    }
+    ssui_sync_visibility(shell, arr);
+}
+
+void shell_layout_store(UltimateShell *shell) {
+    if (shell == NULL || shell->channel == NULL) return;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint i = 0; i < SHELL_SEC_COUNT; i++)
+        xfconf_channel_set_string(shell->channel, shell_layout_keys[arr][i],
+                                  shell->layout_slots[arr][i] ? shell->layout_slots[arr][i] : "");
+}
+
+/* Throw the arrangement away so the next shell_apply_layout() records what the
+   built-in layout produces. This is what choosing a layout preset does. */
+void shell_layout_reset_to_preset(UltimateShell *shell) {
+    if (shell == NULL) return;
+    const ShellArrangement arr = shell_arrangement(shell);
+    for (gint i = 0; i < SHELL_SEC_COUNT; i++) {
+        g_free(shell->layout_slots[arr][i]);
+        shell->layout_slots[arr][i] = g_strdup("");
+    }
+    shell_layout_store(shell);
+    shell_apply_layout(shell, shell->mode);   /* re-arranges, then recaptures */
+}
+
+/* ---- named layouts ---------------------------------------------------
+   Kept as one xfconf string list in groups of four: name, left, centre,
+   right. A list avoids having to escape user-chosen names into property
+   paths. */
+#define SHELL_SAVED_KEY "/plugins/ultimateshell/saved_layouts"
+
+static gchar **shell_saved_raw(UltimateShell *shell) {
+    if (shell == NULL || shell->channel == NULL) return NULL;
+    return xfconf_channel_get_string_list(shell->channel, SHELL_SAVED_KEY);
+}
+
+/* NULL-terminated, free with g_strfreev(). */
+gchar **shell_layout_saved_names(UltimateShell *shell) {
+    gchar **raw = shell_saved_raw(shell);
+    GPtrArray *names = g_ptr_array_new();
+    for (guint i = 0; raw != NULL && raw[i] != NULL && raw[i + 3] != NULL; i += 4)
+        g_ptr_array_add(names, g_strdup(raw[i]));
+    g_ptr_array_add(names, NULL);
+    g_strfreev(raw);
+    return (gchar **) g_ptr_array_free(names, FALSE);
+}
+
+gboolean shell_layout_save_named(UltimateShell *shell, const gchar *name) {
+    if (shell == NULL || shell->channel == NULL || name == NULL) return FALSE;
+    const ShellArrangement arr = shell_arrangement(shell);
+    gchar *trimmed = g_strstrip(g_strdup(name));
+    if (trimmed[0] == '\0') { g_free(trimmed); return FALSE; }
+
+    gchar **raw = shell_saved_raw(shell);
+    GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+    gboolean replaced = FALSE;
+
+    for (guint i = 0; raw != NULL && raw[i] != NULL && raw[i + 3] != NULL; i += 4) {
+        gboolean same = (g_strcmp0(raw[i], trimmed) == 0);
+        g_ptr_array_add(out, g_strdup(raw[i]));
+        for (gint k = 0; k < SHELL_SEC_COUNT; k++)
+            g_ptr_array_add(out, g_strdup(same ? (shell->layout_slots[arr][k] ? shell->layout_slots[arr][k] : "")
+                                               : raw[i + 1 + k]));
+        if (same) replaced = TRUE;
+    }
+    if (!replaced) {
+        g_ptr_array_add(out, g_strdup(trimmed));
+        for (gint k = 0; k < SHELL_SEC_COUNT; k++)
+            g_ptr_array_add(out, g_strdup(shell->layout_slots[arr][k] ? shell->layout_slots[arr][k] : ""));
+    }
+    g_ptr_array_add(out, NULL);
+
+    gboolean ok = xfconf_channel_set_string_list(shell->channel, SHELL_SAVED_KEY,
+                                                 (const gchar * const *) out->pdata);
+    g_ptr_array_free(out, TRUE);
+    g_strfreev(raw);
+    g_free(trimmed);
+    return ok;
+}
+
+gboolean shell_layout_load_named(UltimateShell *shell, const gchar *name) {
+    if (shell == NULL || name == NULL) return FALSE;
+    const ShellArrangement arr = shell_arrangement(shell);
+    gchar **raw = shell_saved_raw(shell);
+    gboolean found = FALSE;
+    for (guint i = 0; raw != NULL && raw[i] != NULL && raw[i + 3] != NULL; i += 4) {
+        if (g_strcmp0(raw[i], name) != 0) continue;
+        for (gint k = 0; k < SHELL_SEC_COUNT; k++) {
+            g_free(shell->layout_slots[arr][k]);
+            shell->layout_slots[arr][k] = g_strdup(raw[i + 1 + k]);
+        }
+        found = TRUE;
+        break;
+    }
+    g_strfreev(raw);
+    if (found) {
+        shell_layout_store(shell);
+        shell_layout_apply_model(shell);
+    }
+    return found;
+}
+
+gboolean shell_layout_delete_named(UltimateShell *shell, const gchar *name) {
+    if (shell == NULL || shell->channel == NULL || name == NULL) return FALSE;
+    gchar **raw = shell_saved_raw(shell);
+    GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+    gboolean removed = FALSE;
+    for (guint i = 0; raw != NULL && raw[i] != NULL && raw[i + 3] != NULL; i += 4) {
+        if (g_strcmp0(raw[i], name) == 0) { removed = TRUE; continue; }
+        for (gint k = 0; k < 4; k++) g_ptr_array_add(out, g_strdup(raw[i + k]));
+    }
+    g_ptr_array_add(out, NULL);
+    if (removed)
+        xfconf_channel_set_string_list(shell->channel, SHELL_SAVED_KEY,
+                                       (const gchar * const *) out->pdata);
+    g_ptr_array_free(out, TRUE);
+    g_strfreev(raw);
+    return removed;
+}
+
 void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     if (!shell) return;
+    const ShellArrangement arr_before = shell_arrangement(shell);
     shell->mode = new_mode;
+    if (shell_arrangement(shell) != arr_before && shell->channel != NULL) {
+        /* each layout keeps its own answer, so take up the new one's rather than
+           carrying the old value over - and overwriting it on the next save */
+        gboolean dflt = (shell->mode == LAYOUT_MACOS && shell->gnome_style);
+        shell->ws_enabled = xfconf_channel_get_bool(shell->channel,
+            ws_enabled_key_for(shell->mode, shell->gnome_style), dflt);
+        workspace_indicator_apply_settings(shell);
+    }
     gboolean is_mac = (new_mode == LAYOUT_MACOS);
     gboolean gnome = is_mac && shell->gnome_style;   /* top bar + dock, GNOME arrangement */
 
     sync_xfce_panel_edge_and_size(shell, is_mac);
-    global_menu_set_enabled(is_mac && !gnome);
+    global_menu_set_enabled(is_mac && !gnome && !shell_hosted_has_appmenu(shell));
     windowck_apply_settings(shell);
 
     if (xfconf_init(NULL)) {
@@ -1654,8 +2614,9 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
         gtk_widget_show_all(shell->taskbar_box);
     }
 
-    /* macOS / GNOME: the Workspace View button sits in the dock after Launchpad
-       (dock_window_apply_settings() below puts it in the exact slot) */
+    /* macOS / GNOME: the Workspace View button belongs to the dock. Where it
+       sits is the arrangement's call, and its alignment the dock's, so this
+       only makes sure it is a child of the dock at all. */
     if (is_mac && shell->workspace_view_btn && shell->dock_inner_box) {
         GtkWidget *wv = shell->workspace_view_btn;
         g_object_ref_sink(wv);
@@ -1664,8 +2625,6 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
             if (pend) gtk_container_remove(GTK_CONTAINER(pend), wv);
             gtk_box_pack_start(GTK_BOX(shell->dock_inner_box), wv, FALSE, FALSE, 2);
         }
-        gtk_widget_set_halign(wv, GTK_ALIGN_CENTER);
-        gtk_widget_set_valign(wv, GTK_ALIGN_CENTER);
         gtk_widget_show(wv);
         g_object_unref(wv);
     }
@@ -1682,8 +2641,8 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
             gtk_box_pack_end(GTK_BOX(shell->right_box), shell->windowck_widget, FALSE, FALSE, 4);
         } else {
             /* Immediately after the Apple Menu (before Global Menu) */
-            gtk_box_pack_start(GTK_BOX(shell->mac_top_Controls_box), shell->windowck_widget, FALSE, FALSE, 4);
-            gtk_box_reorder_child(GTK_BOX(shell->mac_top_Controls_box), shell->windowck_widget, 0);
+            gtk_box_pack_start(GTK_BOX(shell->left_box), shell->windowck_widget, FALSE, FALSE, 4);
+            gtk_box_reorder_child(GTK_BOX(shell->left_box), shell->windowck_widget, 1);
         }
         g_object_unref(shell->windowck_widget);
     }
@@ -1694,18 +2653,20 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     if (gnome) {
         /* [Workspaces  App name]      [Clock]      [▲ Quick Settings] - no start button */
         shell_place(shell->start_btn, shell->left_box, 0, FALSE, 0);
-        shell_place(shell->mac_top_Controls_box, shell->left_box, 1, FALSE, 0);
-        if (shell->ws_widget) shell_place(shell->ws_widget, shell->left_box, 2, FALSE, 4);
-        if (shell->app_title_widget) shell_place(shell->app_title_widget, shell->left_box, 3, FALSE, 2);
+        if (shell->ws_widget) shell_place(shell->ws_widget, shell->left_box, 1, FALSE, 4);
+        if (shell->app_title_widget) shell_place(shell->app_title_widget, shell->left_box, 2, FALSE, 2);
         if (shell->clock_widget && shell->center_group) shell_place(shell->clock_widget, shell->center_group, 0, FALSE, 0);
     } else if (is_mac) {
         shell_place(shell->start_btn, shell->left_box, 0, FALSE, 0);              /* Apple menu */
-        shell_place(shell->mac_top_Controls_box, shell->left_box, 1, FALSE, 0);
-        if (shell->ws_widget) {
-            if (shell_winck_on_left(shell))
+        if (shell_winck_on_left(shell)) {
+            shell_place(shell->windowck_widget, shell->left_box, 1, FALSE, 4);
+            shell_place(shell->global_menu_widget, shell->left_box, 2, FALSE, 4);
+            if (shell->ws_widget)
                 shell_place(shell->ws_widget, shell->right_box, -1, FALSE, 4);   /* takes the far-right spot */
-            else
-                shell_place(shell->ws_widget, shell->mac_top_Controls_box, 0, FALSE, 4); /* between Apple menu and global menu */
+        } else {
+            if (shell->ws_widget)
+                shell_place(shell->ws_widget, shell->left_box, 1, FALSE, 4);     /* between Apple menu and global menu */
+            shell_place(shell->global_menu_widget, shell->left_box, shell->ws_widget ? 2 : 1, FALSE, 4);
         }
     } else {
         gint L = shell->win_layout;
@@ -1745,19 +2706,18 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
         g_object_unref(shell->clock_widget);
     }
     if (shell->start_btn) {
-        gtk_widget_set_no_show_all(shell->start_btn, gnome);   /* the workspace pill / Show Apps open it instead */
+        gtk_widget_set_no_show_all(shell->start_btn, FALSE);
         if (gnome) gtk_widget_hide(shell->start_btn); else gtk_widget_show(shell->start_btn);
     }
     if (shell->app_title_widget) {
         if (gnome) app_title_refresh(); else gtk_widget_hide(shell->app_title_widget);
     }
 
-    if (shell->mac_top_Controls_box) {
-        if (is_mac && !gnome) {
-            gtk_widget_show_all(shell->mac_top_Controls_box);
-        } else {
-            gtk_widget_hide(shell->mac_top_Controls_box);
-        }
+    if (shell->global_menu_widget) {
+        if (is_mac && !gnome && !shell_hosted_has_appmenu(shell))
+            gtk_widget_show_all(shell->global_menu_widget);
+        else
+            gtk_widget_hide(shell->global_menu_widget);
     }
 
     if (shell->windowck_widget) {
@@ -1794,6 +2754,19 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     start_menu_update_button_appearance(shell);
     taskbar_update_icon_sizes(shell);
     workspace_view_apply_settings(shell);
+
+    /* Section model, Windows layouts only. With nothing stored yet we record
+       what the code above just built - that becomes the preset for this
+       layout. With a model stored and the option on, it decides placement. */
+    {
+        if (shell_layout_model_is_empty(shell)) {
+            shell_layout_capture(shell);
+            shell_layout_store(shell);
+        } else {
+            shell_layout_apply_model(shell);
+        }
+    }
+
     shell_apply_theme(shell);
 }
 
@@ -1898,12 +2871,45 @@ static void on_ws_super_tab_toggled(GtkToggleButton *b, UltimateShell *shell) {
     super_key_apply_settings(shell);
 }
 
+#define ULT_PROP_ROOT "/plugins/ultimateshell"
+static gboolean on_layout_combo_changed_suppressed = FALSE;
+static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar *body, const gchar *ok);
+static void settings_sync_memory_then_restart(UltimateShell *shell);
+static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path);
+static gchar *shell_file_for(const gchar *name);
+static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell);
+
 static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
+    if (on_layout_combo_changed_suppressed) return;
     gint active = gtk_combo_box_get_active(combo);
+    if (active >= 3) {
+        gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
+        if (!name) return;
+        gchar *msg = g_strdup_printf(_("Switch to saved shell \"%s\"?"), name);
+        if (settings_confirm(GTK_WIDGET(combo), msg,
+                _("Your current Ultimate Shell settings will be replaced by this saved shell. The panel restarts to apply them."),
+                _("_Switch"))) {
+            gchar *path = shell_file_for(name);
+            if (shell_import_from_path(shell, path)) {
+                if (shell->channel) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
+                g_free(path); g_free(msg); g_free(name);
+                settings_sync_memory_then_restart(shell);
+                return;
+            }
+            g_free(path);
+        }
+        g_free(msg); g_free(name);
+        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
+        return;
+    }
+
     ShellLayoutMode target_mode = (active == 1) ? LAYOUT_WINDOWS : LAYOUT_MACOS;   /* GNOME = top bar + dock too */
     gboolean target_gnome = (active == 2);
 
-    if (active == shell_layout_combo_index(shell)) return;
+    if (active == shell_layout_combo_index(shell)) {
+        if (shell->channel) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+        return;
+    }
 
     GtkWidget *toplevel = gtk_widget_get_toplevel(GTK_WIDGET(combo));
     GtkWindow *parent_win = GTK_IS_WINDOW(toplevel) ? GTK_WINDOW(toplevel) : NULL;
@@ -1937,9 +2943,7 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     gtk_widget_destroy(dlg);
 
     if (resp != GTK_RESPONSE_ACCEPT) {
-        g_signal_handlers_block_by_func(combo, G_CALLBACK(on_layout_combo_changed), shell);
-        gtk_combo_box_set_active(combo, shell_layout_combo_index(shell));
-        g_signal_handlers_unblock_by_func(combo, G_CALLBACK(on_layout_combo_changed), shell);
+        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
         return;
     }
 
@@ -1947,10 +2951,12 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
        without rearranging live panel widgets before the session closes */
     shell->mode = target_mode;
     shell->gnome_style = target_gnome;
-    /* The workspace pill is part of the GNOME top bar, so adopting that layout
-       brings it with it. Nothing is turned off on the way out: that stays the
-       user's choice. */
-    if (target_gnome) shell->ws_enabled = TRUE;
+    if (shell->channel) {
+        gboolean dflt = (target_mode == LAYOUT_MACOS && target_gnome);
+        shell->ws_enabled = xfconf_channel_get_bool(shell->channel,
+            ws_enabled_key_for(target_mode, target_gnome), dflt);
+        xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+    }
     save_settings_to_xfconf(shell);
     /* put the panel at the new layout's edge and height now, so it comes back right */
     sync_xfce_panel_edge_and_size(shell, target_mode == LAYOUT_MACOS);
@@ -2125,12 +3131,6 @@ static void on_desktop_label_changed(GtkEditable *ed, UltimateShell *shell) {
     g_free(shell->desktop_label);
     shell->desktop_label = g_strdup(gtk_entry_get_text(GTK_ENTRY(ed)));
     global_menu_set_desktop_label(shell->desktop_label);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_start_opacity_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->start_opacity = gtk_spin_button_get_value_as_int(spin);
-    shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
 }
 
@@ -2434,6 +3434,26 @@ void shell_indicator_rgba(UltimateShell *shell, GdkRGBA *out) {
     *out = pl.accent;                       /* default: the palette accent */
 }
 
+/* The dock keeps its own indicator colours; the panel keeps the originals. */
+void shell_dock_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent) {
+    GdkRGBA a;
+    if (!(shell && shell->dock_ind_color && shell->dock_ind_color[0] &&
+          gdk_rgba_parse(&a, shell->dock_ind_color))) {
+        ShellPalette pl;
+        shell_palette_get(shell, &pl);
+        a = pl.accent;
+    }
+    if (active) *active = a;
+    if (inactive) {
+        if (!(shell && shell->dock_ind_inactive_color && shell->dock_ind_inactive_color[0] &&
+              gdk_rgba_parse(inactive, shell->dock_ind_inactive_color))) *inactive = a;
+    }
+    if (urgent) {
+        if (!(shell && shell->dock_ind_urgent_color && shell->dock_ind_urgent_color[0] &&
+              gdk_rgba_parse(urgent, shell->dock_ind_urgent_color))) gdk_rgba_parse(urgent, "#FF9500");
+    }
+}
+
 void shell_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent) {
     GdkRGBA a;
     shell_indicator_rgba(shell, &a);
@@ -2457,6 +3477,11 @@ static void indicators_redraw(UltimateShell *shell) {
 
 static void on_dock_ind_style_changed(GtkComboBox *combo, UltimateShell *shell) {
     shell->dock_ind_style = gtk_combo_box_get_active(combo);
+    indicators_redraw(shell);
+}
+
+static void on_dock_ind_urgent_toggled(GtkToggleButton *btn, UltimateShell *shell) {
+    shell->dock_ind_urgent_pulse = gtk_toggle_button_get_active(btn);
     indicators_redraw(shell);
 }
 
@@ -2574,49 +3599,71 @@ static void on_winck_pad_spin(GtkSpinButton *spin, UltimateShell *shell) {
 }
 
 /* Dock style: the Ubuntu dock fixes position, full height and zoom; their controls are locked */
-static void dock_style_sync_controls(GtkWidget *style_combo, UltimateShell *shell) {
-    gboolean ubu = (shell->dock_style == 1);
-    const gchar *keys[] = { "w-pos", "w-mag", "w-full", "w-fwl", "w-zoom", "w-edge", "w-radius" };
-    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
-        GtkWidget *w = g_object_get_data(G_OBJECT(style_combo), keys[i]);
-        if (GTK_IS_WIDGET(w)) gtk_widget_set_sensitive(w, !ubu);
-    }
-    GtkWidget *pos = g_object_get_data(G_OBJECT(style_combo), "w-pos");
-    GtkWidget *mag = g_object_get_data(G_OBJECT(style_combo), "w-mag");
-    GtkWidget *full = g_object_get_data(G_OBJECT(style_combo), "w-full");
-    GtkWidget *hide = g_object_get_data(G_OBJECT(style_combo), "w-hide");
-    if (GTK_IS_COMBO_BOX(hide)) gtk_combo_box_set_active(GTK_COMBO_BOX(hide), (gint)shell->dock_autohide);
-    if (GTK_IS_COMBO_BOX(pos)) gtk_combo_box_set_active(GTK_COMBO_BOX(pos), (gint)shell->dock_pos);
-    if (GTK_IS_TOGGLE_BUTTON(mag)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mag), shell->dock_magnify);
-    if (GTK_IS_TOGGLE_BUTTON(full)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(full), shell->dock_full_width);
+static void ssui_refresh_dock_targets(UltimateShell *shell);
+static void dock_pages_rebuild(GtkWidget *style_combo, UltimateShell *shell);
+static void ssui_refresh_lists(UltimateShell *shell);
+static GtkWidget *g_dock_style_combo = NULL;   /* the pages hang off it */
+
+/* A handler that changes what the page should contain cannot rebuild it from
+   inside itself - its own widget would be destroyed mid-signal. */
+static gboolean dock_pages_rebuild_idle(gpointer data) {
+    dock_pages_rebuild(g_dock_style_combo, (UltimateShell *) data);
+    return G_SOURCE_REMOVE;
 }
+static void dock_pages_rebuild_later(UltimateShell *shell) {
+    if (GTK_IS_WIDGET(g_dock_style_combo)) g_idle_add(dock_pages_rebuild_idle, shell);
+}
+
+/* Ubuntu dock: strip (0), macOS-style floating shelf (1), panel (2). Panel is
+   only reachable at the bottom; the shelf is the only one with a border. */
+static void on_dock_ubu_mode_toggled(GtkToggleButton *btn, UltimateShell *shell) {
+    if (!gtk_toggle_button_get_active(btn)) return;
+    gint mode = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "ubu-mode"));
+    if (mode == shell->dock_ubu_mode) return;
+    shell->dock_ubu_mode  = mode;
+    if (mode == 0)      shell->dock_full_width = TRUE;    /* the strip spans the edge */
+    else if (mode == 1) shell->dock_full_width = FALSE;   /* the shelf floats */
+    /* panel mode keeps whatever Full length is ticked to */
+    dock_window_apply_settings(shell);
+    shell_apply_theme(shell);
+    save_settings_to_xfconf(shell);
+    /* The mode decides whether the dock may carry panel items at all: the
+       layout has to take them back when it may not, and the item and
+       arrangement lists have to stop offering them. */
+    shell_layout_apply_model(shell);
+    dock_window_apply_settings(shell);
+    ssui_refresh_lists(shell);
+    dock_pages_rebuild_later(shell);             /* the options below it change */
+}
+
+static void on_dock_panel_widgets_toggled(GtkToggleButton *btn, UltimateShell *shell) {
+    shell->dock_use_panel_widgets = gtk_toggle_button_get_active(btn);
+    save_settings_to_xfconf(shell);
+    shell_layout_apply_model(shell);      /* claimed widgets move in or out */
+    dock_window_apply_settings(shell);
+    ssui_refresh_lists(shell);
+}
+
 static void on_dock_style_changed(GtkComboBox *combo, UltimateShell *shell) {
     gint st = gtk_combo_box_get_active(combo) == 1 ? 1 : 0;
     if (st == shell->dock_style) return;
+    dock_settings_save(shell);        /* keep what the style we are leaving looks like */
     shell->dock_style = st;
-    if (st == 1) {
-        shell->dock_pos = DOCK_POS_LEFT; shell->dock_full_width = TRUE; shell->dock_magnify = FALSE;
-        shell->dock_autohide = DOCK_HIDE_NEVER;
-    }
-    else         { shell->dock_pos = DOCK_POS_BOTTOM; shell->dock_full_width = FALSE; shell->dock_magnify = TRUE; }
-    dock_style_sync_controls(GTK_WIDGET(combo), shell);   /* their handlers apply + save too */
+    dock_settings_load(shell);        /* and take up the other style's own settings */
+    dock_pages_rebuild(GTK_WIDGET(combo), shell);   /* the pages are rebuilt from the new values */
     taskbar_update_icon_sizes(shell);                      /* buttons re-laid for the new style */
     dock_window_apply_settings(shell);
     shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
+    ssui_refresh_dock_targets(shell);
 }
 
 static void on_dock_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->dock_pos = (DockPositionMode)gtk_combo_box_get_active(combo);
-    if (shell->dock_style == 1 && shell->dock_pos != DOCK_POS_LEFT) {   /* the Ubuntu dock lives on the left */
-        shell->dock_pos = DOCK_POS_LEFT;
-        g_signal_handlers_block_by_func(combo, G_CALLBACK(on_dock_pos_changed), shell);
-        gtk_combo_box_set_active(combo, DOCK_POS_LEFT);
-        g_signal_handlers_unblock_by_func(combo, G_CALLBACK(on_dock_pos_changed), shell);
-    }
+    shell->dock_pos = (DockPositionMode) gtk_combo_box_get_active(combo);
     taskbar_update_icon_sizes(shell);
     dock_window_apply_settings(shell);
     save_settings_to_xfconf(shell);
+    if (shell->dock_style == 1) dock_pages_rebuild_later(shell);   /* Panel is bottom-only */
 }
 
 static void on_dock_hide_changed(GtkComboBox *combo, UltimateShell *shell) {
@@ -2678,12 +3725,14 @@ static void on_dock_radius_spin(GtkSpinButton *spin, UltimateShell *shell) {
 static void on_dock_pad_h_spin(GtkSpinButton *spin, UltimateShell *shell) {
     shell->dock_pad_h = gtk_spin_button_get_value_as_int(spin);
     dock_window_apply_settings(shell);
+    shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
 }
 
 static void on_dock_pad_v_spin(GtkSpinButton *spin, UltimateShell *shell) {
     shell->dock_pad_v = gtk_spin_button_get_value_as_int(spin);
     dock_window_apply_settings(shell);
+    shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
 }
 
@@ -2712,20 +3761,51 @@ static void on_dock_mag_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-static void on_dock_fw_layout_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->dock_full_width_layout = gtk_combo_box_get_active(combo);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
 
 static void on_dock_full_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->dock_full_width = gtk_toggle_button_get_active(btn);
     dock_window_apply_settings(shell);
     save_settings_to_xfconf(shell);
+    if (shell->dock_style == 1) dock_pages_rebuild_later(shell);   /* borders follow the shape */
 }
 
 static void on_dock_trash_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->dock_show_trash = gtk_toggle_button_get_active(btn);
+    dock_window_apply_settings(shell);
+    save_settings_to_xfconf(shell);
+}
+
+static void gm_apply_appearance(UltimateShell *shell) {
+    global_menu_set_appearance(shell->gm_show_icon, shell->gm_icon_size, shell->gm_show_name,
+                               shell->gm_name_weight, shell->gm_name_max);
+    save_settings_to_xfconf(shell);
+}
+static void on_gm_show_icon_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->gm_show_icon = gtk_toggle_button_get_active(b); gm_apply_appearance(shell);
+}
+static void on_gm_show_name_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->gm_show_name = gtk_toggle_button_get_active(b); gm_apply_appearance(shell);
+}
+static void on_gm_icon_size_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->gm_icon_size = gtk_spin_button_get_value_as_int(s); gm_apply_appearance(shell);
+}
+static void on_gm_name_max_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->gm_name_max = gtk_spin_button_get_value_as_int(s); gm_apply_appearance(shell);
+}
+static void on_gm_name_weight_changed(GtkComboBox *c, UltimateShell *shell) {
+    shell->gm_name_weight = CLAMP(gtk_combo_box_get_active(c), 0, 2); gm_apply_appearance(shell);
+}
+
+static void on_dock_launchpad_toggled(GtkToggleButton *btn, UltimateShell *shell) {
+    shell->dock_show_launchpad = gtk_toggle_button_get_active(btn);
+    dock_window_apply_settings(shell);
+    save_settings_to_xfconf(shell);
+}
+
+static void on_dock_ws_view_toggled(GtkToggleButton *btn, UltimateShell *shell) {
+    /* the same widget the panel uses, so the same setting drives it */
+    shell->ws_view_enabled = gtk_toggle_button_get_active(btn);
+    workspace_view_apply_settings(shell);
     dock_window_apply_settings(shell);
     save_settings_to_xfconf(shell);
 }
@@ -2861,6 +3941,12 @@ static void on_tray_rem_toggled(GtkToggleButton *btn, UltimateShell *shell) {
 
 static void on_tray_clip_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->tray_enable_clipboard = gtk_toggle_button_get_active(btn);
+    systray_apply_settings(shell);
+    save_settings_to_xfconf(shell);
+}
+
+static void on_tray_shot_toggled(GtkToggleButton *btn, UltimateShell *shell) {
+    shell->tray_enable_screenshot = gtk_toggle_button_get_active(btn);
     systray_apply_settings(shell);
     save_settings_to_xfconf(shell);
 }
@@ -3402,7 +4488,6 @@ static GtkWidget *g_active_prefs_dlg = NULL;
 /* =========================================================================
  * Settings window: sidebar pages, per-page reset, export/import, search
  * ========================================================================= */
-#define ULT_PROP_ROOT "/plugins/ultimateshell"
 
 enum { PAGE_ANY = -1, PAGE_MAC_ONLY = 0, PAGE_WIN_ONLY = 1 };
 
@@ -3435,6 +4520,12 @@ static void on_ui_language_changed(GtkComboBox *combo, UltimateShell *shell) {
 }
 
 static void on_restart_panel_clicked(GtkButton *btn, gpointer data) {
+    (void)btn; (void)data;
+    settings_restart_panel();
+}
+
+static void on_menu_restart_panel(GtkMenuItem *item, gpointer data) {
+    (void)item; (void)data;
     settings_restart_panel();
 }
 
@@ -3490,7 +4581,286 @@ static void on_reset_page_clicked(GtkButton *btn, UltimateShell *shell) {
     settings_sync_memory_then_restart(shell);
 }
 
+static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell);
+
 /* ---- Export / Import (a simple key file: name=type:value) ---- */
+static gboolean shell_export_to_path(UltimateShell *shell, const gchar *path, GError **err) {
+    if (!shell || !shell->channel || !path) return FALSE;
+    GKeyFile *kf = g_key_file_new();
+    GHashTable *props = xfconf_channel_get_properties(shell->channel, ULT_PROP_ROOT);
+    if (props) {
+        GHashTableIter it;
+        gpointer k, v;
+        g_hash_table_iter_init(&it, props);
+        while (g_hash_table_iter_next(&it, &k, &v)) {
+            const gchar *full = (const gchar *)k;
+            if (!g_str_has_prefix(full, ULT_PROP_ROOT "/")) continue;
+            const gchar *base = full + strlen(ULT_PROP_ROOT "/");
+            if (g_strcmp0(base, "prefs_w") == 0 || g_strcmp0(base, "prefs_h") == 0 ||
+                g_strcmp0(base, "active_shell_name") == 0 ||
+                g_str_has_prefix(base, "prefs_split")) continue;   /* this window's own geometry */
+            GValue *val = (GValue *)v;
+            gchar *enc = NULL;
+            if (G_VALUE_HOLDS_BOOLEAN(val))     enc = g_strdup_printf("b:%s", g_value_get_boolean(val) ? "true" : "false");
+            else if (G_VALUE_HOLDS_INT(val))    enc = g_strdup_printf("i:%d", g_value_get_int(val));
+            else if (G_VALUE_HOLDS_UINT(val))   enc = g_strdup_printf("u:%u", g_value_get_uint(val));
+            else if (G_VALUE_HOLDS_DOUBLE(val)) { gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
+                                                 enc = g_strdup_printf("d:%s", g_ascii_dtostr(buf, sizeof buf, g_value_get_double(val))); }
+            else if (G_VALUE_HOLDS_STRING(val)) enc = g_strdup_printf("s:%s", g_value_get_string(val) ? g_value_get_string(val) : "");
+            else if (G_VALUE_HOLDS_BOXED(val) && G_VALUE_HOLDS(val, G_TYPE_PTR_ARRAY)) {
+                /* String lists - the ticked native plugins and the saved layout
+                   names - arrive as an array of GValues. Left out, a saved shell
+                   carries slots for plugins it never says are switched on. Each
+                   item is escaped so a ';' in a name cannot split it. */
+                GPtrArray *arr = (GPtrArray *) g_value_get_boxed(val);
+                GString *j = g_string_new("a:");
+                for (guint ai = 0; arr != NULL && ai < arr->len; ai++) {
+                    const GValue *ev = (const GValue *) g_ptr_array_index(arr, ai);
+                    if (ev == NULL || !G_VALUE_HOLDS_STRING(ev)) continue;
+                    const gchar *sv = g_value_get_string(ev);
+                    gchar *esc = g_uri_escape_string(sv ? sv : "", NULL, FALSE);
+                    if (j->len > 2) g_string_append_c(j, ';');
+                    g_string_append(j, esc);
+                    g_free(esc);
+                }
+                enc = g_string_free(j, FALSE);
+            }
+            if (enc) { g_key_file_set_string(kf, "ultimateshell", base, enc); g_free(enc); }
+        }
+        g_hash_table_destroy(props);
+    }
+    gboolean ok = g_key_file_save_to_file(kf, path, err);
+    g_key_file_free(kf);
+    return ok;
+}
+
+static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path) {
+    if (!shell || !shell->channel || !path) return FALSE;
+    GKeyFile *kf = g_key_file_new();
+    if (!g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL)) {
+        g_key_file_free(kf);
+        return FALSE;
+    }
+    gsize nkeys = 0;
+    gchar **keys = g_key_file_get_keys(kf, "ultimateshell", &nkeys, NULL);
+    for (gsize i = 0; keys && i < nkeys; i++) {
+        if (strchr(keys[i], '/') || strstr(keys[i], "..")) continue;   /* only plain names */
+        gchar *enc = g_key_file_get_string(kf, "ultimateshell", keys[i], NULL);
+        if (!enc || strlen(enc) < 2 || enc[1] != ':') { g_free(enc); continue; }
+        gchar *full = g_strdup_printf(ULT_PROP_ROOT "/%s", keys[i]);
+        const gchar *v = enc + 2;
+        switch (enc[0]) {
+            case 'b': xfconf_channel_set_bool(shell->channel, full, g_strcmp0(v, "true") == 0); break;
+            case 'i': xfconf_channel_set_int(shell->channel, full, (gint)g_ascii_strtoll(v, NULL, 10)); break;
+            case 'u': xfconf_channel_set_uint(shell->channel, full, (guint)g_ascii_strtoull(v, NULL, 10)); break;
+            case 'd': xfconf_channel_set_double(shell->channel, full, g_ascii_strtod(v, NULL)); break;
+            case 's': xfconf_channel_set_string(shell->channel, full, v); break;
+            case 'a': {
+                gchar **raw = g_strsplit(v, ";", -1);
+                GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+                for (gint n = 0; raw != NULL && raw[n] != NULL; n++) {
+                    if (raw[n][0] == '\0') continue;
+                    g_ptr_array_add(out, g_uri_unescape_string(raw[n], NULL));
+                }
+                g_ptr_array_add(out, NULL);
+                if (out->len > 1)
+                    xfconf_channel_set_string_list(shell->channel, full, (const gchar **) out->pdata);
+                else
+                    xfconf_channel_reset_property(shell->channel, full, FALSE);
+                g_ptr_array_free(out, TRUE);
+                g_strfreev(raw);
+                break;
+            }
+            default: break;
+        }
+        g_free(full);
+        g_free(enc);
+    }
+    g_strfreev(keys);
+    g_key_file_free(kf);
+    return TRUE;
+}
+
+static gchar *shells_dir(void) {
+    gchar *d = g_build_filename(g_get_user_data_dir(), "xfce4-ultimate-shell", "shells", NULL);
+    g_mkdir_with_parents(d, 0755);
+    return d;
+}
+
+static gchar *shell_file_for(const gchar *name) {
+    gchar *safe = g_strdup(name);
+    for (gchar *p = safe; *p; p++) if (!g_ascii_isalnum(*p) && *p != '-' && *p != '_') *p = '_';
+    gchar *dir = shells_dir();
+    gchar *fn = g_strdup_printf("%s.shell", safe);
+    gchar *path = g_build_filename(dir, fn, NULL);
+    g_free(safe); g_free(dir); g_free(fn);
+    return path;
+}
+
+static GList *shell_list_saved_names(void) {
+    gchar *dir = shells_dir();
+    GDir *gd = g_dir_open(dir, 0, NULL);
+    GList *names = NULL;
+    if (gd) {
+        const gchar *fn;
+        while ((fn = g_dir_read_name(gd)) != NULL) {
+            if (!g_str_has_suffix(fn, ".shell")) continue;
+            names = g_list_prepend(names, g_strndup(fn, strlen(fn) - 6));
+        }
+        g_dir_close(gd);
+    }
+    g_free(dir);
+    return g_list_sort(names, (GCompareFunc)g_strcmp0);
+}
+
+static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell) {
+    on_layout_combo_changed_suppressed = TRUE;
+    gtk_combo_box_text_remove_all(combo);
+    gtk_combo_box_text_append_text(combo, _("macOS Menu Bar + Bottom Dock Layout"));
+    gtk_combo_box_text_append_text(combo, _("Windows 11 / 10 / Plasma Taskbar Layout"));
+    gtk_combo_box_text_append_text(combo, _("GNOME Top Bar + Bottom Dock Layout"));
+
+    gchar *active_saved = (shell && shell->channel)
+        ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "")
+        : g_strdup("");
+    gint active_idx = shell_layout_combo_index(shell);
+
+    GList *names = shell_list_saved_names();
+    gboolean has_saved = (names != NULL);
+    gint idx = 3;
+    for (GList *l = names; l; l = l->next, idx++) {
+        const gchar *nm = (const gchar *)l->data;
+        gtk_combo_box_text_append_text(combo, nm);
+        if (active_saved && active_saved[0] && g_strcmp0(nm, active_saved) == 0)
+            active_idx = idx;
+    }
+    g_list_free_full(names, g_free);
+    g_free(active_saved);
+
+    gtk_combo_box_set_active(GTK_COMBO_BOX(combo), active_idx);
+    GtkWidget *exist_btn = g_object_get_data(G_OBJECT(combo), "shell-save-existing-btn");
+    GtkWidget *del_btn   = g_object_get_data(G_OBJECT(combo), "shell-del-btn");
+    if (exist_btn) gtk_widget_set_sensitive(exist_btn, has_saved);
+    if (del_btn)   gtk_widget_set_sensitive(del_btn, has_saved);
+    on_layout_combo_changed_suppressed = FALSE;
+}
+
+static gchar *shell_pick_saved_dialog(GtkWidget *parent_any, const gchar *title, const gchar *ok_label, UltimateShell *shell) {
+    GList *names = shell_list_saved_names();
+    if (!names) return NULL;
+    GtkWidget *top = gtk_widget_get_toplevel(parent_any);
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(title,
+        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+        _("_Cancel"), GTK_RESPONSE_CANCEL, ok_label, GTK_RESPONSE_OK, NULL);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    g_object_set(box, "margin", 12, NULL);
+    GtkWidget *lbl = gtk_label_new(_("Select a saved shell:"));
+    gtk_widget_set_halign(lbl, GTK_ALIGN_START);
+    GtkWidget *cb = gtk_combo_box_text_new();
+    gchar *active_saved = (shell && shell->channel)
+        ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "")
+        : g_strdup("");
+    gint sel = 0, i = 0;
+    for (GList *l = names; l; l = l->next, i++) {
+        const gchar *nm = (const gchar *)l->data;
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(cb), nm);
+        if (active_saved && active_saved[0] && g_strcmp0(nm, active_saved) == 0) sel = i;
+    }
+    g_free(active_saved);
+    g_list_free_full(names, g_free);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(cb), sel);
+    gtk_box_pack_start(GTK_BOX(box), lbl, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), cb, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), box);
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
+    gtk_widget_show_all(dlg);
+    gchar *picked = NULL;
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK)
+        picked = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(cb));
+    gtk_widget_destroy(dlg);
+    return picked;
+}
+
+static void on_shell_save_clicked(GtkButton *b, GtkComboBoxText *combo) {
+    UltimateShell *shell = g_object_get_data(G_OBJECT(combo), "shell-ptr");
+    if (!shell || !shell->channel) return;
+    GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(b));
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Save as Shell"),
+        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+        _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Save"), GTK_RESPONSE_OK, NULL);
+    GtkWidget *entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("Shell name"));
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    g_object_set(entry, "margin", 10, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
+    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), entry);
+    gtk_widget_show_all(dlg);
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK) {
+        gchar *name = g_strstrip(g_strdup(gtk_entry_get_text(GTK_ENTRY(entry))));
+        if (name[0] != '\0') {
+            gchar *path = shell_file_for(name);
+            GError *err = NULL;
+            if (shell_export_to_path(shell, path, &err)) {
+                xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
+                shell_fill_paradigm_combo(combo, shell);
+            } else {
+                GtkWidget *ed = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+                    GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't save shell"));
+                gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(ed), "%s", err ? err->message : "");
+                gtk_dialog_run(GTK_DIALOG(ed)); gtk_widget_destroy(ed);
+                g_clear_error(&err);
+            }
+            g_free(path);
+        }
+        g_free(name);
+    }
+    gtk_widget_destroy(dlg);
+}
+
+static void on_shell_save_existing_clicked(GtkButton *b, GtkComboBoxText *combo) {
+    UltimateShell *shell = g_object_get_data(G_OBJECT(combo), "shell-ptr");
+    if (!shell || !shell->channel) return;
+    gchar *name = shell_pick_saved_dialog(GTK_WIDGET(b), _("Save to Existing Shell"), _("_Save"), shell);
+    if (!name) return;
+    gchar *path = shell_file_for(name);
+    GError *err = NULL;
+    if (shell_export_to_path(shell, path, &err)) {
+        xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
+        shell_fill_paradigm_combo(combo, shell);
+    } else {
+        GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(b));
+        GtkWidget *ed = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+            GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't save shell"));
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(ed), "%s", err ? err->message : "");
+        gtk_dialog_run(GTK_DIALOG(ed)); gtk_widget_destroy(ed);
+        g_clear_error(&err);
+    }
+    g_free(path);
+    g_free(name);
+}
+
+static void on_shell_delete_clicked(GtkButton *b, GtkComboBoxText *combo) {
+    UltimateShell *shell = g_object_get_data(G_OBJECT(combo), "shell-ptr");
+    if (!shell) return;
+    gchar *name = shell_pick_saved_dialog(GTK_WIDGET(b), _("Delete Shell"), _("_Delete"), shell);
+    if (!name) return;
+    gchar *msg = g_strdup_printf(_("Delete saved shell \"%s\"?"), name);
+    if (settings_confirm(GTK_WIDGET(b), msg, _("This only deletes the saved preset file."), _("_Delete"))) {
+        gchar *path = shell_file_for(name);
+        g_unlink(path);
+        g_free(path);
+        if (shell->channel) {
+            gchar *cur = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+            if (g_strcmp0(cur, name) == 0)
+                xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+            g_free(cur);
+        }
+        shell_fill_paradigm_combo(combo, shell);
+    }
+    g_free(msg);
+    g_free(name);
+}
+
 static void on_export_clicked(GtkButton *btn, UltimateShell *shell) {
     GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(btn));
     GtkFileChooserNative *fc = gtk_file_chooser_native_new("Export Ultimate Shell Settings",
@@ -3499,38 +4869,14 @@ static void on_export_clicked(GtkButton *btn, UltimateShell *shell) {
     gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(fc), "ultimate-shell-settings.ini");
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(fc)) == GTK_RESPONSE_ACCEPT && shell->channel) {
         gchar *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
-        GKeyFile *kf = g_key_file_new();
-        GHashTable *props = xfconf_channel_get_properties(shell->channel, ULT_PROP_ROOT);
-        if (props) {
-            GHashTableIter it;
-            gpointer k, v;
-            g_hash_table_iter_init(&it, props);
-            while (g_hash_table_iter_next(&it, &k, &v)) {
-                const gchar *full = (const gchar *)k;
-                if (!g_str_has_prefix(full, ULT_PROP_ROOT "/")) continue;
-                const gchar *base = full + strlen(ULT_PROP_ROOT "/");
-                if (g_strcmp0(base, "prefs_w") == 0 || g_strcmp0(base, "prefs_h") == 0) continue;
-                GValue *val = (GValue *)v;
-                gchar *enc = NULL;
-                if (G_VALUE_HOLDS_BOOLEAN(val))     enc = g_strdup_printf("b:%s", g_value_get_boolean(val) ? "true" : "false");
-                else if (G_VALUE_HOLDS_INT(val))    enc = g_strdup_printf("i:%d", g_value_get_int(val));
-                else if (G_VALUE_HOLDS_UINT(val))   enc = g_strdup_printf("u:%u", g_value_get_uint(val));
-                else if (G_VALUE_HOLDS_DOUBLE(val)) { gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
-                                                     enc = g_strdup_printf("d:%s", g_ascii_dtostr(buf, sizeof buf, g_value_get_double(val))); }
-                else if (G_VALUE_HOLDS_STRING(val)) enc = g_strdup_printf("s:%s", g_value_get_string(val) ? g_value_get_string(val) : "");
-                if (enc) { g_key_file_set_string(kf, "ultimateshell", base, enc); g_free(enc); }
-            }
-            g_hash_table_destroy(props);
-        }
         GError *err = NULL;
-        if (!g_key_file_save_to_file(kf, path, &err)) {
+        if (!shell_export_to_path(shell, path, &err)) {
             GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
                 GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't export settings"));
             gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", err ? err->message : "");
             gtk_dialog_run(GTK_DIALOG(d)); gtk_widget_destroy(d);
             g_clear_error(&err);
         }
-        g_key_file_free(kf);
         g_free(path);
     }
     g_object_unref(fc);
@@ -3542,34 +4888,13 @@ static void on_import_clicked(GtkButton *btn, UltimateShell *shell) {
         GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_OPEN, "_Import", "_Cancel");
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(fc)) == GTK_RESPONSE_ACCEPT && shell->channel) {
         gchar *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
-        GKeyFile *kf = g_key_file_new();
-        if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL) &&
-            settings_confirm(GTK_WIDGET(btn), "Import these settings?",
+        if (settings_confirm(GTK_WIDGET(btn), "Import these settings?",
                 "Your current Ultimate Shell settings will be replaced by the ones in the file. The panel restarts to apply them.",
-                "_Import")) {
-            gsize nkeys = 0;
-            gchar **keys = g_key_file_get_keys(kf, "ultimateshell", &nkeys, NULL);
-            for (gsize i = 0; keys && i < nkeys; i++) {
-                if (strchr(keys[i], '/') || strstr(keys[i], "..")) continue;   /* only plain names */
-                gchar *enc = g_key_file_get_string(kf, "ultimateshell", keys[i], NULL);
-                if (!enc || strlen(enc) < 2 || enc[1] != ':') { g_free(enc); continue; }
-                gchar *full = g_strdup_printf(ULT_PROP_ROOT "/%s", keys[i]);
-                const gchar *v = enc + 2;
-                switch (enc[0]) {
-                    case 'b': xfconf_channel_set_bool(shell->channel, full, g_strcmp0(v, "true") == 0); break;
-                    case 'i': xfconf_channel_set_int(shell->channel, full, (gint)g_ascii_strtoll(v, NULL, 10)); break;
-                    case 'u': xfconf_channel_set_uint(shell->channel, full, (guint)g_ascii_strtoull(v, NULL, 10)); break;
-                    case 'd': xfconf_channel_set_double(shell->channel, full, g_ascii_strtod(v, NULL)); break;
-                    case 's': xfconf_channel_set_string(shell->channel, full, v); break;
-                    default: break;
-                }
-                g_free(full);
-                g_free(enc);
-            }
-            g_strfreev(keys);
+                "_Import") &&
+            shell_import_from_path(shell, path)) {
+            xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
             settings_sync_memory_then_restart(shell);
         }
-        g_key_file_free(kf);
         g_free(path);
     }
     g_object_unref(fc);
@@ -3669,6 +4994,31 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             " { border: none; border-color: transparent; box-shadow: none; outline: none; }",
             FG, FG, ACC, FG, FG, FG);
     }
+    {
+        const gint pa    = (gint)shell_arrangement(shell);
+        gboolean defloat = (shell->win_panel_defloat_max[pa] && shell->win_panel_max_active);
+        gboolean on_top  = (shell->mode == LAYOUT_MACOS || shell->win_panel_pos == 1);
+        gint win_edge = defloat ? 0 : CLAMP(shell->win_panel_edge_dist[pa], 0, 64);
+        gint win_rad  = defloat ? 0 : CLAMP(shell->win_panel_radius[pa], 0, 24);
+        if (win_edge > 0) {
+            gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
+            gchar bar_as[G_ASCII_DTOSTR_BUF_SIZE];
+            g_ascii_formatd(bar_as, sizeof bar_as, "%.2f", bar_a);
+            g_string_append_printf(css,
+                ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel"
+                " { background-color: transparent; background-image: none; }"
+                "#ultimate-root-box { background-color: alpha(@theme_bg_color, %s); %s: %dpx; }",
+                bar_as, on_top ? "margin-top" : "margin-bottom", win_edge);
+        }
+        if (win_rad > 0) {
+            g_string_append_printf(css,
+                "%s { border-radius: %dpx; }",
+                (win_edge > 0)
+                    ? "#ultimate-root-box"
+                    : ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel, #ultimate-root-box",
+                win_rad);
+        }
+    }
 
     if (shell->ui_font && shell->ui_font[0]) {
         PangoFontDescription *fd = pango_font_description_from_string(shell->ui_font);
@@ -3680,10 +5030,10 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         g_string_append(css, " }");
         pango_font_description_free(fd);
     }
-    if (shell->ui_radius >= 0) {
+    if (shell->ui_radius >= 0)
         g_string_append_printf(css, "%s { border-radius: %dpx; }", POPUPS, shell->ui_radius);
-        g_string_append_printf(css, "%s { border-radius: %dpx; }", BTNS, MIN(shell->ui_radius, 14));
-    }
+    if (shell->ui_btn_radius >= 0)
+        g_string_append_printf(css, "%s { border-radius: %dpx; }", BTNS, shell->ui_btn_radius);
     if (shell->ui_border_w >= 0 || (shell->ui_border_color && shell->ui_border_color[0])) {
         gint bw = shell->ui_border_w >= 0 ? shell->ui_border_w : 1;
         const gchar *bc = "@ult_border";
@@ -3972,6 +5322,10 @@ static void on_popup_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
     shell->start_opacity = gtk_spin_button_get_value_as_int(s);
     appearance_changed(shell);
 }
+static void on_card_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->card_opacity = gtk_spin_button_get_value_as_int(s);
+    appearance_changed(shell);
+}
 
 static void on_ui_font_set(GtkFontButton *b, UltimateShell *shell) {
     g_free(shell->ui_font);
@@ -3987,6 +5341,10 @@ static void on_ui_font_default(GtkButton *b, UltimateShell *shell) {
 }
 static void on_ui_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
     shell->ui_radius = gtk_spin_button_get_value_as_int(s);
+    appearance_changed(shell);
+}
+static void on_ui_btn_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->ui_btn_radius = gtk_spin_button_get_value_as_int(s);
     appearance_changed(shell);
 }
 static void on_ui_border_w_spin(GtkSpinButton *s, UltimateShell *shell) {
@@ -4093,7 +5451,7 @@ static void panel_shadow_update(UltimateShell *shell) {
     gint px, py;
     gdk_window_get_origin(pw, &px, &py);
     gint pwid = gdk_window_get_width(pw), phei = gdk_window_get_height(pw);
-    g_pshadow_down = (shell->mode == LAYOUT_MACOS);
+    g_pshadow_down = (shell->mode == LAYOUT_MACOS || shell->win_panel_pos == 1);
     /* start where the panel's visible background ends (inside the border-width gap) */
     gint gap = 0;
     gint y = g_pshadow_down ? (py + phei - gap) : (py + gap - PANEL_SHADOW_PX);
@@ -4193,20 +5551,91 @@ static gchar *on_panel_length_format(GtkScale *scale, gdouble value, gpointer us
     return g_strdup_printf("%.0f%%", value);
 }
 static void on_panel_length_changed(GtkRange *range, UltimateShell *shell) {
-    shell->panel_length = CLAMP((gint)gtk_range_get_value(range), 10, 100);
+    shell->panel_length[shell_arrangement(shell)] = CLAMP((gint)gtk_range_get_value(range), 10, 100);
     save_settings_to_xfconf(shell);
-
-    if (!shell->channel) return;
-    const gchar *panels[] = { "/panels/panel-1", "/panels/panel-0" };
-    for (gsize i = 0; i < G_N_ELEMENTS(panels); i++) {
-        gchar prop_pos[64], prop_la[64], prop_len[64];
-        g_snprintf(prop_pos, sizeof(prop_pos), "%s/position", panels[i]);
-        if (!xfconf_channel_has_property(shell->channel, prop_pos) && i != 0) continue;
-        g_snprintf(prop_la, sizeof(prop_la), "%s/length-adjust", panels[i]);
-        g_snprintf(prop_len, sizeof(prop_len), "%s/length", panels[i]);
-        xfconf_channel_set_bool(shell->channel, prop_la, FALSE);
-        xfconf_channel_set_double(shell->channel, prop_len, shell->panel_length);
+    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
+}
+static void on_win_panel_expand_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->win_panel_expand[shell_arrangement(shell)] = gtk_toggle_button_get_active(b);
+    save_settings_to_xfconf(shell);
+    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
+}
+static void win_panel_update_defloat(UltimateShell *shell) {
+    if (!shell || !shell->tracker || !shell->tracker->screen) return;
+    gboolean want = FALSE;
+    if (shell->win_panel_defloat_max[shell_arrangement(shell)]) {
+        WnckScreen *scr = shell->tracker->screen;
+        WnckWorkspace *ws = wnck_screen_get_active_workspace(scr);
+        for (GList *l = wnck_screen_get_windows(scr); l != NULL; l = l->next) {
+            WnckWindow *w = WNCK_WINDOW(l->data);
+            if (!WNCK_IS_WINDOW(w)) continue;
+            if (wnck_window_get_window_type(w) != WNCK_WINDOW_NORMAL) continue;
+            if (wnck_window_is_minimized(w)) continue;
+            if (ws != NULL && !wnck_window_is_on_workspace(w, ws)) continue;
+            if (wnck_window_is_maximized(w)) { want = TRUE; break; }
+        }
     }
+    if (want != shell->win_panel_max_active) {
+        shell->win_panel_max_active = want;
+        sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
+        shell_apply_appearance_css(shell);
+        if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
+    }
+}
+static gboolean win_panel_defloat_idle_cb(gpointer data) {
+    UltimateShell *shell = data;
+    shell->win_panel_defloat_idle = 0;
+    win_panel_update_defloat(shell);
+    return G_SOURCE_REMOVE;
+}
+static void win_panel_schedule_defloat(UltimateShell *shell) {
+    if (!shell || shell->win_panel_defloat_idle) return;
+    shell->win_panel_defloat_idle = g_idle_add(win_panel_defloat_idle_cb, shell);
+}
+static void on_win_panel_wnck_state(WnckWindow *w, WnckWindowState ch, WnckWindowState st, UltimateShell *shell) {
+    (void)w; (void)ch; (void)st;
+    win_panel_schedule_defloat(shell);
+}
+static void on_win_panel_wnck_ws(WnckWindow *w, UltimateShell *shell) {
+    (void)w;
+    win_panel_schedule_defloat(shell);
+}
+static void on_win_panel_wnck_opened(WnckScreen *scr, WnckWindow *w, UltimateShell *shell) {
+    (void)scr;
+    if (WNCK_IS_WINDOW(w)) {
+        g_signal_connect(w, "state-changed", G_CALLBACK(on_win_panel_wnck_state), shell);
+        g_signal_connect(w, "workspace-changed", G_CALLBACK(on_win_panel_wnck_ws), shell);
+    }
+    win_panel_schedule_defloat(shell);
+}
+static void on_win_panel_wnck_screen(WnckScreen *scr, gpointer arg, UltimateShell *shell) {
+    (void)scr; (void)arg;
+    win_panel_schedule_defloat(shell);
+}
+static void on_win_panel_defloat_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    shell->win_panel_defloat_max[shell_arrangement(shell)] = gtk_toggle_button_get_active(b);
+    save_settings_to_xfconf(shell);
+    win_panel_update_defloat(shell);
+}
+static void on_win_panel_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
+    shell->win_panel_pos = CLAMP(gtk_combo_box_get_active(combo), 0, 1);
+    save_settings_to_xfconf(shell);
+    if (shell->mode != LAYOUT_MACOS) {
+        sync_xfce_panel_edge_and_size(shell, FALSE);
+        shell_apply_appearance_css(shell);
+        if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
+    }
+}
+static void on_win_panel_edge_dist_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->win_panel_edge_dist[shell_arrangement(shell)] = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 64);
+    save_settings_to_xfconf(shell);
+    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
+    shell_apply_theme(shell);
+}
+static void on_win_panel_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
+    shell->win_panel_radius[shell_arrangement(shell)] = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 24);
+    shell_apply_theme(shell);
+    save_settings_to_xfconf(shell);
 }
 
 /* ---- Shell themes: a key file with the look settings + GTK / icon theme ----
@@ -4214,7 +5643,7 @@ static void on_panel_length_changed(GtkRange *range, UltimateShell *shell) {
 static const gchar *const THEME_KEYS[] = {
     "color_mode", "custom_bg", "custom_fg", "custom_accent",
     "ui_", "ind_", "dock_ind_style", "panel_opacity", "dock_opacity", "dock_border", "dock_radius_val", "dock_icon_shadow",
-    "start_opacity", "tb_show_inactive_ind", NULL
+    "start_opacity", "card_opacity", "tb_show_inactive_ind", NULL
 };
 
 static gboolean is_theme_key(const gchar *base) {
@@ -4676,20 +6105,37 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     theme_combo_fill(GTK_COMBO_BOX_TEXT(combo), cur);
     g_free(cur);
     gtk_box_pack_start(GTK_BOX(row), combo, TRUE, TRUE, 0);
-    struct { const gchar *label; GCallback cb; } btns[] = {
-        { "Apply", G_CALLBACK(on_theme_apply_clicked) }, { "Save as…", G_CALLBACK(on_theme_save_clicked) },
-        { "Delete", G_CALLBACK(on_theme_delete_clicked) }, { "Import…", G_CALLBACK(on_theme_import_clicked) },
-        { "Export…", G_CALLBACK(on_theme_export_clicked) },
-    };
-    for (guint i = 0; i < G_N_ELEMENTS(btns); i++) {
-        GtkWidget *bt = gtk_button_new_with_label(btns[i].label);
+    {
+        GtkWidget *bt = gtk_button_new_with_label("Apply");
         g_object_set_data(G_OBJECT(bt), "theme-combo", combo);
-        g_signal_connect(bt, "clicked", btns[i].cb, shell);
+        g_signal_connect(bt, "clicked", G_CALLBACK(on_theme_apply_clicked), shell);
         gtk_box_pack_start(GTK_BOX(row), bt, FALSE, FALSE, 0);
     }
     gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
     {
-        GtkWidget *row2 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        GtkWidget *fb1 = gtk_flow_box_new();
+        gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb1), GTK_SELECTION_NONE);
+        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb1), 6);
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb1), 6);
+        struct { const gchar *label; GCallback cb; } btns[] = {
+            { "Save as…", G_CALLBACK(on_theme_save_clicked) },
+            { "Delete",   G_CALLBACK(on_theme_delete_clicked) },
+            { "Import…",  G_CALLBACK(on_theme_import_clicked) },
+            { "Export…",  G_CALLBACK(on_theme_export_clicked) },
+        };
+        for (guint i = 0; i < G_N_ELEMENTS(btns); i++) {
+            GtkWidget *bt = gtk_button_new_with_label(btns[i].label);
+            g_object_set_data(G_OBJECT(bt), "theme-combo", combo);
+            g_signal_connect(bt, "clicked", btns[i].cb, shell);
+            gtk_container_add(GTK_CONTAINER(fb1), bt);
+        }
+        gtk_box_pack_start(GTK_BOX(vbox), fb1, FALSE, FALSE, 0);
+    }
+    {
+        GtkWidget *row2 = gtk_flow_box_new();
+        gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(row2), GTK_SELECTION_NONE);
+        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(row2), 6);
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(row2), 6);
         struct { const gchar *label, *tip; GCallback cb; } b2[] = {
             { "Set as Default Dark Theme", "The Dark mode toggle in Quick Settings switches to the selected theme", G_CALLBACK(on_theme_default_dark_clicked) },
             { "Set as Default Light Theme", "Turning Dark mode off switches to the selected theme", G_CALLBACK(on_theme_default_light_clicked) },
@@ -4700,7 +6146,7 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
             gtk_widget_set_tooltip_text(bt, b2[i].tip);
             g_object_set_data(G_OBJECT(bt), "theme-combo", combo);
             g_signal_connect(bt, "clicked", b2[i].cb, shell);
-            gtk_box_pack_start(GTK_BOX(row2), bt, FALSE, FALSE, 0);
+            gtk_container_add(GTK_CONTAINER(row2), bt);
         }
         gtk_box_pack_start(GTK_BOX(vbox), row2, FALSE, FALSE, 0);
         g_theme_defaults_lbl = gtk_label_new(NULL);
@@ -4755,14 +6201,30 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     gtk_style_context_add_class(gtk_widget_get_style_context(cn), "dim-label");
     gtk_box_pack_start(GTK_BOX(vbox), cn, FALSE, FALSE, 0);
 
-    add_spin_setting_row(vbox, _("Panel opacity (10 – 100 %):"), 10, 100, 5,
-                         CLAMP(shell->panel_opacity, 10, 100), G_CALLBACK(on_bar_opacity_spin), shell);
-    add_spin_setting_row(vbox, _("Popups & menus opacity (20 – 100 %):"), 20, 100, 5,
-                         shell->start_opacity > 0 ? shell->start_opacity : 95, G_CALLBACK(on_popup_opacity_spin), shell);
-
+    /* ---- Popups & Menus ---- */
     gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
     hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), "<b>Look</b>");
+    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Popups &amp; Menus</b>"));
+    gtk_widget_set_halign(hd, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
+
+    add_spin_setting_row(vbox, _("Opacity (popups, menus & Start Menu, 20 – 100 %):"), 20, 100, 5,
+                         shell->start_opacity > 0 ? shell->start_opacity : 95, G_CALLBACK(on_popup_opacity_spin), shell);
+    add_spin_setting_row(vbox, _("Card opacity (cards & Launchpad/App Grid, 20 – 100 %):"), 20, 100, 5,
+                         shell->card_opacity > 0 ? shell->card_opacity : 85, G_CALLBACK(on_card_opacity_spin), shell);
+    add_spin_setting_row(vbox, _("Corner radius (-1 = theme default, 0 – 24 px):"), -1, 24, 1,
+                         shell->ui_radius, G_CALLBACK(on_ui_radius_spin), shell);
+    add_spin_setting_row(vbox, _("Border width (-1 = theme default, 0 – 4 px):"), -1, 4, 1,
+                         shell->ui_border_w, G_CALLBACK(on_ui_border_w_spin), shell);
+    GtkWidget *sh = gtk_check_button_new_with_label(_("Shadow under popups and menus"));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sh), shell->ui_popup_shadow);
+    g_signal_connect(sh, "toggled", G_CALLBACK(on_ui_shadow_toggled), shell);
+    gtk_box_pack_start(GTK_BOX(vbox), sh, FALSE, FALSE, 0);
+
+    /* ---- System Theme, Font & Panel Buttons ---- */
+    gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    hd = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(hd), _("<b>System Theme &amp; Panel Buttons</b>"));
     gtk_widget_set_halign(hd, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
 
@@ -4790,15 +6252,195 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     gtk_box_pack_end(GTK_BOX(row), fdef, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
 
-    add_spin_setting_row(vbox, _("Corner radius of panel buttons and popups (-1 = theme default, 0 – 24 px):"), -1, 24, 1,
-                         shell->ui_radius, G_CALLBACK(on_ui_radius_spin), shell);
-    GtkWidget *sh = gtk_check_button_new_with_label(_("Shadow under popups and menus"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sh), shell->ui_popup_shadow);
-    g_signal_connect(sh, "toggled", G_CALLBACK(on_ui_shadow_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), sh, FALSE, FALSE, 0);
-    add_spin_setting_row(vbox, _("Popup border width (-1 = theme default, 0 – 4 px):"), -1, 4, 1,
-                         shell->ui_border_w, G_CALLBACK(on_ui_border_w_spin), shell);
+    add_spin_setting_row(vbox, _("Panel button corner radius (-1 = theme default, 0 – 14 px):"), -1, 14, 1,
+                         shell->ui_btn_radius, G_CALLBACK(on_ui_btn_radius_spin), shell);
 
+
+}
+
+/* Every dock control. Both styles get their own copy and their own stored
+   values; only the macOS dock gets magnification and the floating gap. */
+static void build_dock_page(GtkWidget *vbox_dock, GtkWidget *vbox_apps,
+                            UltimateShell *shell, gboolean mac) {
+    GtkWidget *dpos_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(dpos_hbox), gtk_label_new(_("Dock Screen Position:")), FALSE, FALSE, 0);
+    GtkWidget *combo_dpos = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Bottom of Screen"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Left of Screen"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Right of Screen"));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dpos), (gint) shell->dock_pos);
+    g_signal_connect(combo_dpos, "changed", G_CALLBACK(on_dock_pos_changed), shell);
+    gtk_box_pack_end(GTK_BOX(dpos_hbox), combo_dpos, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_dock), dpos_hbox, FALSE, FALSE, 0);
+
+    GtkWidget *dhide_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(dhide_hbox), gtk_label_new(_("Dock Auto-Hide Behavior:")), FALSE, FALSE, 0);
+    GtkWidget *combo_dhide = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Always Visible (Reserves Screen Space / Never Covered)"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Intelligent Auto-Hide (Hide When Overlapped)"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Always Auto-Hide (Show on Edge Hover)"));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dhide), (gint)shell->dock_autohide);
+    g_signal_connect(combo_dhide, "changed", G_CALLBACK(on_dock_hide_changed), shell);
+    gtk_box_pack_end(GTK_BOX(dhide_hbox), combo_dhide, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_dock), dhide_hbox, FALSE, FALSE, 0);
+
+    add_spin_setting_row(vbox_dock, _("Dock Auto-Hide Delay (1 – 60 sec):"), 1, 60, 1,
+                         shell->dock_hide_delay_sec, G_CALLBACK(on_dock_hide_delay_spin), shell);
+
+    /* The Ubuntu dock is three looks in one, and each owns what sits under it.
+       Panel needs a horizontal bar, so it is offered only at the bottom. */
+    GtkWidget *shelf_box = NULL;
+    if (!mac) {
+        const gboolean at_bottom = (shell->dock_pos == DOCK_POS_BOTTOM);
+        gint mode = CLAMP(shell->dock_ubu_mode, 0, 2);
+        if (mode == 2 && !at_bottom) mode = 0;     /* it cannot be a panel on its side */
+
+        GtkWidget *mhdr = gtk_label_new(NULL);
+        gtk_label_set_markup(GTK_LABEL(mhdr), _("<b>How the Ubuntu dock behaves</b>"));
+        gtk_widget_set_halign(mhdr, GTK_ALIGN_START);
+        gtk_box_pack_start(GTK_BOX(vbox_dock), mhdr, FALSE, FALSE, 0);
+
+        GtkWidget *r_strip = gtk_radio_button_new_with_label(NULL, _("Ubuntu strip (full length, flat edge)"));
+        GtkWidget *r_dock  = gtk_radio_button_new_with_label_from_widget(
+            GTK_RADIO_BUTTON(r_strip), _("Treat as a macOS dock (floating shelf)"));
+        GtkWidget *r_panel = gtk_radio_button_new_with_label_from_widget(
+            GTK_RADIO_BUTTON(r_strip), _("Treat as a panel (full length / docked)"));
+        gtk_widget_set_sensitive(r_panel, at_bottom);
+        if (!at_bottom)
+            gtk_widget_set_tooltip_text(r_panel,
+                _("Only at the bottom of the screen: the panel's items need a horizontal bar."));
+
+        g_object_set_data(G_OBJECT(r_strip), "ubu-mode", GINT_TO_POINTER(0));
+        g_object_set_data(G_OBJECT(r_dock),  "ubu-mode", GINT_TO_POINTER(1));
+        g_object_set_data(G_OBJECT(r_panel), "ubu-mode", GINT_TO_POINTER(2));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mode == 1 ? r_dock :
+                                                       mode == 2 ? r_panel : r_strip), TRUE);
+        GtkWidget *radios[] = { r_strip, r_dock, r_panel };
+        for (guint i = 0; i < G_N_ELEMENTS(radios); i++) {
+            g_signal_connect(radios[i], "toggled", G_CALLBACK(on_dock_ubu_mode_toggled), shell);
+            gtk_box_pack_start(GTK_BOX(vbox_dock), radios[i], FALSE, FALSE, 0);
+        }
+
+        /* the shelf's own trim: nothing to outline on a full-length bar */
+        shelf_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+        gtk_widget_set_margin_start(shelf_box, 18);
+        /* a border outlines a floating shelf; a full-length bar has none */
+        gtk_widget_set_sensitive(shelf_box, mode == 1 || (mode == 2 && !shell->dock_full_width));
+        gtk_box_pack_start(GTK_BOX(vbox_dock), shelf_box, FALSE, FALSE, 0);
+
+        GtkWidget *fl_chk = gtk_check_button_new_with_label(_("Full length"));
+        gtk_widget_set_margin_start(fl_chk, 18);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(fl_chk), shell->dock_full_width);
+        gtk_widget_set_sensitive(fl_chk, mode == 2);
+        g_signal_connect(fl_chk, "toggled", G_CALLBACK(on_dock_full_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_dock), fl_chk, FALSE, FALSE, 0);
+
+        GtkWidget *pw_chk = gtk_check_button_new_with_label(_("Use panel widgets"));
+        gtk_widget_set_margin_start(pw_chk, 18);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(pw_chk), shell->dock_use_panel_widgets);
+        gtk_widget_set_sensitive(pw_chk, mode == 2);
+        g_signal_connect(pw_chk, "toggled", G_CALLBACK(on_dock_panel_widgets_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_dock), pw_chk, FALSE, FALSE, 0);
+    }
+    GtkWidget *trim_box = shelf_box ? shelf_box : vbox_dock;
+
+    GtkWidget *dtip_chk = gtk_check_button_new_with_label(_("Show App Title Pill on Dock Hover"));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(dtip_chk), shell->dock_show_tooltips);
+    g_signal_connect(dtip_chk, "toggled", G_CALLBACK(on_dock_tooltips_toggled), shell);
+    gtk_box_pack_start(GTK_BOX(vbox_apps), dtip_chk, FALSE, FALSE, 0);
+
+    add_spin_setting_row(vbox_apps, _("Dock Icon Size (24 – 64 px):"), 24, 64, 2,
+                         shell->dock_icon_size, G_CALLBACK(on_dock_size_spin), shell);
+    add_spin_setting_row(vbox_dock, _("Dock Background Opacity (10 – 100 %):"), 10, 100, 5,
+                         shell->dock_opacity, G_CALLBACK(on_dock_opacity_spin), shell);
+    add_spin_setting_row(trim_box, _("Dock Border Thickness (0 – 8 px):"), 0, 8, 1,
+                         shell->dock_border_w, G_CALLBACK(on_dock_border_w_spin), shell);
+
+    GtkWidget *dbc_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    GtkWidget *dbc_lbl = gtk_label_new(_("Dock Border Color:"));
+    gtk_widget_set_halign(dbc_lbl, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(dbc_hbox), dbc_lbl, TRUE, TRUE, 0);
+    GdkRGBA init_dbc = { 0.22, 0.58, 1.0, 1.0 };
+    if (shell->dock_border_color) gdk_rgba_parse(&init_dbc, shell->dock_border_color);
+    GtkWidget *dbc_btn = gtk_color_button_new_with_rgba(&init_dbc);
+    g_signal_connect(dbc_btn, "color-set", G_CALLBACK(on_dock_border_color_set), shell);
+    gtk_box_pack_end(GTK_BOX(dbc_hbox), dbc_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(trim_box), dbc_hbox, FALSE, FALSE, 0);
+
+    add_spin_setting_row(trim_box, _("Dock Border Opacity (0 – 100 %):"), 0, 100, 5,
+                         shell->dock_border_opacity, G_CALLBACK(on_dock_border_opacity_spin), shell);
+    add_spin_setting_row(trim_box, _("Dock Rounded Border Radius (0 – 32 px):"), 0, 32, 2,
+                         shell->dock_radius_val, G_CALLBACK(on_dock_radius_spin), shell);
+    add_spin_setting_row(vbox_apps, _("Dock Horizontal Icon Padding (0 – 32 px):"), 0, 32, 2,
+                         shell->dock_pad_h, G_CALLBACK(on_dock_pad_h_spin), shell);
+    add_spin_setting_row(vbox_apps, _("Dock Vertical Icon Padding (0 – 20 px):"), 0, 20, 1,
+                         shell->dock_pad_v, G_CALLBACK(on_dock_pad_v_spin), shell);
+    if (mac) {
+        add_spin_setting_row(vbox_apps, _("Dock Icon Peak Zoom Scale (115 – 200 %):"), 115, 200, 5,
+                             shell->dock_zoom_scale, G_CALLBACK(on_dock_zoom_scale_spin), shell);
+        add_spin_setting_row(vbox_dock, _("Dock Distance from Screen Edge (0 – 64 px):"), 0, 64, 1,
+                             shell->dock_edge_dist, G_CALLBACK(on_dock_edge_dist_spin), shell);
+
+        GtkWidget *mag_chk = gtk_check_button_new_with_label(_("Enable Dock Icon Magnification on Hover"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mag_chk), shell->dock_magnify);
+        g_signal_connect(mag_chk, "toggled", G_CALLBACK(on_dock_mag_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_apps), mag_chk, FALSE, FALSE, 0);
+
+        GtkWidget *full_chk = gtk_check_button_new_with_label(_("Expand Dock to Full Screen Width (Panel Mode)"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(full_chk), shell->dock_full_width);
+        g_signal_connect(full_chk, "toggled", G_CALLBACK(on_dock_full_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_dock), full_chk, FALSE, FALSE, 0);
+
+    } else {
+        /* The previews are the Ubuntu dock's, but their switch lives on the
+           Taskbar page, which the macOS layout never shows - so the dock had
+           no way to turn them off. Same value, reachable from here too. */
+        GtkWidget *prev_chk = gtk_check_button_new_with_label(
+            _("Show Window Thumbnail Previews on Hover"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(prev_chk), shell->show_thumbnails);
+        g_signal_connect(prev_chk, "toggled", G_CALLBACK(on_thumbnails_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_apps), prev_chk, FALSE, FALSE, 0);
+    }
+}
+
+/* Both dock pages are built from the shell's live dock fields, and those hold
+   whichever style is active - so after a switch the pages still show the style
+   you left. Rather than refilling control by control (which quietly stopped
+   working once, and has to be extended for every setting added since), throw
+   the pages away and build them again from the values just loaded. The page
+   you can reach is the active one, so it is the one that comes out right. */
+static void dock_pages_rebuild(GtkWidget *style_combo, UltimateShell *shell) {
+    if (!GTK_IS_WIDGET(style_combo) || shell == NULL) return;
+    GtkWidget *dm = g_object_get_data(G_OBJECT(style_combo), "box-dock-mac");
+    GtkWidget *du = g_object_get_data(G_OBJECT(style_combo), "box-dock-ubu");
+    GtkWidget *am = g_object_get_data(G_OBJECT(style_combo), "box-apps-mac");
+    GtkWidget *au = g_object_get_data(G_OBJECT(style_combo), "box-apps-ubu");
+    if (!GTK_IS_CONTAINER(dm) || !GTK_IS_CONTAINER(du) ||
+        !GTK_IS_CONTAINER(am) || !GTK_IS_CONTAINER(au)) return;
+
+    GtkWidget *boxes[] = { dm, du, am, au };
+    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++) {    /* handlers go with them */
+        GList *kids = gtk_container_get_children(GTK_CONTAINER(boxes[i]));
+        for (GList *l = kids; l != NULL; l = l->next)
+            gtk_widget_destroy(GTK_WIDGET(l->data));
+        g_list_free(kids);
+    }
+
+    build_dock_page(dm, am, shell, TRUE);
+    build_dock_page(du, au, shell, FALSE);
+    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++)
+        gtk_widget_show_all(boxes[i]);
+}
+
+/* Panel-wide looks: pulled out of General, they belong to the Panel group. */
+static void build_panel_appearance(GtkWidget *vbox, UltimateShell *shell) {
+    GtkWidget *hd = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Appearance &amp; Window Behaviour</b>"));
+    gtk_widget_set_halign(hd, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
+
+    add_spin_setting_row(vbox, _("Panel opacity (10 – 100 %):"), 10, 100, 5,
+                         CLAMP(shell->panel_opacity, 10, 100), G_CALLBACK(on_bar_opacity_spin), shell);
     GtkWidget *fl = gtk_check_button_new_with_label(_("Hide the panel's own frame (removes the edge line, needed for rounded corners)"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(fl), shell->ui_panel_frameless);
     g_signal_connect(fl, "toggled", G_CALLBACK(on_panel_frameless_toggled), shell);
@@ -4813,31 +6455,1506 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wfill), shell->wm_fill_maximized);
     g_signal_connect(wfill, "toggled", G_CALLBACK(on_wm_fill_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox), wfill, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    hd = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Size &amp; Length</b>"));
+    gtk_widget_set_halign(hd, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
+
     add_spin_setting_row(vbox, _("Top bar height, macOS layout (22 – 48 px):"), 22, 48, 1,
                          shell->mac_panel_size, G_CALLBACK(on_topbar_height_spin), shell);
     add_spin_setting_row(vbox, _("Taskbar height, Windows layout (32 – 64 px):"), 32, 64, 1,
                          shell->win_panel_size, G_CALLBACK(on_taskbar_height_spin), shell);
-    GtkWidget *length_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *length_label = gtk_label_new(_("Panel length (%):"));
-    gtk_widget_set_halign(length_label, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(length_row), length_label, TRUE, TRUE, 0);
-    GtkWidget *length_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 10, 100, 1);
-    gtk_scale_set_digits(GTK_SCALE(length_scale), 0);
-    gtk_scale_set_draw_value(GTK_SCALE(length_scale), TRUE);
-    g_signal_connect(length_scale, "format-value", G_CALLBACK(on_panel_length_format), NULL);
-    gtk_scale_add_mark(GTK_SCALE(length_scale), 10, GTK_POS_BOTTOM, NULL);
-    gtk_scale_add_mark(GTK_SCALE(length_scale), 50, GTK_POS_BOTTOM, NULL);
-    gtk_scale_add_mark(GTK_SCALE(length_scale), 100, GTK_POS_BOTTOM, NULL);
-    gtk_range_set_value(GTK_RANGE(length_scale), CLAMP(shell->panel_length, 10, 100));
-    gtk_widget_set_size_request(length_scale, 200, -1);
-    gtk_widget_set_tooltip_text(length_scale, _("Set the panel length as a percentage of the screen width. The panel remains centered."));
-    g_signal_connect(length_scale, "value-changed", G_CALLBACK(on_panel_length_changed), shell);
-    gtk_box_pack_end(GTK_BOX(length_row), length_scale, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), length_row, FALSE, FALSE, 0);
-
 }
 
 /* ---- Page builder ---- */
+/* =========================================================================
+ * Shell Settings - four columns
+ *   1. targets   : General / the three panels / the two docks / Native Plugins
+ *   2. items     : what the selected target can hold (ticked = placed)
+ *   3. sections  : Left / Centre / Right for the selected panel
+ *   4. properties: placement of the selected item, then its own settings page
+ * ========================================================================= */
+
+typedef enum {
+    SS_TARGET_GENERAL = 0,
+    SS_TARGET_ITEMS,
+    SS_TARGET_PANELGRP,     /* the "Panel" heading: what all panels share */
+    SS_TARGET_PANEL,
+    SS_TARGET_DOCKGRP,      /* the "Dock" heading: what both docks share  */
+    SS_TARGET_DOCK,
+    SS_TARGET_NATIVE,
+    SS_TARGET_ABOUT
+} SsTargetKind;
+
+typedef struct {
+    UltimateShell   *shell;
+    GtkWidget       *targets;                   /* column 1, top */
+    GtkWidget       *natives;                   /* column 1, scrolling list */
+    GtkWidget       *extras;                    /* column 1, pinned to the bottom */
+    GtkWidget       *native_title, *native_sub, *native_cfg, *native_add, *native_rm, *native_icon_spin, *native_pad_spin;
+    gchar           *sel_native;
+    GtkWidget       *items;                     /* column 2 */
+    GtkWidget       *items_note;
+    GtkWidget       *sect[SHELL_SEC_COUNT];     /* column 3 */
+    GtkWidget       *sect_wrap[SHELL_SEC_COUNT];
+    GtkWidget       *sect_cap[SHELL_SEC_COUNT];
+    GtkWidget       *sect_note;
+    GtkWidget       *move_box;
+    GtkWidget       *stack;                     /* column 4 pages */
+    GtkWidget       *prop_frame, *prop_title, *prop_where, *layout_bar;
+    GtkWidget       *expand_chk, *pad_spin;
+    SsTargetKind     kind;
+    ShellArrangement arr;
+    gchar           *sel_id;                    /* slot shown in column 4 */
+    gboolean         updating;
+} SsUI;
+
+static UltimateShell *g_ssui_shell = NULL;
+static SsUI          *g_ssui       = NULL;
+static GHashTable    *g_native_names = NULL;    /* module -> display name */
+static GHashTable    *g_native_multi = NULL;    /* base module -> TRUE if X-XFCE-Unique=FALSE */
+
+static const gchar *ssui_native_label(const gchar *module) {
+    if (module == NULL) return NULL;
+    const gchar *hash = strchr(module, '#');
+    if (hash != NULL) {
+        static gchar bufs[4][128];
+        static gint bi = 0;
+        bi = (bi + 1) & 3;
+        gchar *base = g_strndup(module, (gsize)(hash - module));
+        const gchar *bn = g_native_names ? g_hash_table_lookup(g_native_names, base) : NULL;
+        g_snprintf(bufs[bi], sizeof bufs[0], "%s (%s)", bn ? bn : base, hash + 1);
+        g_free(base);
+        return bufs[bi];
+    }
+    const gchar *n = g_native_names ? g_hash_table_lookup(g_native_names, module) : NULL;
+    return n ? n : module;
+}
+static void ssui_rebuild_items   (SsUI *ui);
+static void ssui_show_children   (GtkWidget *box);
+static gchar *ssui_entry_id      (const gchar *entry, gboolean *out_expand, guint *out_pad);
+static void ssui_rebuild_sections(SsUI *ui);
+static void ssui_commit          (SsUI *ui);
+
+static void ssui_free(gpointer p) {
+    SsUI *ui = p;
+    if (!ui) return;
+    if (g_ssui == ui) g_ssui = NULL;
+    g_free(ui->sel_id);
+    g_free(ui->sel_native);
+    g_free(ui);
+}
+
+/* Which settings page belongs to a built-in. NULL: it has none of its own. */
+static const gchar *ssui_page_for_slot_m(UltimateShell *shell, const gchar *id) {
+    if (id == NULL) return NULL;
+    if (g_strcmp0(id, "start") == 0)
+        return (shell != NULL && shell->mode == LAYOUT_MACOS) ? "applemenu" : "start";
+    if (g_strcmp0(id, "clock")         == 0) return "clock";
+    if (g_strcmp0(id, "systray")       == 0) return "tray";
+    if (g_strcmp0(id, "notifications") == 0) return "notif";
+    if (g_strcmp0(id, "taskbar")       == 0) return "taskbar";
+    if (g_strcmp0(id, "ws-indicator")  == 0) return "workspaces";
+    if (g_strcmp0(id, "ws-view")       == 0) return "wsview";
+    if (g_strcmp0(id, "winck")         == 0) return "winck";
+    if (g_strcmp0(id, "global-menu")   == 0) return "globalmenu";
+    if (g_str_has_prefix(id, SHELL_NATIVE_PREFIX)) return "native";
+    if (g_strcmp0(id, "dock-launchpad") == 0) return "start";
+    if (g_strcmp0(id, "dock-ws-view")   == 0) return "wsview";
+    if (g_strcmp0(id, "dock-trash")     == 0) return "noprops";
+    if (g_strcmp0(id, "dock-apps")      == 0)
+        return (shell != NULL && shell->dock_style == 1) ? "dockappsu" : "dockapps";
+    return NULL;
+}
+
+static const gchar *ssui_page_for_slot(const gchar *id) {
+    return ssui_page_for_slot_m(g_ssui_shell, id);
+}
+
+static gboolean ssui_dock_part_on(UltimateShell *shell, const gchar *id) {
+    if (shell == NULL || id == NULL) return TRUE;
+    if (g_strcmp0(id, "dock-launchpad") == 0) return shell->dock_show_launchpad;
+    if (g_strcmp0(id, "dock-ws-view")   == 0) return shell->ws_view_enabled;
+    if (g_strcmp0(id, "dock-trash")     == 0) return shell->dock_show_trash;
+    if (shell_dock_panel_slot(id)) return shell_dock_hosts_panel_widgets(shell);
+    return TRUE;
+}
+
+static const gchar *ssui_dock_label(const gchar *id) {
+    if (g_strcmp0(id, "dock-launchpad") == 0) return _("Launchpad");
+    if (g_strcmp0(id, "dock-apps")      == 0) return _("Docked Apps");
+    if (g_strcmp0(id, "dock-ws-view")   == 0) return _("Workspace View Button");
+    if (g_strcmp0(id, "dock-trash")     == 0) return _("Trash");
+    return NULL;
+}
+
+/* One widget, two names: Start Menu under Windows, Apple Menu under macOS/GNOME. */
+static const gchar *ssui_slot_label(UltimateShell *shell, const ShellSlot *slot) {
+    if (slot == NULL) return "";
+    if (g_strcmp0(slot->id, "start") == 0 && shell != NULL && shell->mode == LAYOUT_MACOS)
+        return _("Apple Menu");
+    return _(slot->label);
+}
+
+/* Items whose widget is built only when a setting says so: the tick in column 2
+   drives that setting as well as the arrangement. */
+static void ssui_feature_sync(GtkToggleButton *chk, const gchar *id, UltimateShell *shell) {
+    if (id == NULL || shell == NULL) return;
+    if      (g_strcmp0(id, "ws-indicator") == 0) on_ws_enabled_toggled(chk, shell);
+    else if (g_strcmp0(id, "ws-view")      == 0) on_ws_view_enabled_toggled(chk, shell);
+    else if (g_strcmp0(id, "show-desktop") == 0) on_show_desktop_toggled(chk, shell);
+    else if (g_strcmp0(id, "winck")        == 0) on_winck_enabled_toggled(chk, shell);
+}
+
+static gboolean ssui_feature_on(UltimateShell *shell, const gchar *id, gboolean *has_feature) {
+    gboolean known = (g_strcmp0(id, "ws-indicator") == 0 || g_strcmp0(id, "ws-view") == 0 ||
+                      g_strcmp0(id, "show-desktop") == 0 || g_strcmp0(id, "winck") == 0);
+    if (has_feature) *has_feature = known;
+    return shell_slot_enabled(shell, id);
+}
+
+static void ssui_show_page(SsUI *ui, const gchar *name) {
+    if (!ui || !GTK_IS_STACK(ui->stack)) return;
+    if (name == NULL) name = "noprops";
+    GtkWidget *page = gtk_stack_get_child_by_name(GTK_STACK(ui->stack), name);
+    if (page == NULL) return;
+    gtk_stack_set_visible_child(GTK_STACK(ui->stack), page);
+    /* the placement box above already names the item - don't title it twice */
+    GtkWidget *hdr = g_object_get_data(G_OBJECT(page), "page-header");
+    if (GTK_IS_WIDGET(hdr))
+        gtk_widget_set_visible(hdr, !(ui->kind == SS_TARGET_PANEL && ui->sel_id != NULL));
+}
+
+static void ssui_store_arr(UltimateShell *shell, ShellArrangement arr) {
+    if (shell == NULL || shell->channel == NULL) return;
+    for (gint i = 0; i < SHELL_SEC_COUNT; i++)
+        xfconf_channel_set_string(shell->channel, shell_layout_keys[arr][i],
+                                  shell->layout_slots[arr][i] ? shell->layout_slots[arr][i] : "");
+}
+
+/* ---------------- column 3: one row per placed built-in ---------------- */
+
+static GtkWidget *ssui_section_row(const gchar *id, gboolean expand, guint pad) {
+    const ShellSlot *slot = shell_slot_by_id(id);
+    const gchar *dock_lbl = ssui_dock_label(id);
+    if (g_str_has_prefix(id, SHELL_NATIVE_PREFIX))
+        dock_lbl = ssui_native_label(id + strlen(SHELL_NATIVE_PREFIX));
+    GtkWidget *row = gtk_list_box_row_new();
+    GtkWidget *hb  = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *gr  = gtk_label_new("\xe2\x89\xa1");
+    gtk_style_context_add_class(gtk_widget_get_style_context(gr), "dim-label");
+    GtkWidget *lbl = gtk_label_new(slot ? ssui_slot_label(g_ssui_shell, slot)
+                                        : (dock_lbl ? dock_lbl : id));
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_halign(lbl, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(hb), gr, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), lbl, TRUE, TRUE, 0);
+    g_object_set(hb, "margin", 4, NULL);
+    gtk_container_add(GTK_CONTAINER(row), hb);
+    g_object_set_data_full(G_OBJECT(row), "slot-id", g_strdup(id), g_free);
+    g_object_set_data(G_OBJECT(row), "slot-expand", GINT_TO_POINTER(expand ? 1 : 0));
+    g_object_set_data(G_OBJECT(row), "slot-pad", GINT_TO_POINTER((gint) pad));
+    return row;
+}
+
+static gint ssui_selected_section(SsUI *ui, GtkListBoxRow **out_row) {
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        GtkListBoxRow *r = gtk_list_box_get_selected_row(GTK_LIST_BOX(ui->sect[sec]));
+        if (r != NULL) { if (out_row) *out_row = r; return sec; }
+    }
+    if (out_row) *out_row = NULL;
+    return -1;
+}
+
+static void ssui_update_props(SsUI *ui) {
+    GtkListBoxRow *row = NULL;
+    gint sec = ssui_selected_section(ui, &row);
+    const ShellSlot *slot = (ui->sel_id != NULL) ? shell_slot_by_id(ui->sel_id) : NULL;
+
+    const gchar *title = slot ? ssui_slot_label(ui->shell, slot)
+                       : (ui->sel_id && g_str_has_prefix(ui->sel_id, SHELL_NATIVE_PREFIX))
+                         ? ssui_native_label(ui->sel_id + strlen(SHELL_NATIVE_PREFIX))
+                         : _("Nothing selected");
+    gtk_label_set_text(GTK_LABEL(ui->prop_title), title);
+    if (sec >= 0 && row != NULL) {
+        const gchar *where = (sec == SHELL_SEC_LEFT)   ? _("Left section")
+                           : (sec == SHELL_SEC_CENTER) ? _("Centre section")
+                                                       : _("Right section");
+        gchar *t = g_strdup_printf(_("%s, position %d"), where, gtk_list_box_row_get_index(row) + 1);
+        gtk_label_set_text(GTK_LABEL(ui->prop_where), t);
+        g_free(t);
+        ui->updating = TRUE;
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->expand_chk),
+            GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-expand")) != 0);
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->pad_spin),
+            GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-pad")));
+        ui->updating = FALSE;
+        gtk_widget_set_sensitive(ui->expand_chk, TRUE);
+        gtk_widget_set_sensitive(ui->pad_spin, TRUE);
+        gtk_widget_set_sensitive(ui->move_box, TRUE);
+    } else {
+        gtk_label_set_text(GTK_LABEL(ui->prop_where),
+            slot ? _("Not placed in this panel") : "");
+        gtk_widget_set_sensitive(ui->expand_chk, FALSE);
+        gtk_widget_set_sensitive(ui->pad_spin, FALSE);
+        gtk_widget_set_sensitive(ui->move_box, FALSE);
+    }
+    gtk_widget_set_visible(ui->prop_frame, ui->kind == SS_TARGET_PANEL);
+    if (GTK_IS_WIDGET(ui->layout_bar)) {
+        ssui_show_children(ui->layout_bar);
+        gtk_widget_set_visible(ui->layout_bar, ui->kind == SS_TARGET_PANEL);
+    }
+}
+
+static void ssui_show_native(SsUI *ui, const gchar *module, const gchar *name);
+
+static void ssui_set_selection(SsUI *ui, const gchar *id) {
+    if (ui->sel_id != id) {
+        g_free(ui->sel_id);
+        ui->sel_id = g_strdup(id);
+    }
+    ssui_update_props(ui);
+    if (id != NULL && g_str_has_prefix(id, SHELL_NATIVE_PREFIX)) {
+        const gchar *mod = id + strlen(SHELL_NATIVE_PREFIX);
+        g_free(ui->sel_native);
+        ui->sel_native = g_strdup(mod);
+        ssui_show_native(ui, mod, ssui_native_label(mod));
+        return;
+    }
+    ssui_show_page(ui, ssui_page_for_slot(id));
+}
+
+static void on_ssui_section_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
+    if (ui->updating || row == NULL) return;
+    ui->updating = TRUE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++)
+        if (GTK_LIST_BOX(ui->sect[sec]) != box) gtk_list_box_unselect_all(GTK_LIST_BOX(ui->sect[sec]));
+    ui->updating = FALSE;
+    ssui_set_selection(ui, g_object_get_data(G_OBJECT(row), "slot-id"));
+}
+
+/* Read the three lists back into the model, store, apply. */
+/* Column 3 hides entries whose feature is off, and a commit rebuilds the
+   arrangement from what column 3 shows - so those entries have to be put back,
+   where they were, or switching the feature on again would find them gone. */
+static gchar *ssui_merge_hidden(const gchar *old_str, const gchar *built,
+                                UltimateShell *shell, gboolean dock)
+{
+    if (old_str == NULL || old_str[0] == '\0') return g_strdup(built ? built : "");
+
+    GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+    gchar **nw = g_strsplit(built ? built : "", ";", -1);
+    for (gint i = 0; nw[i] != NULL; i++)
+        if (nw[i][0] != '\0') g_ptr_array_add(out, g_strdup(nw[i]));
+    g_strfreev(nw);
+
+    gchar **od = g_strsplit(old_str, ";", -1);
+    for (gint i = 0; od[i] != NULL; i++) {
+        if (od[i][0] == '\0') continue;
+        gchar *eid = ssui_entry_id(od[i], NULL, NULL);
+        gboolean shown = dock ? ssui_dock_part_on(shell, eid) : shell_slot_enabled(shell, eid);
+        if (!shown) g_ptr_array_insert(out, MIN(i, (gint) out->len), g_strdup(od[i]));
+        g_free(eid);
+    }
+    g_strfreev(od);
+
+    GString *res = g_string_new(NULL);
+    for (guint i = 0; i < out->len; i++) {
+        if (res->len > 0) g_string_append_c(res, ';');
+        g_string_append(res, g_ptr_array_index(out, i));
+    }
+    g_ptr_array_free(out, TRUE);
+    return g_string_free(res, FALSE);
+}
+
+static void ssui_commit(SsUI *ui) {
+    if (ui->updating) return;
+    UltimateShell *shell = ui->shell;
+
+    if (ui->kind == SS_TARGET_DOCK) {
+        for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+            GString *out = g_string_new(NULL);
+            GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->sect[sec]));
+            for (GList *l = rows; l != NULL; l = l->next) {
+                const gchar *id = g_object_get_data(G_OBJECT(l->data), "slot-id");
+                if (id == NULL) continue;
+                if (out->len > 0) g_string_append_c(out, ';');
+                g_string_append(out, id);
+            }
+            g_list_free(rows);
+            gchar *built = g_string_free(out, FALSE);
+            gchar *merged = ssui_merge_hidden(shell->dock_slots[sec], built, shell, TRUE);
+            g_free(built);
+            g_free(shell->dock_slots[sec]);
+            shell->dock_slots[sec] = merged;
+        }
+        /* the full pass, not just the ordering: it also recomputes the room at
+           each end of the strip, which a bare reorder would leave on whichever
+           items used to be first and last */
+        dock_window_apply_settings(shell);
+        save_settings_to_xfconf(shell);
+        return;
+    }
+    if (ui->kind != SS_TARGET_PANEL) return;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        GString *out = g_string_new(NULL);
+        GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->sect[sec]));
+        for (GList *l = rows; l != NULL; l = l->next) {
+            GObject *row = G_OBJECT(l->data);
+            const gchar *id = g_object_get_data(row, "slot-id");
+            if (id == NULL) continue;
+            if (out->len > 0) g_string_append_c(out, ';');
+            g_string_append_printf(out, "%s:%d:%u", id,
+                GPOINTER_TO_INT(g_object_get_data(row, "slot-expand")) ? 1 : 0,
+                (guint) GPOINTER_TO_INT(g_object_get_data(row, "slot-pad")));
+        }
+        g_list_free(rows);
+        gchar *built = g_string_free(out, FALSE);
+        gchar *merged = ssui_merge_hidden(shell->layout_slots[ui->arr][sec], built, shell, FALSE);
+        g_free(built);
+        g_free(shell->layout_slots[ui->arr][sec]);
+        shell->layout_slots[ui->arr][sec] = merged;
+    }
+    ssui_store_arr(shell, ui->arr);
+    if (ui->arr == shell_arrangement(shell)) {
+        shell->layout_model = TRUE;
+        shell_layout_apply_model(shell);
+        ssui_sync_visibility(shell, ui->arr);
+    }
+}
+
+static void ssui_move(SsUI *ui, gint dsec, gint dpos) {
+    GtkListBoxRow *row = NULL;
+    gint sec = ssui_selected_section(ui, &row);
+    if (sec < 0 || row == NULL) return;
+    gint idx  = gtk_list_box_row_get_index(row);
+    gint nsec = CLAMP(sec + dsec, 0, SHELL_SEC_COUNT - 1);
+    gint npos = (dsec != 0) ? -1 : idx + dpos;
+    if (dsec == 0 && npos < 0) return;
+    if (dsec == 0 && npos == idx) return;
+
+    gchar   *id     = g_strdup(g_object_get_data(G_OBJECT(row), "slot-id"));
+    gboolean expand = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-expand")) != 0;
+    guint    pad    = (guint) GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-pad"));
+
+    ui->updating = TRUE;
+    gtk_widget_destroy(GTK_WIDGET(row));
+    GtkWidget *nrow = ssui_section_row(id, expand, pad);
+    gtk_list_box_insert(GTK_LIST_BOX(ui->sect[nsec]), nrow, npos);
+    gtk_widget_show_all(nrow);
+    gtk_list_box_select_row(GTK_LIST_BOX(ui->sect[nsec]), GTK_LIST_BOX_ROW(nrow));
+    ui->updating = FALSE;
+
+    ssui_commit(ui);
+    ssui_set_selection(ui, id);
+    g_free(id);
+}
+
+static void on_ssui_move_left  (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui, -1,  0); }
+static void on_ssui_move_right (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui, +1,  0); }
+static void on_ssui_move_up    (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui,  0, -1); }
+static void on_ssui_move_down  (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui,  0, +1); }
+
+static void on_ssui_expand_toggled(GtkToggleButton *t, SsUI *ui) {
+    if (ui->updating) return;
+    GtkListBoxRow *row = NULL;
+    if (ssui_selected_section(ui, &row) < 0 || row == NULL) return;
+    g_object_set_data(G_OBJECT(row), "slot-expand",
+                      GINT_TO_POINTER(gtk_toggle_button_get_active(t) ? 1 : 0));
+    ssui_commit(ui);
+}
+
+static void on_ssui_pad_changed(GtkSpinButton *s, SsUI *ui) {
+    if (ui->updating) return;
+    GtkListBoxRow *row = NULL;
+    if (ssui_selected_section(ui, &row) < 0 || row == NULL) return;
+    g_object_set_data(G_OBJECT(row), "slot-pad",
+                      GINT_TO_POINTER(gtk_spin_button_get_value_as_int(s)));
+    ssui_commit(ui);
+}
+
+/* ---------------- native xfce4-panel plugins ---------------- */
+
+#define SS_NATIVE_KEY "/plugins/ultimateshell/native_plugins"
+
+typedef struct { gchar *module; gchar *name; gboolean multi; } SsNative;
+
+static void ss_native_free(gpointer p) {
+    SsNative *n = p;
+    if (!n) return;
+    g_free(n->module); g_free(n->name); g_free(n);
+}
+
+static gint ss_native_cmp(gconstpointer a, gconstpointer b) {
+    return g_utf8_collate(((const SsNative *) a)->name, ((const SsNative *) b)->name);
+}
+
+/* Every .desktop in the panel's plugin directories that names a module. */
+static GList *ss_native_scan(void) {
+    GList *out = NULL;
+    GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
+    const gchar * const *sys = g_get_system_data_dirs();
+    GPtrArray *dirs = g_ptr_array_new_with_free_func(g_free);
+    for (gint i = 0; sys != NULL && sys[i] != NULL; i++)
+        g_ptr_array_add(dirs, g_build_filename(sys[i], "xfce4", "panel", "plugins", NULL));
+    g_ptr_array_add(dirs, g_build_filename("/usr/share", "xfce4", "panel", "plugins", NULL));
+
+    for (guint d = 0; d < dirs->len; d++) {
+        GDir *dir = g_dir_open(g_ptr_array_index(dirs, d), 0, NULL);
+        if (dir == NULL) continue;
+        const gchar *ent;
+        while ((ent = g_dir_read_name(dir)) != NULL) {
+            if (!g_str_has_suffix(ent, ".desktop")) continue;
+            gchar *path = g_build_filename(g_ptr_array_index(dirs, d), ent, NULL);
+            GKeyFile *kf = g_key_file_new();
+            if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL)) {
+                gchar *mod = g_key_file_get_string(kf, "Xfce Panel", "X-XFCE-Module", NULL);
+                if (mod != NULL && mod[0] != '\0' && g_strcmp0(mod, "ultimateshell") != 0 &&
+                    !g_hash_table_contains(seen, mod)) {
+                    gchar *name = g_key_file_get_locale_string(kf, "Xfce Panel", "Name", NULL, NULL);
+                    SsNative *n = g_new0(SsNative, 1);
+                    n->module = mod;
+                    n->name   = (name && name[0]) ? name : g_strdup(mod);
+                    n->multi  = (!g_key_file_has_key(kf, "Xfce Panel", "X-XFCE-Unique", NULL) ||
+                                 !g_key_file_get_boolean(kf, "Xfce Panel", "X-XFCE-Unique", NULL));
+                    if (n->name != name) g_free(name);
+                    g_hash_table_add(seen, n->module);
+                    out = g_list_prepend(out, n);
+                    mod = NULL;
+                }
+                g_free(mod);
+            }
+            g_key_file_free(kf);
+            g_free(path);
+        }
+        g_dir_close(dir);
+    }
+    g_ptr_array_free(dirs, TRUE);
+    g_hash_table_destroy(seen);
+    return g_list_sort(out, ss_native_cmp);
+}
+
+static gboolean ss_native_is_on(UltimateShell *shell, const gchar *module) {
+    if (shell == NULL || shell->channel == NULL) return FALSE;
+    gchar **on = xfconf_channel_get_string_list(shell->channel, SS_NATIVE_KEY);
+    gboolean hit = FALSE;
+    for (gint i = 0; on != NULL && on[i] != NULL && !hit; i++)
+        hit = (g_strcmp0(on[i], module) == 0);
+    g_strfreev(on);
+    return hit;
+}
+
+static void ss_native_set(UltimateShell *shell, const gchar *module, gboolean enable) {
+    if (shell == NULL || shell->channel == NULL) return;
+    gchar **on = xfconf_channel_get_string_list(shell->channel, SS_NATIVE_KEY);
+    GPtrArray *keep = g_ptr_array_new_with_free_func(g_free);
+    for (gint i = 0; on != NULL && on[i] != NULL; i++)
+        if (g_strcmp0(on[i], module) != 0) g_ptr_array_add(keep, g_strdup(on[i]));
+    g_strfreev(on);
+    if (enable) g_ptr_array_add(keep, g_strdup(module));
+    g_ptr_array_add(keep, NULL);
+    xfconf_channel_set_string_list(shell->channel, SS_NATIVE_KEY, (const gchar **) keep->pdata);
+    g_ptr_array_free(keep, TRUE);
+}
+
+/* A row whose tick box is the only thing that places or removes the item:
+   clicking the name just selects the row and shows its settings. */
+static GtkWidget *ssui_check_row(const gchar *label, gboolean active, GtkWidget **out_chk) {
+    GtkWidget *row = gtk_list_box_row_new();
+    GtkWidget *hb  = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *chk = gtk_check_button_new();
+    GtkWidget *lbl = gtk_label_new(label);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), active);
+    gtk_widget_set_valign(chk, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(lbl, GTK_ALIGN_START);
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+    g_object_set(hb, "margin", 4, NULL);
+    gtk_box_pack_start(GTK_BOX(hb), chk, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), lbl, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(row), hb);
+    if (out_chk) *out_chk = chk;
+    return row;
+}
+
+/* ---------------- column 2: what this target can hold ---------------- */
+
+static void on_ssui_item_toggled(GtkToggleButton *chk, SsUI *ui) {
+    if (ui->updating || ui->kind != SS_TARGET_PANEL) return;
+    const gchar *id = g_object_get_data(G_OBJECT(chk), "slot-id");
+    if (id == NULL) return;
+
+    if (gtk_toggle_button_get_active(chk)) {
+        /* place it at the end of the section the preset would use, else right */
+        gint sec = SHELL_SEC_RIGHT;
+        const ShellSlot *slot = shell_slot_by_id(id);
+        if (slot != NULL && (g_strcmp0(id, "start") == 0 || g_strcmp0(id, "taskbar") == 0 ||
+                             g_strcmp0(id, "mac-controls") == 0 || g_strcmp0(id, "global-menu") == 0 ||
+                             g_strcmp0(id, "app-title") == 0 || g_strcmp0(id, "winck") == 0))
+            sec = SHELL_SEC_LEFT;
+        GtkWidget *row = ssui_section_row(id, FALSE, 0);
+        gtk_list_box_insert(GTK_LIST_BOX(ui->sect[sec]), row, -1);
+        gtk_widget_show_all(row);
+    } else {
+        for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+            GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->sect[sec]));
+            for (GList *l = rows; l != NULL; l = l->next)
+                if (g_strcmp0(g_object_get_data(G_OBJECT(l->data), "slot-id"), id) == 0)
+                    gtk_widget_destroy(GTK_WIDGET(l->data));
+            g_list_free(rows);
+        }
+    }
+    ssui_feature_sync(chk, id, ui->shell);
+    if (g_str_has_prefix(id, SHELL_NATIVE_PREFIX)) {
+        const gchar *mod = id + strlen(SHELL_NATIVE_PREFIX);
+        if (!gtk_toggle_button_get_active(chk)) {
+            if (strstr(mod, "appmenu") != NULL && ui->arr == SHELL_ARR_MAC)
+                ui->shell->gm_standby = TRUE;
+            shell_hosted_drop(ui->shell, mod);
+        } else if (ui->arr == shell_arrangement(ui->shell)) {
+            shell_hosted_get(ui->shell, mod, TRUE);
+        }
+    }
+    ssui_commit(ui);
+    if (g_strcmp0(id, "global-menu") == 0 && ui->arr == shell_arrangement(ui->shell)) {
+        ui->shell->gm_standby = FALSE;
+        if (gtk_toggle_button_get_active(chk))
+            shell_sync_global_menu_owner(ui->shell);
+        else
+            global_menu_set_enabled(FALSE);
+        ssui_sync_visibility(ui->shell, ui->arr);
+    }
+    ssui_set_selection(ui, id);
+}
+
+static void on_ssui_dock_part_toggled(GtkToggleButton *chk, SsUI *ui) {
+    if (ui->updating) return;
+    GCallback cb = g_object_get_data(G_OBJECT(chk), "part-cb");
+    if (cb != NULL) ((void (*)(GtkToggleButton *, UltimateShell *)) cb)(chk, ui->shell);
+    ssui_rebuild_sections(ui);
+    ssui_update_props(ui);
+}
+
+static void on_ssui_item_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
+    (void)box;
+    if (ui->updating || row == NULL) return;
+    const gchar *id = g_object_get_data(G_OBJECT(row), "slot-id");
+    if (id == NULL) {
+        const gchar *page = g_object_get_data(G_OBJECT(row), "page-id");
+        if (page != NULL) ssui_show_page(ui, page);
+        return;
+    }
+    /* mirror the choice in column 3 when the item is placed */
+    ui->updating = TRUE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->sect[sec]));
+        for (GList *l = rows; l != NULL; l = l->next) {
+            if (g_strcmp0(g_object_get_data(G_OBJECT(l->data), "slot-id"), id) == 0)
+                gtk_list_box_select_row(GTK_LIST_BOX(ui->sect[sec]), GTK_LIST_BOX_ROW(l->data));
+            else if (gtk_list_box_get_selected_row(GTK_LIST_BOX(ui->sect[sec])) == GTK_LIST_BOX_ROW(l->data))
+                gtk_list_box_unselect_all(GTK_LIST_BOX(ui->sect[sec]));
+        }
+        g_list_free(rows);
+    }
+    ui->updating = FALSE;
+    ssui_set_selection(ui, id);
+}
+
+/* Take a hosted plugin out of every panel's arrangement. */
+static void ssui_native_unplace(UltimateShell *shell, const gchar *module) {
+    gchar *want = g_strdup_printf(SHELL_NATIVE_PREFIX "%s", module);
+    for (gint arr = 0; arr < SHELL_ARR_COUNT; arr++) {
+        gboolean touched = FALSE;
+        for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+            const gchar *cur = shell->layout_slots[arr][sec];
+            if (cur == NULL || cur[0] == '\0') continue;
+            GString *out = g_string_new(NULL);
+            gchar **e = g_strsplit(cur, ";", -1);
+            for (gint k = 0; e[k] != NULL; k++) {
+                if (e[k][0] == '\0') continue;
+                gchar *eid = ssui_entry_id(e[k], NULL, NULL);
+                gboolean drop = (g_strcmp0(eid, want) == 0);
+                g_free(eid);
+                if (drop) { touched = TRUE; continue; }
+                if (out->len > 0) g_string_append_c(out, ';');
+                g_string_append(out, e[k]);
+            }
+            g_strfreev(e);
+            g_free(shell->layout_slots[arr][sec]);
+            shell->layout_slots[arr][sec] = g_string_free(out, FALSE);
+        }
+        if (touched) ssui_store_arr(shell, (ShellArrangement) arr);
+    }
+    g_free(want);
+    shell_hosted_drop(shell, module);
+}
+
+static void on_ssui_native_toggled(GtkToggleButton *chk, SsUI *ui) {
+    if (ui->updating) return;
+    const gchar *mod = g_object_get_data(G_OBJECT(chk), "native-module");
+    if (mod == NULL) return;
+
+    gboolean on = gtk_toggle_button_get_active(chk);
+    ss_native_set(ui->shell, mod, on);
+    if (!on) ssui_native_unplace(ui->shell, mod);
+
+    /* column 2 offers it, or stops offering it, straight away. Column 3 only
+       changes when one was taken out of the panels. */
+    ssui_rebuild_items(ui);
+    if (!on) ssui_rebuild_sections(ui);
+    ssui_update_props(ui);
+}
+
+/* show_all() does nothing on a no-show-all widget, so reach its children */
+static void on_ssui_native_configure(GtkButton *b, SsUI *ui) {
+    (void)b;
+    GtkWidget *live = shell_hosted_get(ui->shell, ui->sel_native, FALSE);
+    if (GTK_IS_WIDGET(live)) plugin_host_configure(live);
+}
+
+/* Right-click > Remove on a hosted plugin. The panel's menu only destroys the
+   widget, so the shell takes it out of every arrangement and unticks it too -
+   otherwise the next layout pass, or a panel restart, builds it right back. */
+static void on_hosted_remove_requested(GtkWidget *w, gpointer data) {
+    UltimateShell *shell = data;
+    const gchar *live_id = GTK_IS_WIDGET(w)
+        ? g_object_get_data(G_OBJECT(w), "ult-native-id") : NULL;
+    if (shell == NULL || live_id == NULL) {
+        if (GTK_IS_WIDGET(w)) gtk_widget_destroy(w);
+        return;
+    }
+    gchar   *id    = g_strdup(live_id);       /* the widget owns it and is about to go */
+    gchar   *base  = native_base_module(id);
+    gboolean extra = (strchr(id, '#') != NULL);
+    gint     uid   = plugin_host_unique_id(id);
+
+    ssui_native_unplace(shell, id);           /* out of every arrangement, stored, dropped */
+    ss_native_set(shell, id, FALSE);          /* and unticked in the plugin list */
+
+    /* An extra instance was asked for explicitly, so removing it discards its
+       settings; a plain module keeps its .rc, and re-ticking restores it. */
+    if (extra) {
+        gchar *rc = g_strdup_printf("%s/xfce4/panel/%s-%d.rc",
+                                    g_get_user_config_dir(), base, uid);
+        g_unlink(rc);
+        g_free(rc);
+    }
+
+    /* The settings window rebuilds from the model, so a stale row left showing
+       would write itself back on the next commit. */
+    if (g_ssui != NULL && g_ssui->shell == shell) {
+        ssui_rebuild_items(g_ssui);
+        ssui_rebuild_sections(g_ssui);
+        ssui_update_props(g_ssui);
+    }
+    g_free(base);
+    g_free(id);
+}
+
+static void on_ssui_native_add_clicked(GtkButton *b, SsUI *ui) {
+    (void)b;
+    if (!ui || !ui->shell || !ui->sel_native) return;
+    gchar *base = native_base_module(ui->sel_native);
+    gchar *new_id = NULL;
+    if (!ss_native_is_on(ui->shell, base)) {
+        new_id = g_strdup(base);
+    } else {
+        for (gint idx = 2; idx <= 99; idx++) {
+            gchar *cand = g_strdup_printf("%s#%d", base, idx);
+            if (!ss_native_is_on(ui->shell, cand)) { new_id = cand; break; }
+            g_free(cand);
+        }
+    }
+    g_free(base);
+    if (!new_id) return;
+
+    ss_native_set(ui->shell, new_id, TRUE);
+    g_free(ui->sel_native);
+    ui->sel_native = new_id;
+    ssui_rebuild_items(ui);
+    ssui_show_native(ui, ui->sel_native, ssui_native_label(ui->sel_native));
+}
+
+static void on_ssui_native_rm_clicked(GtkButton *b, SsUI *ui) {
+    (void)b;
+    if (!ui || !ui->shell || !ui->sel_native || strchr(ui->sel_native, '#') == NULL) return;
+    gchar *base = native_base_module(ui->sel_native);
+    ssui_native_unplace(ui->shell, ui->sel_native);
+    ss_native_set(ui->shell, ui->sel_native, FALSE);
+    g_free(ui->sel_native);
+    ui->sel_native = base;
+    ssui_rebuild_items(ui);
+    ssui_rebuild_sections(ui);
+    ssui_update_props(ui);
+    ssui_show_native(ui, ui->sel_native, ssui_native_label(ui->sel_native));
+}
+
+static void on_ssui_native_icon_changed(GtkSpinButton *s, SsUI *ui) {
+    if (!ui || ui->updating || !ui->shell || !ui->shell->channel || !ui->sel_native) return;
+    gint v = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 64);
+    gchar *prop = shell_native_prop("native_icon_sz", ui->sel_native);
+    xfconf_channel_set_int(ui->shell->channel, prop, v);
+    g_free(prop);
+    GtkWidget *live = shell_hosted_get(ui->shell, ui->sel_native, FALSE);
+    if (GTK_IS_WIDGET(live)) shell_hosted_sync_geometry(ui->shell, live);
+}
+
+static void on_ssui_native_pad_changed(GtkSpinButton *s, SsUI *ui) {
+    if (!ui || ui->updating || !ui->shell || !ui->shell->channel || !ui->sel_native) return;
+    gint v = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 24);
+    gchar *prop = shell_native_prop("native_icon_pad", ui->sel_native);
+    xfconf_channel_set_int(ui->shell->channel, prop, v);
+    g_free(prop);
+    GtkWidget *live = shell_hosted_get(ui->shell, ui->sel_native, FALSE);
+    if (GTK_IS_WIDGET(live)) shell_hosted_sync_geometry(ui->shell, live);
+}
+
+static void ssui_show_children(GtkWidget *box) {
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(box));
+    for (GList *l = kids; l != NULL; l = l->next) gtk_widget_show_all(GTK_WIDGET(l->data));
+    g_list_free(kids);
+}
+
+static void ssui_clear_list(GtkWidget *list) {
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(list));
+    for (GList *l = rows; l != NULL; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
+    g_list_free(rows);
+}
+
+/* An entry is "<id>:<expand>:<padding>", and a hosted plugin's id has a colon
+   in it, so pull the id off the front rather than splitting blindly. */
+static gchar *ssui_entry_id(const gchar *entry, gboolean *out_expand, guint *out_pad) {
+    gint skip = g_str_has_prefix(entry, SHELL_NATIVE_PREFIX) ? 2 : 1;
+    gchar **f = g_strsplit(entry, ":", skip + 2);
+    GString *id = g_string_new(NULL);
+    gint i = 0;
+    for (; i < skip && f[i] != NULL; i++) {
+        if (id->len > 0) g_string_append_c(id, ':');
+        g_string_append(id, f[i]);
+    }
+    if (out_expand) *out_expand = (f[i] != NULL && atoi(f[i]) != 0);
+    if (out_pad)    *out_pad    = (f[i] != NULL && f[i + 1] != NULL) ? (guint) atoi(f[i + 1]) : 0;
+    g_strfreev(f);
+    return g_string_free(id, FALSE);
+}
+
+static gboolean ssui_slot_placed(SsUI *ui, const gchar *id) {
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *s = ui->shell->layout_slots[ui->arr][sec];
+        if (s == NULL || s[0] == '\0') continue;
+        gchar **e = g_strsplit(s, ";", -1);
+        for (gint k = 0; e[k] != NULL; k++) {
+            if (e[k][0] == '\0') continue;
+            gchar *eid = ssui_entry_id(e[k], NULL, NULL);
+            gboolean hit = (g_strcmp0(eid, id) == 0);
+            g_free(eid);
+            if (hit) { g_strfreev(e); return TRUE; }
+        }
+        g_strfreev(e);
+    }
+    return FALSE;
+}
+
+/* Columns 2 and 3 are built from what the dock may hold, so anything that
+   changes that has to ask for them again. */
+static void ssui_refresh_lists(UltimateShell *shell) {
+    if (g_ssui == NULL || g_ssui->shell != shell) return;
+    ssui_rebuild_items(g_ssui);
+    ssui_rebuild_sections(g_ssui);
+    ssui_update_props(g_ssui);
+}
+
+/* A panel item ticked for the dock joins the last section, the same way a
+   panel item joins a panel's; unticking takes it out of whichever it is in. */
+static void on_ssui_dock_slot_toggled(GtkToggleButton *chk, SsUI *ui) {
+    if (ui->updating || ui->kind != SS_TARGET_DOCK) return;
+    const gchar *id = g_object_get_data(G_OBJECT(chk), "slot-id");
+    if (id == NULL) return;
+
+    if (gtk_toggle_button_get_active(chk)) {
+        GtkWidget *row = ssui_section_row(id, FALSE, 0);
+        gtk_list_box_insert(GTK_LIST_BOX(ui->sect[SHELL_SEC_RIGHT]), row, -1);
+        gtk_widget_show_all(row);
+    } else {
+        for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+            GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->sect[sec]));
+            for (GList *l = rows; l != NULL; l = l->next)
+                if (g_strcmp0(g_object_get_data(G_OBJECT(l->data), "slot-id"), id) == 0)
+                    gtk_widget_destroy(GTK_WIDGET(l->data));
+            g_list_free(rows);
+        }
+    }
+    ssui_commit(ui);
+    shell_layout_apply_model(ui->shell);     /* the widget moves with the entry */
+    ssui_set_selection(ui, id);
+}
+
+static void ssui_rebuild_items(SsUI *ui) {
+    ui->updating = TRUE;
+    ssui_clear_list(ui->items);
+    const gchar *note = NULL;
+
+    if (ui->kind == SS_TARGET_PANEL) {
+        const guint bit = (ui->arr == SHELL_ARR_MAC)   ? SLOT_MAC
+                        : (ui->arr == SHELL_ARR_GNOME) ? SLOT_GNOME : SLOT_WIN;
+        for (gsize i = 0; i < G_N_ELEMENTS(shell_slots); i++) {
+            const ShellSlot *slot = &shell_slots[i];
+            if ((slot->modes & bit) == 0) continue;
+            gboolean has_feature = FALSE;
+            gboolean feature_on = ssui_feature_on(ui->shell, slot->id, &has_feature);
+            GtkWidget *chk = NULL;
+            GtkWidget *row = ssui_check_row(ssui_slot_label(ui->shell, slot),
+                ssui_slot_placed(ui, slot->id) && (!has_feature || feature_on), &chk);
+            if (shell_dock_claims(ui->shell, slot->id)) {
+                gtk_widget_set_sensitive(row, FALSE);       /* label and tick together */
+                gtk_widget_set_tooltip_text(row, _("In use in the dock. Untick it there first."));
+            } else {
+                g_object_set_data(G_OBJECT(chk), "slot-id", (gpointer) slot->id);
+                g_signal_connect(chk, "toggled", G_CALLBACK(on_ssui_item_toggled), ui);
+            }
+            g_object_set_data(G_OBJECT(row), "slot-id", (gpointer) slot->id);
+            gtk_list_box_insert(GTK_LIST_BOX(ui->items), row, -1);
+        }
+        /* then whatever native plugins are ticked in column 1 */
+        if (ui->shell->channel != NULL) {
+            gchar **on = xfconf_channel_get_string_list(ui->shell->channel, SS_NATIVE_KEY);
+            for (gint i = 0; on != NULL && on[i] != NULL; i++) {
+                if (on[i][0] == '\0') continue;
+                gchar *entry = g_strdup_printf(SHELL_NATIVE_PREFIX "%s", on[i]);
+                GtkWidget *nchk = NULL;
+                GtkWidget *nrow = ssui_check_row(ssui_native_label(on[i]),
+                                                 ssui_slot_placed(ui, entry), &nchk);
+                gtk_widget_set_tooltip_text(nrow, on[i]);
+                g_object_set_data_full(G_OBJECT(nchk), "slot-id", g_strdup(entry), g_free);
+                g_signal_connect(nchk, "toggled", G_CALLBACK(on_ssui_item_toggled), ui);
+                g_object_set_data_full(G_OBJECT(nrow), "slot-id", entry, g_free);
+                gtk_list_box_insert(GTK_LIST_BOX(ui->items), nrow, -1);
+            }
+            g_strfreev(on);
+        }
+        if (shell_layout_model_is_empty(ui->shell) && ui->arr == shell_arrangement(ui->shell))
+            note = NULL;
+    } else if (ui->kind == SS_TARGET_ITEMS) {
+        for (gsize i = 0; i < G_N_ELEMENTS(shell_slots); i++) {
+            const ShellSlot *slot = &shell_slots[i];
+            GtkWidget *row = gtk_list_box_row_new();
+            GtkWidget *lbl = gtk_label_new(ssui_slot_label(ui->shell, slot));
+            gtk_widget_set_halign(lbl, GTK_ALIGN_FILL);
+            gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
+            gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(lbl), 1);
+            g_object_set(lbl, "margin", 5, NULL);
+            gtk_container_add(GTK_CONTAINER(row), lbl);
+            g_object_set_data(G_OBJECT(row), "slot-id", (gpointer) slot->id);
+            gtk_list_box_insert(GTK_LIST_BOX(ui->items), row, -1);
+        }
+        if (ui->shell->channel != NULL) {
+            gchar **on = xfconf_channel_get_string_list(ui->shell->channel, SS_NATIVE_KEY);
+            for (gint i = 0; on != NULL && on[i] != NULL; i++) {
+                if (on[i][0] == '\0') continue;
+                gchar *entry = g_strdup_printf(SHELL_NATIVE_PREFIX "%s", on[i]);
+                GtkWidget *nrow = gtk_list_box_row_new();
+                GtkWidget *nlbl = gtk_label_new(ssui_native_label(on[i]));
+                gtk_widget_set_halign(nlbl, GTK_ALIGN_FILL);
+                gtk_label_set_xalign(GTK_LABEL(nlbl), 0.0);
+                gtk_label_set_ellipsize(GTK_LABEL(nlbl), PANGO_ELLIPSIZE_END);
+                gtk_label_set_max_width_chars(GTK_LABEL(nlbl), 1);
+                g_object_set(nlbl, "margin", 5, NULL);
+                gtk_widget_set_tooltip_text(nrow, on[i]);
+                gtk_container_add(GTK_CONTAINER(nrow), nlbl);
+                g_object_set_data_full(G_OBJECT(nrow), "slot-id", entry, g_free);
+                gtk_list_box_insert(GTK_LIST_BOX(ui->items), nrow, -1);
+            }
+            g_strfreev(on);
+        }
+    } else if (ui->kind == SS_TARGET_NATIVE) {
+        note = _("Tick a plugin in the list on the left to offer it in a panel's items.");
+    } else if (ui->kind == SS_TARGET_DOCK) {
+        struct { const gchar *lbl; gboolean on; GCallback cb; gboolean fixed; const gchar *page; } parts[] = {
+            { N_("Launchpad"),             ui->shell->dock_show_launchpad,
+              G_CALLBACK(on_dock_launchpad_toggled), FALSE, "start" },
+            { N_("Docked Apps"),           TRUE,  NULL, TRUE,
+              (ui->shell->dock_style == 1) ? "dockappsu" : "dockapps" },
+            { N_("Workspace View Button"), ui->shell->ws_view_enabled,
+              G_CALLBACK(on_dock_ws_view_toggled), FALSE, "wsview" },
+            { N_("Trash"),                 ui->shell->dock_show_trash,
+              G_CALLBACK(on_dock_trash_toggled), FALSE, "noprops" },
+        };
+        for (gsize i = 0; i < G_N_ELEMENTS(parts); i++) {
+            GtkWidget *chk = NULL;
+            GtkWidget *row = ssui_check_row(_(parts[i].lbl), parts[i].on, &chk);
+            if (parts[i].fixed) {
+                gtk_widget_set_sensitive(chk, FALSE);
+                gtk_widget_set_tooltip_text(chk, _("Pinned and running apps. The dock is built around them."));
+            } else {
+                g_object_set_data(G_OBJECT(chk), "part-cb", (gpointer) parts[i].cb);
+                g_signal_connect(chk, "toggled", G_CALLBACK(on_ssui_dock_part_toggled), ui);
+            }
+            g_object_set_data(G_OBJECT(row), "page-id", (gpointer) parts[i].page);
+            gtk_list_box_insert(GTK_LIST_BOX(ui->items), row, -1);
+        }
+        if (shell_dock_hosts_panel_widgets(ui->shell)) {
+            for (gint i = 0; DOCK_PANEL_SLOTS[i] != NULL; i++) {
+                const ShellSlot *slot = shell_slot_by_id(DOCK_PANEL_SLOTS[i]);
+                if (slot == NULL) continue;
+                const gboolean held     = shell_dock_claims(ui->shell, slot->id);
+                const gboolean in_panel = !held && shell_panel_claims(ui->shell, slot->id);
+                GtkWidget *chk = NULL;
+                GtkWidget *row = ssui_check_row(ssui_slot_label(ui->shell, slot), held, &chk);
+                if (in_panel) {
+                    gtk_widget_set_sensitive(row, FALSE);   /* label and tick together */
+                    gtk_widget_set_tooltip_text(row,
+                        _("In use in the top panel. Untick it there first."));
+                } else {
+                    g_object_set_data(G_OBJECT(chk), "slot-id", (gpointer) slot->id);
+                    g_signal_connect(chk, "toggled", G_CALLBACK(on_ssui_dock_slot_toggled), ui);
+                }
+                g_object_set_data(G_OBJECT(row), "slot-id", (gpointer) slot->id);
+                g_object_set_data(G_OBJECT(row), "page-id",
+                                  (gpointer) ssui_page_for_slot_m(ui->shell, slot->id));
+                gtk_list_box_insert(GTK_LIST_BOX(ui->items), row, -1);
+            }
+        }
+    } else if (ui->kind == SS_TARGET_PANELGRP) {
+        note = _("These settings apply to all three panels. Pick a panel below to fill it.");
+    } else if (ui->kind == SS_TARGET_DOCKGRP) {
+        note = _("These settings apply to both docks. Pick a dock below for what is its own.");
+    } else if (ui->kind == SS_TARGET_ABOUT) {
+        note = "";
+    } else {
+        note = _("General settings for the whole shell are on the right.");
+    }
+
+    gtk_label_set_text(GTK_LABEL(ui->items_note), note ? note : "");
+    gtk_widget_show_all(ui->items);
+    gtk_widget_set_visible(ui->items_note, note != NULL);
+    ui->updating = FALSE;
+}
+
+static void ssui_rebuild_sections(SsUI *ui) {
+    ui->updating = TRUE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) ssui_clear_list(ui->sect[sec]);
+
+    gboolean panel = (ui->kind == SS_TARGET_PANEL);
+    gboolean dock  = (ui->kind == SS_TARGET_DOCK);
+
+    if (dock) {
+        /* nothing recorded yet: take what the dock looks like right now */
+        if ((ui->shell->dock_slots[0] == NULL || ui->shell->dock_slots[0][0] == '\0') &&
+            (ui->shell->dock_slots[1] == NULL || ui->shell->dock_slots[1][0] == '\0') &&
+            (ui->shell->dock_slots[2] == NULL || ui->shell->dock_slots[2][0] == '\0')) {
+            gchar *l = NULL, *c = NULL, *r = NULL;
+            dock_layout_capture(ui->shell, &l, &c, &r);
+            g_free(ui->shell->dock_slots[0]); ui->shell->dock_slots[0] = l;
+            g_free(ui->shell->dock_slots[1]); ui->shell->dock_slots[1] = c;
+            g_free(ui->shell->dock_slots[2]); ui->shell->dock_slots[2] = r;
+        }
+        for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+            const gchar *str = ui->shell->dock_slots[sec];
+            if (str == NULL || str[0] == '\0') continue;
+            gchar **ids = g_strsplit(str, ";", -1);
+            for (gint k = 0; ids[k] != NULL; k++) {
+                if (ids[k][0] == '\0') continue;
+                if (!ssui_dock_part_on(ui->shell, ids[k])) continue;
+                gtk_list_box_insert(GTK_LIST_BOX(ui->sect[sec]), ssui_section_row(ids[k], FALSE, 0), -1);
+            }
+            g_strfreev(ids);
+        }
+    }
+    if (panel) {
+        for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+            const gchar *s = ui->shell->layout_slots[ui->arr][sec];
+            if (s == NULL || s[0] == '\0') continue;
+            gchar **e = g_strsplit(s, ";", -1);
+            for (gint k = 0; e[k] != NULL; k++) {
+                if (e[k][0] == '\0') continue;
+                gboolean ex = FALSE; guint pd = 0;
+                gchar *eid = ssui_entry_id(e[k], &ex, &pd);
+                gboolean known = (shell_slot_by_id(eid) != NULL) ||
+                                 g_str_has_prefix(eid, SHELL_NATIVE_PREFIX);
+                if (known && shell_slot_enabled(ui->shell, eid))
+                    gtk_list_box_insert(GTK_LIST_BOX(ui->sect[sec]), ssui_section_row(eid, ex, pd), -1);
+                g_free(eid);
+            }
+            g_strfreev(e);
+        }
+    }
+    gboolean blank = panel && shell_layout_model_is_empty(ui->shell) && ui->arr == shell_arrangement(ui->shell);
+    gboolean show_sections = panel || dock;
+
+    /* On the left or right edge the dock runs top to bottom, so say so. */
+    gboolean vertical = dock && ui->shell->dock_pos != DOCK_POS_BOTTOM;
+    const gchar *caps_h[SHELL_SEC_COUNT] = { N_("Left"), N_("Centre"), N_("Right") };
+    const gchar *caps_v[SHELL_SEC_COUNT] = { N_("Top"),  N_("Middle"), N_("Bottom") };
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++)
+        if (GTK_IS_LABEL(ui->sect_cap[sec]))
+            gtk_label_set_text(GTK_LABEL(ui->sect_cap[sec]),
+                               _(vertical ? caps_v[sec] : caps_h[sec]));
+    gtk_label_set_text(GTK_LABEL(ui->sect_note),
+        !panel ? "" : _("Nothing recorded yet. Open this layout once and it fills in."));
+    ui->updating = FALSE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        gtk_widget_show_all(ui->sect[sec]);
+        ssui_show_children(ui->sect_wrap[sec]);
+        gtk_widget_set_visible(ui->sect_wrap[sec], show_sections);
+    }
+    ssui_show_children(ui->move_box);
+    gtk_widget_set_visible(ui->move_box, show_sections);
+    gtk_widget_set_visible(ui->sect_note, panel && blank);
+}
+
+static void ssui_show_native(SsUI *ui, const gchar *module, const gchar *name) {
+    gtk_label_set_text(GTK_LABEL(ui->native_title), name ? name : "");
+    GtkWidget *live = shell_hosted_get(ui->shell, module, FALSE);
+    gchar *sub = g_strdup_printf(GTK_IS_WIDGET(live)
+                                 ? _("xfce4-panel plugin \u201c%s\u201d, placed in the panel")
+                                 : _("xfce4-panel plugin \u201c%s\u201d, not placed yet"),
+                                 module ? module : "");
+    gtk_label_set_text(GTK_LABEL(ui->native_sub), sub);
+    g_free(sub);
+    gtk_widget_set_sensitive(ui->native_cfg, GTK_IS_WIDGET(live) && plugin_host_has_configure(live));
+    if (GTK_IS_WIDGET(ui->native_add)) {
+        gchar *base = native_base_module(module);
+        gboolean is_multi = (g_native_multi && g_hash_table_contains(g_native_multi, base));
+        g_free(base);
+        gtk_widget_set_visible(ui->native_add, is_multi);
+    }
+    if (GTK_IS_WIDGET(ui->native_rm)) {
+        gtk_widget_set_visible(ui->native_rm, module && strchr(module, '#') != NULL);
+    }
+    if (GTK_IS_SPIN_BUTTON(ui->native_icon_spin)) {
+        ui->updating = TRUE;
+        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->native_icon_spin),
+                                  shell_native_icon_size(ui->shell, module));
+        if (GTK_IS_SPIN_BUTTON(ui->native_pad_spin))
+            gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->native_pad_spin),
+                                      shell_native_icon_pad(ui->shell, module));
+        ui->updating = FALSE;
+    }
+    ssui_show_page(ui, "native");
+}
+
+static void on_ssui_native_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
+    (void)box;
+    if (ui->updating || row == NULL) return;
+    ui->updating = TRUE;
+    gtk_list_box_unselect_all(GTK_LIST_BOX(ui->targets));
+    if (GTK_IS_LIST_BOX(ui->extras)) gtk_list_box_unselect_all(GTK_LIST_BOX(ui->extras));
+    ui->updating = FALSE;
+
+    ui->kind = SS_TARGET_NATIVE;
+    g_free(ui->sel_native);
+    ui->sel_native = g_strdup(g_object_get_data(G_OBJECT(row), "native-module"));
+    g_free(ui->sel_id);
+    ui->sel_id = NULL;
+
+    ssui_rebuild_items(ui);
+    ssui_rebuild_sections(ui);
+    ssui_update_props(ui);
+    ssui_show_native(ui, ui->sel_native, g_object_get_data(G_OBJECT(row), "native-name"));
+}
+
+static void ssui_fill_natives(SsUI *ui) {
+    GList *found = ss_native_scan();
+    for (GList *l = found; l != NULL; l = l->next) {
+        SsNative *n = l->data;
+        GtkWidget *chk = NULL;
+        GtkWidget *row = ssui_check_row(n->name, ss_native_is_on(ui->shell, n->module), &chk);
+        gtk_widget_set_tooltip_text(row, n->module);
+        g_object_set_data_full(G_OBJECT(chk), "native-module", g_strdup(n->module), g_free);
+        g_signal_connect(chk, "toggled", G_CALLBACK(on_ssui_native_toggled), ui);
+        g_object_set_data_full(G_OBJECT(row), "native-module", g_strdup(n->module), g_free);
+        g_object_set_data_full(G_OBJECT(row), "native-name", g_strdup(n->name), g_free);
+        if (g_native_names == NULL)
+            g_native_names = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+        g_hash_table_replace(g_native_names, g_strdup(n->module), g_strdup(n->name));
+        if (n->multi) {
+            if (g_native_multi == NULL)
+                g_native_multi = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+            g_hash_table_add(g_native_multi, g_strdup(n->module));
+        }
+        gtk_list_box_insert(GTK_LIST_BOX(ui->natives), row, -1);
+    }
+    if (found == NULL) {
+        GtkWidget *row = gtk_list_box_row_new();
+        GtkWidget *lbl = gtk_label_new(_("No xfce4-panel plugins installed"));
+        gtk_style_context_add_class(gtk_widget_get_style_context(lbl), "dim-label");
+        gtk_label_set_line_wrap(GTK_LABEL(lbl), TRUE);
+        g_object_set(lbl, "margin", 4, NULL);
+        gtk_container_add(GTK_CONTAINER(row), lbl);
+        gtk_widget_set_sensitive(row, FALSE);
+        gtk_list_box_insert(GTK_LIST_BOX(ui->natives), row, -1);
+    }
+    g_list_free_full(found, ss_native_free);
+}
+
+/* ---------------- column 1 ---------------- */
+
+static void on_ssui_target_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
+    if (row == NULL || ui->updating) return;
+    ui->updating = TRUE;
+    if (GTK_IS_LIST_BOX(ui->natives)) gtk_list_box_unselect_all(GTK_LIST_BOX(ui->natives));
+    if (GTK_IS_LIST_BOX(ui->targets) && GTK_LIST_BOX(ui->targets) != box)
+        gtk_list_box_unselect_all(GTK_LIST_BOX(ui->targets));
+    if (GTK_IS_LIST_BOX(ui->extras) && GTK_LIST_BOX(ui->extras) != box)
+        gtk_list_box_unselect_all(GTK_LIST_BOX(ui->extras));
+    ui->updating = FALSE;
+    ui->kind = (SsTargetKind) GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "target-kind"));
+    ui->arr  = (ShellArrangement) GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "target-arr"));
+    g_free(ui->sel_id);
+    ui->sel_id = NULL;
+
+    ssui_rebuild_items(ui);
+    ssui_rebuild_sections(ui);
+    ssui_update_props(ui);
+
+    const gchar *page = g_object_get_data(G_OBJECT(row), "target-page");
+    ssui_show_page(ui, page ? page : "noprops");
+    if (ui->kind == SS_TARGET_ITEMS) {
+        GtkListBoxRow *first = gtk_list_box_get_row_at_index(GTK_LIST_BOX(ui->items), 0);
+        if (first) gtk_list_box_select_row(GTK_LIST_BOX(ui->items), first);
+    }
+}
+
+static GtkWidget *ssui_target_row_full(const gchar *label, SsTargetKind kind, ShellArrangement arr,
+                                       const gchar *page, gboolean enabled, gboolean heading) {
+    GtkWidget *row = gtk_list_box_row_new();
+    GtkWidget *lbl = gtk_label_new(NULL);
+    if (heading) {
+        gchar *m = g_markup_printf_escaped("<b>%s</b>", label);
+        gtk_label_set_markup(GTK_LABEL(lbl), m);
+        g_free(m);
+    } else {
+        gtk_label_set_text(GTK_LABEL(lbl), label);
+    }
+    gtk_widget_set_halign(lbl, GTK_ALIGN_FILL);
+    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(lbl), 1);
+    g_object_set(lbl, "margin", 6, NULL);
+    if (!heading) gtk_widget_set_margin_start(lbl, 18);
+    gtk_container_add(GTK_CONTAINER(row), lbl);
+    g_object_set_data(G_OBJECT(row), "target-kind", GINT_TO_POINTER((gint) kind));
+    g_object_set_data(G_OBJECT(row), "target-arr",  GINT_TO_POINTER((gint) arr));
+    if (page) g_object_set_data_full(G_OBJECT(row), "target-page", g_strdup(page), g_free);
+    gtk_widget_set_sensitive(row, enabled);
+    if (!enabled)
+        gtk_widget_set_tooltip_text(row, _("Available in the layout it belongs to. "
+                                           "Switch layouts on the General page."));
+    return row;
+}
+
+static GtkWidget *ssui_target_row(const gchar *label, SsTargetKind kind, ShellArrangement arr,
+                                  const gchar *page, gboolean enabled) {
+    return ssui_target_row_full(label, kind, arr, page, enabled, FALSE);
+}
+
+static void ssui_fill_targets(SsUI *ui) {
+    UltimateShell *shell = ui->shell;
+    const ShellArrangement cur = shell_arrangement(shell);
+    const gboolean is_mac = (shell->mode == LAYOUT_MACOS);
+    GtkContainer *box = GTK_CONTAINER(ui->targets);
+
+    gtk_container_add(box, ssui_target_row_full(_("General"), SS_TARGET_GENERAL, SHELL_ARR_WIN,
+                                                "general", TRUE, TRUE));
+    gtk_container_add(box, ssui_target_row_full(_("Items"), SS_TARGET_ITEMS, cur,
+                                                "noprops", TRUE, TRUE));
+
+    gtk_container_add(box, ssui_target_row_full(_("Panel"), SS_TARGET_PANELGRP, cur,
+                                                "panelgrp", TRUE, TRUE));
+    gtk_container_add(box, ssui_target_row(_("Panel (Windows)"), SS_TARGET_PANEL, SHELL_ARR_WIN,
+                                           "panelwin", cur == SHELL_ARR_WIN));
+    gtk_container_add(box, ssui_target_row(_("Top Panel (macOS)"), SS_TARGET_PANEL, SHELL_ARR_MAC,
+                                           "panelwin", cur == SHELL_ARR_MAC));
+    gtk_container_add(box, ssui_target_row(_("Top Panel (GNOME)"), SS_TARGET_PANEL, SHELL_ARR_GNOME,
+                                           "panelwin", cur == SHELL_ARR_GNOME));
+
+    gtk_container_add(box, ssui_target_row_full(_("Dock"), SS_TARGET_DOCKGRP, SHELL_ARR_MAC,
+                                                "dock", is_mac, TRUE));
+    gtk_container_add(box, ssui_target_row(_("macOS Dock"), SS_TARGET_DOCK, SHELL_ARR_MAC,
+                                           "dockmac", is_mac && shell->dock_style != 1));
+    gtk_container_add(box, ssui_target_row(_("Ubuntu Dock"), SS_TARGET_DOCK, SHELL_ARR_MAC,
+                                           "dockubu", is_mac && shell->dock_style == 1));
+}
+
+static void ssui_refresh_dock_targets(UltimateShell *shell) {
+    if (g_ssui == NULL || g_ssui->shell != shell || !GTK_IS_LIST_BOX(g_ssui->targets)) return;
+    const gboolean is_mac = (shell->mode == LAYOUT_MACOS);
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(g_ssui->targets));
+    for (GList *l = rows; l != NULL; l = l->next) {
+        GtkWidget *row = GTK_WIDGET(l->data);
+        const gchar *page = g_object_get_data(G_OBJECT(row), "target-page");
+        gboolean en;
+        if (g_strcmp0(page, "dockmac") == 0)
+            en = is_mac && shell->dock_style != 1;
+        else if (g_strcmp0(page, "dockubu") == 0)
+            en = is_mac && shell->dock_style == 1;
+        else
+            continue;
+        gtk_widget_set_sensitive(row, en);
+        gtk_widget_set_tooltip_text(row, en ? NULL
+            : (is_mac ? _("Switch Dock Style on the Dock page to use this dock.")
+                      : _("Available in the layout it belongs to. Switch layouts on the General page.")));
+    }
+    g_list_free(rows);
+}
+
+/* ---------------- preset reset ---------------- */
+
+static void on_ssui_reset_preset(GtkButton *b, SsUI *ui) {
+    (void)b;
+    if (ui->kind != SS_TARGET_PANEL || ui->arr != shell_arrangement(ui->shell)) return;
+    shell_layout_reset_to_preset(ui->shell);
+    shell_apply_layout(ui->shell, ui->shell->mode);
+    shell_layout_capture(ui->shell);
+    ssui_store_arr(ui->shell, ui->arr);
+    ssui_rebuild_items(ui);
+    ssui_rebuild_sections(ui);
+    ssui_update_props(ui);
+}
+
+/* ---------------- the three narrow columns ---------------- */
+
+static GtkWidget *ssui_column(const gchar *title, GtkWidget *body, gint width) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *hdr = gtk_label_new(NULL);
+    gchar *m = g_markup_printf_escaped("<b>%s</b>", title);
+    gtk_label_set_markup(GTK_LABEL(hdr), m);
+    g_free(m);
+    gtk_widget_set_halign(hdr, GTK_ALIGN_START);
+    g_object_set(box, "margin", 8, NULL);
+    gtk_widget_set_size_request(box, width, -1);   /* the splitters can take it down to this */
+    gtk_box_pack_start(GTK_BOX(box), hdr, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), body, TRUE, TRUE, 0);
+    return box;
+}
+
+static GtkWidget *ssui_scroll(GtkWidget *child) {
+    GtkWidget *sw = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(sw), FALSE);
+    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(sw), 1);
+    gtk_container_add(GTK_CONTAINER(sw), child);
+    return sw;
+}
+
+/* Build columns 1-3 and the properties frame. The stack (column 4) is the
+   caller's; its pages are added afterwards, so nothing is filled in here. */
+static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_h) {
+    SsUI *ui = g_new0(SsUI, 1);
+    ui->shell = shell;
+    g_ssui_shell = shell;
+    g_ssui = ui;
+    ui->stack = stack;
+    ui->kind  = SS_TARGET_GENERAL;
+    ui->arr   = shell_arrangement(shell);
+
+    /* column 1: the fixed targets, then the installed plugins underneath */
+    GtkWidget *c1 = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    ui->targets = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->targets), GTK_SELECTION_SINGLE);
+    g_signal_connect(ui->targets, "row-selected", G_CALLBACK(on_ssui_target_selected), ui);
+    ssui_fill_targets(ui);
+    gtk_box_pack_start(GTK_BOX(c1), ui->targets, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(c1), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
+    GtkWidget *nhdr = gtk_label_new(NULL);
+    gchar *nm = g_markup_printf_escaped("<b>%s</b>", _("Native Plugins"));
+    gtk_label_set_markup(GTK_LABEL(nhdr), nm);
+    g_free(nm);
+    gtk_widget_set_halign(nhdr, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(c1), nhdr, FALSE, FALSE, 0);
+    ui->natives = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->natives), GTK_SELECTION_SINGLE);
+    g_signal_connect(ui->natives, "row-selected", G_CALLBACK(on_ssui_native_selected), ui);
+    ssui_fill_natives(ui);
+    gtk_box_pack_start(GTK_BOX(c1), ssui_scroll(ui->natives), TRUE, TRUE, 0);
+    ui->extras = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->extras), GTK_SELECTION_SINGLE);
+    gtk_container_add(GTK_CONTAINER(ui->extras),
+        ssui_target_row_full(_("About"), SS_TARGET_ABOUT, SHELL_ARR_WIN, "about", TRUE, TRUE));
+    g_signal_connect(ui->extras, "row-selected", G_CALLBACK(on_ssui_target_selected), ui);
+    gtk_box_pack_start(GTK_BOX(c1), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(c1), ui->extras, FALSE, FALSE, 0);
+    GtkWidget *col1 = ssui_column(_("Shell"), c1, 160);
+
+    /* column 2 */
+    GtkWidget *c2 = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    ui->items = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->items), GTK_SELECTION_SINGLE);
+    g_signal_connect(ui->items, "row-selected", G_CALLBACK(on_ssui_item_selected), ui);
+    ui->items_note = gtk_label_new(NULL);
+    gtk_widget_set_no_show_all(ui->items_note, TRUE);
+    gtk_label_set_line_wrap(GTK_LABEL(ui->items_note), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(ui->items_note), 1);
+    gtk_label_set_xalign(GTK_LABEL(ui->items_note), 0.0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->items_note), "dim-label");
+    gtk_box_pack_start(GTK_BOX(c2), ui->items_note, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(c2), ssui_scroll(ui->items), TRUE, TRUE, 0);
+    GtkWidget *col2 = ssui_column(_("Items"), c2, 140);
+
+    /* column 3 */
+    GtkWidget *c3 = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    ui->sect_note = gtk_label_new(NULL);
+    gtk_widget_set_no_show_all(ui->sect_note, TRUE);
+    gtk_label_set_line_wrap(GTK_LABEL(ui->sect_note), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(ui->sect_note), 1);
+    gtk_label_set_xalign(GTK_LABEL(ui->sect_note), 0.0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->sect_note), "dim-label");
+    gtk_box_pack_start(GTK_BOX(c3), ui->sect_note, FALSE, FALSE, 0);
+    const gchar *sec_titles[SHELL_SEC_COUNT] = { N_("Left"), N_("Centre"), N_("Right") };
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        GtkWidget *cap = gtk_label_new(_(sec_titles[sec]));
+        ui->sect_cap[sec] = cap;
+        gtk_widget_set_halign(cap, GTK_ALIGN_START);
+        gtk_style_context_add_class(gtk_widget_get_style_context(cap), "dim-label");
+        ui->sect[sec] = gtk_list_box_new();
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->sect[sec]), GTK_SELECTION_SINGLE);
+        g_signal_connect(ui->sect[sec], "row-selected", G_CALLBACK(on_ssui_section_selected), ui);
+        GtkWidget *fr = gtk_frame_new(NULL);
+        gtk_container_add(GTK_CONTAINER(fr), ssui_scroll(ui->sect[sec]));
+        ui->sect_wrap[sec] = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+        gtk_widget_set_no_show_all(ui->sect_wrap[sec], TRUE);
+        gtk_box_pack_start(GTK_BOX(ui->sect_wrap[sec]), cap, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(ui->sect_wrap[sec]), fr, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(c3), ui->sect_wrap[sec], TRUE, TRUE, 0);
+    }
+    ui->move_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_widget_set_no_show_all(ui->move_box, TRUE);
+    gtk_widget_set_halign(ui->move_box, GTK_ALIGN_CENTER);
+    struct { const gchar *lbl; GCallback cb; const gchar *tip; } mv[] = {
+        { "\xe2\x97\x80", G_CALLBACK(on_ssui_move_left),  N_("Move to the section on the left") },
+        { "\xe2\x96\xb2", G_CALLBACK(on_ssui_move_up),    N_("Move up") },
+        { "\xe2\x96\xbc", G_CALLBACK(on_ssui_move_down),  N_("Move down") },
+        { "\xe2\x96\xb6", G_CALLBACK(on_ssui_move_right), N_("Move to the section on the right") },
+    };
+    for (gsize i = 0; i < G_N_ELEMENTS(mv); i++) {
+        GtkWidget *b = gtk_button_new_with_label(mv[i].lbl);
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "ult-move-btn");
+        gtk_widget_set_size_request(b, 28, 28);
+        gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
+        gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+        gtk_widget_set_tooltip_text(b, _(mv[i].tip));
+        g_signal_connect(b, "clicked", mv[i].cb, ui);
+        gtk_box_pack_start(GTK_BOX(ui->move_box), b, FALSE, FALSE, 0);
+    }
+    gtk_box_pack_start(GTK_BOX(c3), ui->move_box, FALSE, FALSE, 4);
+    GtkWidget *col3 = ssui_column(_("Arrangement"), c3, 140);
+
+    /* column 4: placement properties above the page stack */
+    GtkWidget *c4 = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_hexpand(c4, TRUE);
+
+    ui->prop_frame = gtk_frame_new(NULL);
+    gtk_widget_set_no_show_all(ui->prop_frame, TRUE);
+    GtkWidget *pv = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    g_object_set(pv, "margin", 8, NULL);
+    ui->prop_title = gtk_label_new(NULL);
+    gtk_widget_set_halign(ui->prop_title, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->prop_title), "ult-prop-title");
+    ui->prop_where = gtk_label_new(NULL);
+    gtk_widget_set_halign(ui->prop_where, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->prop_where), "dim-label");
+    GtkWidget *prow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    ui->expand_chk = gtk_check_button_new_with_label(_("Take the free space"));
+    g_signal_connect(ui->expand_chk, "toggled", G_CALLBACK(on_ssui_expand_toggled), ui);
+    GtkWidget *plab = gtk_label_new(_("Padding:"));
+    ui->pad_spin = gtk_spin_button_new_with_range(0, 48, 1);
+    g_signal_connect(ui->pad_spin, "value-changed", G_CALLBACK(on_ssui_pad_changed), ui);
+    gtk_box_pack_start(GTK_BOX(prow), ui->expand_chk, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(prow), plab, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(prow), ui->pad_spin, FALSE, FALSE, 0);
+
+    GtkWidget *srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *reset = gtk_button_new_with_label(_("Reset to Preset"));
+    g_signal_connect(reset, "clicked", G_CALLBACK(on_ssui_reset_preset), ui);
+    gtk_box_pack_start(GTK_BOX(srow), reset, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(pv), ui->prop_title, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(pv), ui->prop_where, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(pv), prow, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(ui->prop_frame), pv);
+    gtk_widget_show_all(pv);
+
+    {   /* column 4 for a selected native plugin */
+        GtkWidget *np = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+        g_object_set(np, "margin", 14, NULL);
+        ui->native_title = gtk_label_new(NULL);
+        gtk_widget_set_halign(ui->native_title, GTK_ALIGN_START);
+        gtk_style_context_add_class(gtk_widget_get_style_context(ui->native_title), "ult-prop-title");
+        ui->native_sub = gtk_label_new(NULL);
+        gtk_widget_set_halign(ui->native_sub, GTK_ALIGN_START);
+        gtk_style_context_add_class(gtk_widget_get_style_context(ui->native_sub), "dim-label");
+        ui->native_cfg = gtk_button_new_with_label(_("Configure\u2026"));
+        gtk_widget_set_sensitive(ui->native_cfg, FALSE);
+        gtk_widget_set_tooltip_text(ui->native_cfg,
+            _("The plugin opens its own settings window. Available once it is placed in a panel."));
+        g_signal_connect(ui->native_cfg, "clicked", G_CALLBACK(on_ssui_native_configure), ui);
+        ui->native_add = gtk_button_new_with_label(_("Add Another"));
+        gtk_widget_set_no_show_all(ui->native_add, TRUE);
+        gtk_widget_set_tooltip_text(ui->native_add,
+            _("Create another independent instance of this plugin (e.g. a second Launcher)"));
+        g_signal_connect(ui->native_add, "clicked", G_CALLBACK(on_ssui_native_add_clicked), ui);
+        ui->native_rm = gtk_button_new_with_label(_("Remove Instance"));
+        gtk_widget_set_no_show_all(ui->native_rm, TRUE);
+        gtk_widget_set_tooltip_text(ui->native_rm, _("Remove this extra plugin instance"));
+        g_signal_connect(ui->native_rm, "clicked", G_CALLBACK(on_ssui_native_rm_clicked), ui);
+        GtkWidget *nb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_box_pack_start(GTK_BOX(nb), ui->native_cfg, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(nb), ui->native_add, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(nb), ui->native_rm,  FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(np), ui->native_title, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(np), ui->native_sub, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(np), nb, FALSE, FALSE, 6);
+        GtkWidget *ic_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_box_pack_start(GTK_BOX(ic_row), gtk_label_new(_("Icon size (0 = auto, 12 – 64 px):")), FALSE, FALSE, 0);
+        ui->native_icon_spin = gtk_spin_button_new_with_range(0, 64, 1);
+        gtk_widget_set_tooltip_text(ui->native_icon_spin,
+            _("0 follows the panel size automatically. Values above 0 set this plugin's icon size directly."));
+        g_signal_connect(ui->native_icon_spin, "value-changed", G_CALLBACK(on_ssui_native_icon_changed), ui);
+        gtk_box_pack_start(GTK_BOX(ic_row), ui->native_icon_spin, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(ic_row), gtk_label_new(_("Icon padding:")), FALSE, FALSE, 4);
+        ui->native_pad_spin = gtk_spin_button_new_with_range(0, 24, 1);
+        gtk_widget_set_tooltip_text(ui->native_pad_spin,
+            _("Horizontal spacing around this plugin on the panel (0 – 24 px)."));
+        g_signal_connect(ui->native_pad_spin, "value-changed", G_CALLBACK(on_ssui_native_pad_changed), ui);
+        gtk_box_pack_start(GTK_BOX(ic_row), ui->native_pad_spin, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(np), ic_row, FALSE, FALSE, 4);
+        gtk_stack_add_named(GTK_STACK(stack), np, "native");
+    }
+
+    gtk_box_pack_start(GTK_BOX(c4), ui->prop_frame, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(c4), stack, TRUE, TRUE, 0);
+    ui->layout_bar = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_no_show_all(ui->layout_bar, TRUE);
+    g_object_set(srow, "margin", 8, NULL);
+    gtk_box_pack_start(GTK_BOX(ui->layout_bar), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(ui->layout_bar), srow, FALSE, FALSE, 0);
+    gtk_widget_show_all(srow);
+    gtk_box_pack_end(GTK_BOX(c4), ui->layout_bar, FALSE, FALSE, 0);
+    gtk_widget_set_size_request(c4, 100, -1);
+
+    /* Columns 1-3 are fixed (160, 140, 140 px); resizing only expands Column 4. */
+    gtk_box_pack_start(GTK_BOX(root_h), col1, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_h), gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_h), col2, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_h), gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_h), col3, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_h), gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(root_h), c4,   TRUE,  TRUE,  0);
+
+    return ui;
+}
+
+/* Called once the stack has its pages. */
+static void ssui_start(SsUI *ui) {
+    gtk_widget_hide(ui->prop_frame);
+    gtk_widget_hide(ui->layout_bar);
+    GtkListBoxRow *first = gtk_list_box_get_row_at_index(GTK_LIST_BOX(ui->targets), 0);
+    if (first != NULL) gtk_list_box_select_row(GTK_LIST_BOX(ui->targets), first);
+    gtk_widget_set_visible(ui->prop_frame, FALSE);
+}
+
 static void settings_add_page(GtkStack *stack, GtkWidget *content, const gchar *id, const gchar *title,
                               gint only_mode, UltimateShell *shell, const gchar *const *reset_prefixes) {
     GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
@@ -4847,6 +7964,8 @@ static void settings_add_page(GtkStack *stack, GtkWidget *content, const gchar *
     gtk_label_set_markup(GTK_LABEL(hdr), hm);
     g_free(hm);
     gtk_widget_set_halign(hdr, GTK_ALIGN_START);
+    gtk_widget_set_no_show_all(hdr, TRUE);
+    gtk_widget_show(hdr);
     gtk_box_pack_start(GTK_BOX(outer), hdr, FALSE, FALSE, 0);
 
     if (only_mode != PAGE_ANY && shell && (gint)shell->mode != only_mode) {
@@ -4872,68 +7991,9 @@ static void settings_add_page(GtkStack *stack, GtkWidget *content, const gchar *
         gtk_box_pack_end(GTK_BOX(outer), reset, FALSE, FALSE, 0);
     }
 
-    gtk_stack_add_titled(stack, wrap_tab_in_scrolled(outer), id, title);
-}
-
-/* ---- Search: jump to the first page/setting whose text matches ---- */
-static GtkWidget *g_settings_hit = NULL;
-
-static const gchar *widget_search_text(GtkWidget *w) {
-    if (GTK_IS_LABEL(w)) return gtk_label_get_text(GTK_LABEL(w));
-    if (GTK_IS_BUTTON(w) && !GTK_IS_COMBO_BOX(w)) return gtk_button_get_label(GTK_BUTTON(w));
-    return NULL;
-}
-
-static GtkWidget *find_text_widget(GtkWidget *w, const gchar *needle_fold) {
-    const gchar *t = widget_search_text(w);
-    if (t && t[0]) {
-        gchar *f = g_utf8_casefold(t, -1);
-        gboolean hit = (strstr(f, needle_fold) != NULL);
-        g_free(f);
-        if (hit) return w;
-    }
-    if (GTK_IS_CONTAINER(w) && !GTK_IS_COMBO_BOX(w)) {
-        GList *kids = gtk_container_get_children(GTK_CONTAINER(w));
-        GtkWidget *found = NULL;
-        for (GList *l = kids; l && !found; l = l->next) found = find_text_widget(GTK_WIDGET(l->data), needle_fold);
-        g_list_free(kids);
-        return found;
-    }
-    return NULL;
-}
-
-static void on_settings_search_changed(GtkSearchEntry *entry, GtkStack *stack) {
-    if (g_settings_hit) {
-        gtk_style_context_remove_class(gtk_widget_get_style_context(g_settings_hit), "ult-settings-hit");
-        g_object_remove_weak_pointer(G_OBJECT(g_settings_hit), (gpointer *)&g_settings_hit);
-        g_settings_hit = NULL;
-    }
-    const gchar *q = gtk_entry_get_text(GTK_ENTRY(entry));
-    if (!q || strlen(q) < 2) return;
-    gchar *nf = g_utf8_casefold(q, -1);
-    GList *pages = gtk_container_get_children(GTK_CONTAINER(stack));
-    for (GList *l = pages; l; l = l->next) {
-        GtkWidget *page = GTK_WIDGET(l->data);
-        GtkWidget *hit = find_text_widget(page, nf);
-        if (!hit) continue;
-        gtk_stack_set_visible_child(stack, page);
-        gtk_style_context_add_class(gtk_widget_get_style_context(hit), "ult-settings-hit");
-        g_settings_hit = hit;
-        g_object_add_weak_pointer(G_OBJECT(hit), (gpointer *)&g_settings_hit);
-        /* scroll the page so the match is visible */
-        if (GTK_IS_SCROLLED_WINDOW(page)) {
-            GtkWidget *child = gtk_bin_get_child(GTK_BIN(page));
-            if (GTK_IS_VIEWPORT(child)) child = gtk_bin_get_child(GTK_BIN(child));
-            gint x = 0, y = 0;
-            if (child && gtk_widget_translate_coordinates(hit, child, 0, 0, &x, &y)) {
-                GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(page));
-                gtk_adjustment_set_value(adj, MAX(0, y - 60));
-            }
-        }
-        break;
-    }
-    g_list_free(pages);
-    g_free(nf);
+    GtkWidget *wrapped = wrap_tab_in_scrolled(outer);
+    g_object_set_data(G_OBJECT(wrapped), "page-header", hdr);
+    gtk_stack_add_titled(stack, wrapped, id, title);
 }
 
 static void settings_ensure_css(void) {
@@ -4942,7 +8002,8 @@ static void settings_ensure_css(void) {
     done = TRUE;
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_data(css,
-        ".ult-settings-hit { background-color: alpha(@theme_selected_bg_color, 0.35); border-radius: 4px; }"
+        ".ult-prop-title { font-weight: bold; }"
+        " .ult-move-btn { padding: 0; min-width: 28px; min-height: 28px; }"
         " stacksidebar row { padding: 6px 10px; }", -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css),
                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
@@ -4960,10 +8021,15 @@ static void on_notif_timeout_spin(GtkSpinButton *spin, UltimateShell *shell) {
 }
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
-static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "panel_opacity", "panel_length", NULL };
+static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "card_opacity", "panel_opacity", "panel_length", NULL };
+static const gchar *const RESET_PANELWIN[] = {
+    "panel_length", "win_panel_pos", "win_panel_expand", "win_panel_defloat_max", "win_panel_edge_dist", "win_panel_radius",
+    "mac_panel_length", "mac_panel_expand", "mac_panel_defloat_max", "mac_panel_edge_dist", "mac_panel_radius",
+    "gnome_panel_length", "gnome_panel_expand", "gnome_panel_defloat_max", "gnome_panel_edge_dist", "gnome_panel_radius",
+    NULL
+};
 static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", "desktop_label", NULL };
 static const gchar *const RESET_DOCK[]    = { "dock_", NULL };
-static const gchar *const RESET_IND[]     = { "ind_", "tb_show_inactive_ind", "dock_ind_", NULL };
 static const gchar *const RESET_TASKBAR[] = { "tb_", "show_thumbnails", "show_desktop_enabled", "ind_style", "win_panel_size", "win_layout", NULL };
 static const gchar *const RESET_START[]   = { "start_", "win7_", NULL };
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_style", NULL };
@@ -5043,86 +8109,37 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
     settings_ensure_css();
 
-    /* Sidebar (search + page list) on the left, pages on the right */
+    /* Four columns: targets, items, arrangement, then the page stack */
     GtkWidget *root_h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    GtkWidget *side = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    gtk_widget_set_size_request(side, 200, -1);
-    gtk_widget_set_margin_start(side, 8);
-    gtk_widget_set_margin_top(side, 8);
-    gtk_widget_set_margin_bottom(side, 8);
-    gtk_widget_set_margin_end(side, 8);
-    GtkWidget *search = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(search), _("Search settings…"));
     GtkWidget *stack = gtk_stack_new();
     gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+    gtk_stack_set_hhomogeneous(GTK_STACK(stack), FALSE);
     gtk_widget_set_hexpand(stack, TRUE);
-    GtkWidget *sidebar = gtk_stack_sidebar_new();
-    gtk_stack_sidebar_set_stack(GTK_STACK_SIDEBAR(sidebar), GTK_STACK(stack));
-    gtk_widget_set_vexpand(sidebar, TRUE);
-    g_signal_connect(search, "search-changed", G_CALLBACK(on_settings_search_changed), stack);
-    gtk_box_pack_start(GTK_BOX(side), search, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(side), sidebar, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(root_h), side, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(root_h), gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(root_h), stack, TRUE, TRUE, 0);
+    SsUI *ssui = ssui_build(shell, stack, root_h);
+    g_object_set_data_full(G_OBJECT(dlg), "ssui", ssui, ssui_free);
     gtk_box_pack_start(GTK_BOX(content), root_h, TRUE, TRUE, 0);
 
     /* New pages that collect settings from the old tabs */
     GtkWidget *vbox_general = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_top     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_layout  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     GtkWidget *vbox_notif   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     GtkWidget *vbox_sound   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     GtkWidget *vbox_about   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_ind     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-
-    /* ---- Indicators: one page for the taskbar and the dock ---- */
-    {
-        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Taskbar style (Windows layout):")), FALSE, FALSE, 0);
-        GtkWidget *combo_ind = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("Windows 11 (Rounded Card + Bottom Pill)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("Windows 10 (Full-Width Bottom Accent Line)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("KDE Plasma (Top Edge Accent Line + Glow)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("None"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(combo_ind), CLAMP((gint)shell->ind_style, 0, 3));
-        g_signal_connect(combo_ind, "changed", G_CALLBACK(on_ind_style_changed), shell);
-        gtk_box_pack_end(GTK_BOX(row), combo_ind, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_ind), row, FALSE, FALSE, 0);
-
-        row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Dock style (macOS layout):")), FALSE, FALSE, 0);
-        GtkWidget *combo_dk = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("macOS Dot"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("Pill (wider when active)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("One Dot per Window (up to 3)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("Line"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("None"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dk), CLAMP(shell->dock_ind_style, 0, 4));
-        g_signal_connect(combo_dk, "changed", G_CALLBACK(on_dock_ind_style_changed), shell);
-        gtk_box_pack_end(GTK_BOX(row), combo_dk, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_ind), row, FALSE, FALSE, 0);
-
-        GtkWidget *inact_chk = gtk_check_button_new_with_label(_("Show the indicator on open apps that are not focused"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inact_chk), shell->tb_show_inactive_ind);
-        g_signal_connect(inact_chk, "toggled", G_CALLBACK(on_inactive_ind_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ind), inact_chk, FALSE, FALSE, 0);
-
-        GtkWidget *urg_chk = gtk_check_button_new_with_label(_("Pulse orange on apps that need attention"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(urg_chk), shell->ind_urgent_pulse);
-        g_signal_connect(urg_chk, "toggled", G_CALLBACK(on_ind_urgent_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ind), urg_chk, FALSE, FALSE, 0);
-
-        GdkRGBA c_act, c_ina, c_urg;
-        shell_indicator_colors(shell, &c_act, &c_ina, &c_urg);
-        add_ind_color_row(vbox_ind, "Active app:",      "Use the accent colour",   &shell->ind_color,          &c_act, shell);
-        add_ind_color_row(vbox_ind, "Inactive app:",    "Same as active",          &shell->ind_inactive_color, &c_ina, shell);
-        add_ind_color_row(vbox_ind, "Needs attention:", "Orange",                  &shell->ind_urgent_color,   &c_urg, shell);
-    }
+    GtkWidget *vbox_panelgrp = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_panelwin = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_dockmac  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_dockubu  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_appsmac  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_appsubu  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_apple    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_wck      = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_gmenu    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *vbox_wsview   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    GtkWidget *sm_win_box    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     /* =====================================================================
      * TAB 1: SHELL LAYOUT, TASKBAR & WINDOWCK
      * ===================================================================== */
-    GtkWidget *vbox_layout = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     GtkWidget *lbl_preset = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(lbl_preset), _("<b>Desktop Shell Paradigm</b>"));
@@ -5130,12 +8147,81 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(vbox_general), lbl_preset, FALSE, FALSE, 0);
 
     GtkWidget *combo_layout = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_layout), _("macOS Menu Bar + Bottom Dock Layout"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_layout), _("Windows 11 / 10 / Plasma Taskbar Layout"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_layout), _("GNOME Top Bar + Bottom Dock Layout"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_layout), shell_layout_combo_index(shell));
+    GtkWidget *close_w = gtk_dialog_get_widget_for_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
+    GtkWidget *action_area = close_w ? gtk_widget_get_parent(close_w) : NULL;
+    GtkWidget *save_shell_btn     = gtk_button_new_with_label(_("Save as Shell…"));
+    GtkWidget *save_existing_btn  = gtk_button_new_with_label(_("Save to Existing Shell…"));
+    GtkWidget *del_shell_btn      = gtk_button_new_with_label(_("Delete Shell…"));
+    g_object_set_data(G_OBJECT(combo_layout), "shell-ptr", shell);
+    g_object_set_data(G_OBJECT(combo_layout), "shell-save-existing-btn", save_existing_btn);
+    g_object_set_data(G_OBJECT(combo_layout), "shell-del-btn", del_shell_btn);
+    shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo_layout), shell);
     g_signal_connect(combo_layout, "changed", G_CALLBACK(on_layout_combo_changed), shell);
+    g_signal_connect(save_shell_btn, "clicked", G_CALLBACK(on_shell_save_clicked), combo_layout);
+    g_signal_connect(save_existing_btn, "clicked", G_CALLBACK(on_shell_save_existing_clicked), combo_layout);
+    g_signal_connect(del_shell_btn, "clicked", G_CALLBACK(on_shell_delete_clicked), combo_layout);
     gtk_box_pack_start(GTK_BOX(vbox_general), combo_layout, FALSE, FALSE, 0);
+    if (GTK_IS_BOX(action_area)) {
+        gtk_box_pack_start(GTK_BOX(action_area), save_shell_btn, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(action_area), save_existing_btn, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(action_area), del_shell_btn, FALSE, FALSE, 0);
+        gtk_box_reorder_child(GTK_BOX(action_area), save_shell_btn, 0);
+        gtk_box_reorder_child(GTK_BOX(action_area), save_existing_btn, 1);
+        gtk_box_reorder_child(GTK_BOX(action_area), del_shell_btn, 2);
+    }
+    build_panel_appearance(vbox_panelgrp, shell);
+
+    {
+        GtkWidget *pos_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        gtk_box_pack_start(GTK_BOX(pos_row), gtk_label_new(_("Panel position:")), FALSE, FALSE, 0);
+        GtkWidget *pos_cb = gtk_combo_box_text_new();
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(pos_cb), _("Bottom"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(pos_cb), _("Top"));
+        gtk_combo_box_set_active(GTK_COMBO_BOX(pos_cb), CLAMP(shell->win_panel_pos, 0, 1));
+        g_signal_connect(pos_cb, "changed", G_CALLBACK(on_win_panel_pos_changed), shell);
+        gtk_box_pack_end(GTK_BOX(pos_row), pos_cb, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_panelwin), pos_row, FALSE, FALSE, 0);
+        if (shell->mode == LAYOUT_MACOS) {
+            gtk_widget_set_no_show_all(pos_row, TRUE);
+            gtk_widget_hide(pos_row);
+        }
+
+        GtkWidget *length_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        GtkWidget *length_label = gtk_label_new(_("Panel length (%):"));
+        gtk_widget_set_halign(length_label, GTK_ALIGN_START);
+        gtk_box_pack_start(GTK_BOX(length_row), length_label, FALSE, FALSE, 0);
+        GtkWidget *length_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 10, 100, 1);
+        gtk_scale_set_digits(GTK_SCALE(length_scale), 0);
+        gtk_scale_set_draw_value(GTK_SCALE(length_scale), TRUE);
+        g_signal_connect(length_scale, "format-value", G_CALLBACK(on_panel_length_format), NULL);
+        gtk_scale_add_mark(GTK_SCALE(length_scale), 10, GTK_POS_BOTTOM, NULL);
+        gtk_scale_add_mark(GTK_SCALE(length_scale), 50, GTK_POS_BOTTOM, NULL);
+        gtk_scale_add_mark(GTK_SCALE(length_scale), 100, GTK_POS_BOTTOM, NULL);
+        const gint pa = (gint)shell_arrangement(shell);
+        gtk_range_set_value(GTK_RANGE(length_scale), CLAMP(shell->panel_length[pa], 10, 100));
+        gtk_widget_set_size_request(length_scale, 200, -1);
+        gtk_widget_set_tooltip_text(length_scale, _("Set the panel length as a percentage of the screen width. The panel remains centered."));
+        g_signal_connect(length_scale, "value-changed", G_CALLBACK(on_panel_length_changed), shell);
+        gtk_box_pack_start(GTK_BOX(length_row), length_scale, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_panelwin), length_row, FALSE, FALSE, 0);
+
+        GtkWidget *exp_chk = gtk_check_button_new_with_label(_("Expand panel automatically when full"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(exp_chk), shell->win_panel_expand[pa]);
+        gtk_widget_set_tooltip_text(exp_chk, _("Automatically increase panel length when items need more room."));
+        g_signal_connect(exp_chk, "toggled", G_CALLBACK(on_win_panel_expand_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_panelwin), exp_chk, FALSE, FALSE, 0);
+
+        GtkWidget *df_chk = gtk_check_button_new_with_label(_("Dock to edge (100% length) when a window is maximized"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(df_chk), shell->win_panel_defloat_max[pa]);
+        gtk_widget_set_tooltip_text(df_chk, _("Reverts edge distance and corner radius to 0 and expands to full width while a maximized window is visible."));
+        g_signal_connect(df_chk, "toggled", G_CALLBACK(on_win_panel_defloat_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_panelwin), df_chk, FALSE, FALSE, 0);
+
+        add_spin_setting_row(vbox_panelwin, _("Edge distance (0 – 64 px):"), 0, 64, 2,
+                             shell->win_panel_edge_dist[pa], G_CALLBACK(on_win_panel_edge_dist_spin), shell);
+        add_spin_setting_row(vbox_panelwin, _("Panel corner radius (0 – 24 px):"), 0, 24, 1,
+                             shell->win_panel_radius[pa], G_CALLBACK(on_win_panel_radius_spin), shell);
+    }
 
     GtkWidget *lbl_wtb = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(lbl_wtb), _("<b>Windows Taskbar Customization</b>"));
@@ -5155,7 +8241,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_end(GTK_BOX(align_hbox), combo_align, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_layout), align_hbox, FALSE, FALSE, 0);
 
-    GtkWidget *thumb_chk = gtk_check_button_new_with_label(_("Show live window thumbnails on taskbar hover (Windows layout)"));
+    GtkWidget *thumb_chk = gtk_check_button_new_with_label(_("Show live window thumbnails on taskbar hover"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(thumb_chk), shell->show_thumbnails);
     g_signal_connect(thumb_chk, "toggled", G_CALLBACK(on_thumbnails_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_layout), thumb_chk, FALSE, FALSE, 0);
@@ -5177,16 +8263,49 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     add_spin_setting_row(vbox_layout, _("Taskbar Icon Padding (0 – 14 px):"), 0, 14, 1,
                          shell->tb_icon_padding, G_CALLBACK(on_tb_padding_spin), shell);
 
+    /* ---- Running-app indicator ---- */
+    gtk_box_pack_start(GTK_BOX(vbox_layout), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    {
+        GtkWidget *ind_hdr = gtk_label_new(NULL);
+        gtk_label_set_markup(GTK_LABEL(ind_hdr), _("<b>Running-app indicator</b>"));
+        gtk_widget_set_halign(ind_hdr, GTK_ALIGN_START);
+        gtk_box_pack_start(GTK_BOX(vbox_layout), ind_hdr, FALSE, FALSE, 0);
+
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Indicator style:")), FALSE, FALSE, 0);
+        GtkWidget *combo_ind = gtk_combo_box_text_new();
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("Windows 11 (Rounded Card + Bottom Pill)"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("Windows 10 (Full-Width Bottom Accent Line)"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("KDE Plasma (Top Edge Accent Line + Glow)"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("None"));
+        gtk_combo_box_set_active(GTK_COMBO_BOX(combo_ind), CLAMP((gint)shell->ind_style, 0, 3));
+        g_signal_connect(combo_ind, "changed", G_CALLBACK(on_ind_style_changed), shell);
+        gtk_box_pack_end(GTK_BOX(row), combo_ind, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_layout), row, FALSE, FALSE, 0);
+
+        GtkWidget *inact_chk = gtk_check_button_new_with_label(_("Show the indicator on open apps that are not focused"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inact_chk), shell->tb_show_inactive_ind);
+        g_signal_connect(inact_chk, "toggled", G_CALLBACK(on_inactive_ind_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_layout), inact_chk, FALSE, FALSE, 0);
+
+        GtkWidget *urg_chk = gtk_check_button_new_with_label(_("Pulse orange on apps that need attention"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(urg_chk), shell->ind_urgent_pulse);
+        g_signal_connect(urg_chk, "toggled", G_CALLBACK(on_ind_urgent_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_layout), urg_chk, FALSE, FALSE, 0);
+
+        GdkRGBA c_act, c_ina, c_urg;
+        shell_indicator_colors(shell, &c_act, &c_ina, &c_urg);
+        add_ind_color_row(vbox_layout, _("Active app:"),      "Use the accent colour", &shell->ind_color,          &c_act, shell);
+        add_ind_color_row(vbox_layout, _("Inactive app:"),    "Same as active",        &shell->ind_inactive_color, &c_ina, shell);
+        add_ind_color_row(vbox_layout, _("Needs attention:"), "Orange",                &shell->ind_urgent_color,   &c_urg, shell);
+    }
+
 
     GtkWidget *chk_n = gtk_check_button_new_with_label(_("Show Notification Bell & History Center Icon"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_n), shell->show_notif_icon);
     g_signal_connect(chk_n, "toggled", G_CALLBACK(on_show_notif_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_notif), chk_n, FALSE, FALSE, 0);
 
-    GtkWidget *chk_sd = gtk_check_button_new_with_label(_("Show 'Show Desktop' Corner Strip (Windows Mode)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_sd), shell->show_desktop_enabled);
-    g_signal_connect(chk_sd, "toggled", G_CALLBACK(on_show_desktop_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_layout), chk_sd, FALSE, FALSE, 0);
 
 
     /* =====================================================================
@@ -5195,7 +8314,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *vbox_dock = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     GtkWidget *lbl_dock = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_dock), _("<b>macOS Dock Customization</b>"));
+    gtk_label_set_markup(GTK_LABEL(lbl_dock), _("<b>Which dock the macOS layout uses</b>"));
     gtk_widget_set_halign(lbl_dock, GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(vbox_dock), lbl_dock, FALSE, FALSE, 0);
 
@@ -5208,154 +8327,88 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_end(GTK_BOX(dstyle_hbox), combo_dstyle, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_dock), dstyle_hbox, FALSE, FALSE, 0);
 
-    GtkWidget *dpos_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dpos_hbox), gtk_label_new(_("Dock Screen Position:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dpos = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Bottom of Screen"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Left of Screen"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Right of Screen"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dpos), (gint)shell->dock_pos);
-    g_signal_connect(combo_dpos, "changed", G_CALLBACK(on_dock_pos_changed), shell);
-    gtk_box_pack_end(GTK_BOX(dpos_hbox), combo_dpos, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dpos_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *dhide_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dhide_hbox), gtk_label_new(_("Dock Auto-Hide Behavior:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dhide = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Always Visible (Reserves Screen Space / Never Covered)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Intelligent Auto-Hide (Hide When Overlapped)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Always Auto-Hide (Show on Edge Hover)"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dhide), (gint)shell->dock_autohide);
-    g_signal_connect(combo_dhide, "changed", G_CALLBACK(on_dock_hide_changed), shell);
-    gtk_box_pack_end(GTK_BOX(dhide_hbox), combo_dhide, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dhide_hbox, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_dock, _("Dock Auto-Hide Delay (1 – 60 sec):"), 1, 60, 1,
-                         shell->dock_hide_delay_sec, G_CALLBACK(on_dock_hide_delay_spin), shell);
-
-    GtkWidget *dtip_chk = gtk_check_button_new_with_label(_("Show App Title Pill on Dock Hover"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(dtip_chk), shell->dock_show_tooltips);
-    g_signal_connect(dtip_chk, "toggled", G_CALLBACK(on_dock_tooltips_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dtip_chk, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_dock, _("Dock Icon Size (24 – 64 px):"), 24, 64, 2,
-                         shell->dock_icon_size, G_CALLBACK(on_dock_size_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Background Opacity (10 – 100 %):"), 10, 100, 5,
-                         shell->dock_opacity, G_CALLBACK(on_dock_opacity_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Border Thickness (0 – 8 px):"), 0, 8, 1,
-                         shell->dock_border_w, G_CALLBACK(on_dock_border_w_spin), shell);
-
-    GtkWidget *dbc_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    GtkWidget *dbc_lbl = gtk_label_new(_("Dock Border Color:"));
-    gtk_widget_set_halign(dbc_lbl, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(dbc_hbox), dbc_lbl, TRUE, TRUE, 0);
-    GdkRGBA init_dbc = { 0.22, 0.58, 1.0, 1.0 };
-    if (shell->dock_border_color) gdk_rgba_parse(&init_dbc, shell->dock_border_color);
-    GtkWidget *dbc_btn = gtk_color_button_new_with_rgba(&init_dbc);
-    g_signal_connect(dbc_btn, "color-set", G_CALLBACK(on_dock_border_color_set), shell);
-    gtk_box_pack_end(GTK_BOX(dbc_hbox), dbc_btn, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dbc_hbox, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_dock, _("Dock Border Opacity (0 – 100 %):"), 0, 100, 5,
-                         shell->dock_border_opacity, G_CALLBACK(on_dock_border_opacity_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Rounded Border Radius (0 – 32 px):"), 0, 32, 2,
-                         shell->dock_radius_val, G_CALLBACK(on_dock_radius_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Horizontal Icon Padding (0 – 32 px):"), 0, 32, 2,
-                         shell->dock_pad_h, G_CALLBACK(on_dock_pad_h_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Vertical Icon Padding (0 – 20 px):"), 0, 20, 1,
-                         shell->dock_pad_v, G_CALLBACK(on_dock_pad_v_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Icon Peak Zoom Scale (115 – 200 %):"), 115, 200, 5,
-                         shell->dock_zoom_scale, G_CALLBACK(on_dock_zoom_scale_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Distance from Screen Edge (0 – 64 px):"), 0, 64, 1,
-                         shell->dock_edge_dist, G_CALLBACK(on_dock_edge_dist_spin), shell);
-
+    /* Shared by both docks, so it belongs with the style choice, not on either page */
     GtkWidget *dsh_chk = gtk_check_button_new_with_label(_("Enable Icon & Dock Drop Shadow"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(dsh_chk), shell->dock_icon_shadow);
     g_signal_connect(dsh_chk, "toggled", G_CALLBACK(on_dock_icon_shadow_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_dock), dsh_chk, FALSE, FALSE, 0);
 
-    GtkWidget *mag_chk = gtk_check_button_new_with_label(_("Enable Dock Icon Magnification on Hover"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mag_chk), shell->dock_magnify);
-    g_signal_connect(mag_chk, "toggled", G_CALLBACK(on_dock_mag_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), mag_chk, FALSE, FALSE, 0);
+    /* ---- and the dock keeps its own, on the Dock heading ---- */
+    GtkWidget *dsep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_box_pack_start(GTK_BOX(vbox_dock), dsep, FALSE, FALSE, 6);
+    GtkWidget *dind_hdr = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(dind_hdr), _("<b>Running-app indicator</b>"));
+    gtk_widget_set_halign(dind_hdr, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox_dock), dind_hdr, FALSE, FALSE, 0);
 
-    GtkWidget *full_chk = gtk_check_button_new_with_label(_("Expand Dock to Full Screen Width (Panel Mode)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(full_chk), shell->dock_full_width);
-    g_signal_connect(full_chk, "toggled", G_CALLBACK(on_dock_full_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), full_chk, FALSE, FALSE, 0);
+    GtkWidget *dk_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(dk_row), gtk_label_new(_("Style:")), FALSE, FALSE, 0);
+    GtkWidget *combo_dk = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("macOS Dot"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("Pill (wider when active)"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("One Dot per Window (up to 3)"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("Line"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("None"));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dk), CLAMP(shell->dock_ind_style, 0, 4));
+    g_signal_connect(combo_dk, "changed", G_CALLBACK(on_dock_ind_style_changed), shell);
+    gtk_box_pack_end(GTK_BOX(dk_row), combo_dk, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_dock), dk_row, FALSE, FALSE, 0);
 
-    GtkWidget *fwl_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(fwl_hbox), gtk_label_new(_("Full-Width Dock Icon Layout:")), FALSE, FALSE, 0);
-    GtkWidget *combo_fwl = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_fwl), _("1. Launchpad + Icons + Trash Centered"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_fwl), _("2. Launchpad + Icons Centered, Trash on Right"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_fwl), _("3. Launchpad on Left, Icons Centered, Trash on Right"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_fwl), _("4. Launchpad + Icons on Left, Trash on Right"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fwl), CLAMP(shell->dock_full_width_layout, 0, 3));
-    g_signal_connect(combo_fwl, "changed", G_CALLBACK(on_dock_fw_layout_changed), shell);
-    gtk_box_pack_end(GTK_BOX(fwl_hbox), combo_fwl, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), fwl_hbox, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(combo_dstyle), "w-hide", combo_dhide);
-    g_object_set_data(G_OBJECT(combo_dstyle), "w-pos", combo_dpos);
-    g_object_set_data(G_OBJECT(combo_dstyle), "w-mag", mag_chk);
-    g_object_set_data(G_OBJECT(combo_dstyle), "w-full", full_chk);
-    g_object_set_data(G_OBJECT(combo_dstyle), "w-fwl", fwl_hbox);
-    dock_style_sync_controls(combo_dstyle, shell);
+    GtkWidget *durg_chk = gtk_check_button_new_with_label(_("Pulse orange on apps that need attention"));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(durg_chk), shell->dock_ind_urgent_pulse);
+    g_signal_connect(durg_chk, "toggled", G_CALLBACK(on_dock_ind_urgent_toggled), shell);
+    gtk_box_pack_start(GTK_BOX(vbox_dock), durg_chk, FALSE, FALSE, 0);
+
+    GdkRGBA d_act, d_ina, d_urg;
+    shell_dock_indicator_colors(shell, &d_act, &d_ina, &d_urg);
+    add_ind_color_row(vbox_dock, _("Active app:"),      "Use the accent colour", &shell->dock_ind_color,          &d_act, shell);
+    add_ind_color_row(vbox_dock, _("Inactive app:"),    "Same as active",        &shell->dock_ind_inactive_color, &d_ina, shell);
+    add_ind_color_row(vbox_dock, _("Needs attention:"), "Orange",                &shell->dock_ind_urgent_color,   &d_urg, shell);
+
     g_signal_connect(combo_dstyle, "changed", G_CALLBACK(on_dock_style_changed), shell);
 
-    create_icon_picker_row(vbox_top,
+    g_dock_style_combo = combo_dstyle;
+    g_object_set_data(G_OBJECT(combo_dstyle), "box-dock-mac", vbox_dockmac);
+    g_object_set_data(G_OBJECT(combo_dstyle), "box-dock-ubu", vbox_dockubu);
+    g_object_set_data(G_OBJECT(combo_dstyle), "box-apps-mac", vbox_appsmac);
+    g_object_set_data(G_OBJECT(combo_dstyle), "box-apps-ubu", vbox_appsubu);
+    build_dock_page(vbox_dockmac, vbox_appsmac, shell, TRUE);
+    build_dock_page(vbox_dockubu, vbox_appsubu, shell, FALSE);
+
+    create_icon_picker_row(vbox_apple,
                            _("Custom Top-Bar System Menu Icon:"),
                            "Default: your distro's logo",
                            shell->mac_apple_icon,
                            "distributor-logo",
                            apply_mac_apple_icon_cb,
                            shell);
-    add_spin_setting_row(vbox_top, _("Top-Bar System Menu Icon Size (12 – 36 px):"), 12, 36, 1, shell->mac_apple_icon_size > 0 ? shell->mac_apple_icon_size : 18, G_CALLBACK(on_mac_apple_icon_size_spin), shell);
+    add_spin_setting_row(vbox_apple, _("Top-Bar System Menu Icon Size (12 – 36 px):"), 12, 36, 1, shell->mac_apple_icon_size > 0 ? shell->mac_apple_icon_size : 18, G_CALLBACK(on_mac_apple_icon_size_spin), shell);
 
-    create_icon_picker_row(vbox_dock,
-                           _("Custom Launchpad Dock Icon:"),
-                           "applications-other",
-                           shell->dock_launchpad_icon,
-                           "applications-other",
-                           apply_dock_launchpad_icon_cb,
-                           shell);
-
-    GtkWidget *trash_chk = gtk_check_button_new_with_label(_("Show Trash Bin Icon on Dock"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(trash_chk), shell->dock_show_trash);
-    g_signal_connect(trash_chk, "toggled", G_CALLBACK(on_dock_trash_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), trash_chk, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox_top), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
 
     GtkWidget *lbl_wck = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_wck), _("<b>Window Buttons (– + ×) on the Top Bar</b>"));
+    gtk_label_set_markup(GTK_LABEL(lbl_wck), _("<b>Windowck Buttons (– + ×) on the Top Bar</b>"));
     gtk_widget_set_halign(lbl_wck, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_top), lbl_wck, FALSE, FALSE, 0);
-
-    GtkWidget *chk_wck = gtk_check_button_new_with_label(_("Enable Windowck Buttons on Top Bar (macOS Mode)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_wck), shell->winck_enabled);
-    g_signal_connect(chk_wck, "toggled", G_CALLBACK(on_winck_enabled_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_top), chk_wck, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_wck), lbl_wck, FALSE, FALSE, 0);
 
     GtkWidget *wpos_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(wpos_hbox), gtk_label_new(_("Window Buttons Side:")), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(wpos_hbox), gtk_label_new(_("Windowck Buttons Side:")), FALSE, FALSE, 0);
     GtkWidget *combo_wpos = gtk_combo_box_text_new();
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_wpos), _("Left (macOS) · after the Apple menu"));
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_wpos), _("Right (Windows) · far right of the top bar"));
     gtk_combo_box_set_active(GTK_COMBO_BOX(combo_wpos), (shell->winck_pos == 1) ? 1 : 0);
     g_signal_connect(combo_wpos, "changed", G_CALLBACK(on_winck_pos_changed), shell);
     gtk_box_pack_end(GTK_BOX(wpos_hbox), combo_wpos, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_top), wpos_hbox, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_wck), wpos_hbox, FALSE, FALSE, 0);
 
     GtkWidget *chk_tb = gtk_check_button_new_with_label(_("Also move every window's title-bar buttons to the same side"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_tb), shell->titlebar_btn_side != 3);
     gtk_widget_set_tooltip_text(chk_tb, _("Off: your own XFCE window-button setting is restored and left alone."));
     g_signal_connect(chk_tb, "toggled", G_CALLBACK(on_titlebar_follow_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_top), chk_tb, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_wck), chk_tb, FALSE, FALSE, 0);
 
-    add_spin_setting_row(vbox_top, _("Windowck Button Size (12 – 32 px):"), 12, 32, 1,
+    add_spin_setting_row(vbox_wck, _("Windowck Button Size (12 – 32 px):"), 12, 32, 1,
                          shell->winck_btn_size, G_CALLBACK(on_winck_size_spin), shell);
-    add_spin_setting_row(vbox_top, _("Windowck Horizontal Button Padding (0 – 16 px):"), 0, 16, 1,
+    add_spin_setting_row(vbox_wck, _("Windowck Horizontal Button Padding (0 – 16 px):"), 0, 16, 1,
                          shell->winck_btn_pad, G_CALLBACK(on_winck_pad_spin), shell);
 
 
@@ -5414,7 +8467,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_combo_box_set_active(GTK_COMBO_BOX(combo_sbm), (gint)shell->start_btn_mode);
     g_signal_connect(combo_sbm, "changed", G_CALLBACK(on_start_btn_mode_changed), shell);
     gtk_box_pack_end(GTK_BOX(sbm_hbox), combo_sbm, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sbm_hbox, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(sm_win_box), sbm_hbox, FALSE, FALSE, 0);
 
     GtkWidget *sbl_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_box_pack_start(GTK_BOX(sbl_hbox), gtk_label_new(_("Start Button Text Label:")), FALSE, FALSE, 0);
@@ -5422,19 +8475,30 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_entry_set_text(GTK_ENTRY(entry_sbl), shell->start_btn_label ? shell->start_btn_label : "Start");
     g_signal_connect(entry_sbl, "changed", G_CALLBACK(on_start_btn_label_changed), shell);
     gtk_box_pack_end(GTK_BOX(sbl_hbox), entry_sbl, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sbl_hbox, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(sm_win_box), sbl_hbox, FALSE, FALSE, 0);
 
-    create_icon_picker_row(vbox_sm,
+    create_icon_picker_row(sm_win_box,
                            _("Custom Start Button Icon (Windows Mode):"),
                            "open-menu-symbolic",
                            shell->start_btn_icon,
                            "open-menu-symbolic",
                            apply_win_start_icon_cb,
                            shell);
-    add_spin_setting_row(vbox_sm, _("Start Button Icon Size (Windows Mode, 14 – 48 px):"), 14, 48, 1, shell->start_btn_icon_size > 0 ? shell->start_btn_icon_size : 24, G_CALLBACK(on_start_btn_icon_size_spin), shell);
+    add_spin_setting_row(sm_win_box, _("Start Button Icon Size (Windows Mode, 14 – 48 px):"), 14, 48, 1, shell->start_btn_icon_size > 0 ? shell->start_btn_icon_size : 24, G_CALLBACK(on_start_btn_icon_size_spin), shell);
 
-    add_spin_setting_row(vbox_sm, _("Start Menu Background Opacity (20 – 100 %):"), 20, 100, 5,
-                         shell->start_opacity, G_CALLBACK(on_start_opacity_spin), shell);
+    create_icon_picker_row(vbox_sm,
+                           _("Custom Launchpad Dock Icon:"),
+                           "applications-other",
+                           shell->dock_launchpad_icon,
+                           "applications-other",
+                           apply_dock_launchpad_icon_cb,
+                           shell);
+
+    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_win_box, FALSE, FALSE, 0);
+    if (shell->mode == LAYOUT_MACOS) {
+        gtk_widget_set_no_show_all(sm_win_box, TRUE);
+        gtk_widget_hide(sm_win_box);
+    }
 
     gtk_box_pack_start(GTK_BOX(vbox_sm), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
 
@@ -5660,12 +8724,19 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_box_pack_end(GTK_BOX(cal_hbox), combo_cal, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox_clk), cal_hbox, FALSE, FALSE, 0);
 
+    gtk_box_pack_start(GTK_BOX(vbox_clk), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    GtkWidget *lbl_clk_fmt = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(lbl_clk_fmt), _("<b>Format &amp; Layout</b>"));
+    gtk_widget_set_halign(lbl_clk_fmt, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox_clk), lbl_clk_fmt, FALSE, FALSE, 0);
+
     GtkWidget *cfmt_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_box_pack_start(GTK_BOX(cfmt_hbox), gtk_label_new(_("Panel Clock Layout:")), FALSE, FALSE, 0);
     GtkWidget *combo_cfmt = gtk_combo_box_text_new();
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Time on Top, Date Below"));
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Date on Top, Time Below"));
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Single Line: Time · Date"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Time Only"));
     gtk_combo_box_set_active(GTK_COMBO_BOX(combo_cfmt), (gint)shell->clock_format);
     g_signal_connect(combo_cfmt, "changed", G_CALLBACK(on_clock_fmt_changed), shell);
     gtk_box_pack_end(GTK_BOX(cfmt_hbox), combo_cfmt, FALSE, FALSE, 0);
@@ -5725,6 +8796,12 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         g_signal_connect(wk, "toggled", G_CALLBACK(on_clock_bool_toggled), shell);
         gtk_box_pack_start(GTK_BOX(vbox_clk), wk, FALSE, FALSE, 0);
     }
+
+    gtk_box_pack_start(GTK_BOX(vbox_clk), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    GtkWidget *lbl_clk_type = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(lbl_clk_type), _("<b>Typography</b>"));
+    gtk_widget_set_halign(lbl_clk_type, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox_clk), lbl_clk_type, FALSE, FALSE, 0);
 
     add_spin_setting_row(vbox_clk, _("Clock Time Font Size (8 – 18 pt):"), 8, 18, 1,
                          shell->clock_time_pt, G_CALLBACK(on_clock_time_pt_spin), shell);
@@ -5808,6 +8885,17 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     g_signal_connect(t_bt, "toggled", G_CALLBACK(on_tray_bt_toggled), shell);
     gtk_box_pack_start(GTK_BOX(vbox_tray), t_bt, FALSE, FALSE, 0);
 
+    GtkWidget *t_shot = gtk_check_button_new_with_label(_("Enable Built-in Screenshot Indicator"));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_shot), shell->tray_enable_screenshot);
+    g_signal_connect(t_shot, "toggled", G_CALLBACK(on_tray_shot_toggled), shell);
+    gtk_box_pack_start(GTK_BOX(vbox_tray), t_shot, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(vbox_tray), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    GtkWidget *lbl_tray_sz = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(lbl_tray_sz), _("<b>Layout &amp; Overflow</b>"));
+    gtk_widget_set_halign(lbl_tray_sz, GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(vbox_tray), lbl_tray_sz, FALSE, FALSE, 0);
+
     add_spin_setting_row(vbox_tray, _("System Tray Icon Size (14 – 32 px):"), 14, 32, 2,
                          shell->tray_icon_size, G_CALLBACK(on_tray_icon_size_spin), shell);
     add_spin_setting_row(vbox_tray, _("System Tray Icon Spacing (0 – 16 px):"), 0, 16, 1,
@@ -5876,11 +8964,38 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     /* ---------- Top Bar: global menu status ---------- */
     {
-        gtk_box_pack_start(GTK_BOX(vbox_top), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
+
         GtkWidget *gm_hdr = gtk_label_new(NULL);
         gtk_label_set_markup(GTK_LABEL(gm_hdr), _("<b>Global Menu</b>"));
         gtk_widget_set_halign(gm_hdr, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_top), gm_hdr, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_hdr, FALSE, FALSE, 0);
+
+        GtkWidget *gm_ic = gtk_check_button_new_with_label(_("Show the focused app's icon"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(gm_ic), shell->gm_show_icon);
+        g_signal_connect(gm_ic, "toggled", G_CALLBACK(on_gm_show_icon_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_ic, FALSE, FALSE, 0);
+        add_spin_setting_row(vbox_gmenu, _("App icon size (10 – 32 px):"), 10, 32, 1,
+                             CLAMP(shell->gm_icon_size, 10, 32), G_CALLBACK(on_gm_icon_size_spin), shell);
+
+        GtkWidget *gm_nm = gtk_check_button_new_with_label(_("Show the focused app's name"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(gm_nm), shell->gm_show_name);
+        g_signal_connect(gm_nm, "toggled", G_CALLBACK(on_gm_show_name_toggled), shell);
+        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_nm, FALSE, FALSE, 0);
+
+        GtkWidget *gmw_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_box_pack_start(GTK_BOX(gmw_row), gtk_label_new(_("App name weight:")), FALSE, FALSE, 0);
+        GtkWidget *gmw = gtk_combo_box_text_new();
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(gmw), _("Regular"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(gmw), _("Medium"));
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(gmw), _("Bold"));
+        gtk_combo_box_set_active(GTK_COMBO_BOX(gmw), CLAMP(shell->gm_name_weight, 0, 2));
+        g_signal_connect(gmw, "changed", G_CALLBACK(on_gm_name_weight_changed), shell);
+        gtk_box_pack_end(GTK_BOX(gmw_row), gmw, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gmw_row, FALSE, FALSE, 0);
+
+        add_spin_setting_row(vbox_gmenu, _("App name width before it truncates (6 – 60 characters):"),
+                             6, 60, 1, CLAMP(shell->gm_name_max, 6, 60),
+                             G_CALLBACK(on_gm_name_max_spin), shell);
         gboolean helper_ok = appmenu_module_installed();
         GtkWidget *gm_info = gtk_label_new(NULL);
         gtk_label_set_markup(GTK_LABEL(gm_info), helper_ok
@@ -5891,7 +9006,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_label_set_line_wrap(GTK_LABEL(gm_info), TRUE);
         gtk_label_set_selectable(GTK_LABEL(gm_info), TRUE);
         gtk_label_set_xalign(GTK_LABEL(gm_info), 0.0);
-        gtk_box_pack_start(GTK_BOX(vbox_top), gm_info, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_info, FALSE, FALSE, 0);
 
         GtkWidget *dl_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         GtkWidget *dl_lbl = gtk_label_new(_("Desktop name on the menu bar (no window focused):"));
@@ -5905,7 +9020,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
             _("The app name the menu bar shows when nothing is focused, and the File menu's \"New … Window\" item. Leave it empty for Finder."));
         g_signal_connect(dl_entry, "changed", G_CALLBACK(on_desktop_label_changed), shell);
         gtk_box_pack_end(GTK_BOX(dl_row), dl_entry, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_top), dl_row, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_gmenu), dl_row, FALSE, FALSE, 0);
     }
 
     /* ---------- Notifications ---------- */
@@ -6037,10 +9152,6 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     /* ---------- Workspaces ---------- */
     GtkWidget *vbox_ws = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     {
-        GtkWidget *en = gtk_check_button_new_with_label(_("Show workspace indicator"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(en), shell->ws_enabled);
-        g_signal_connect(en, "toggled", G_CALLBACK(on_ws_enabled_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), en, FALSE, FALSE, 0);
 
         GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Style:")), FALSE, FALSE, 0);
@@ -6075,24 +9186,21 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(vbox_ws), hs, FALSE, FALSE, 0);
 
         /* ---- Workspace View (Task View style) ---- */
-        gtk_box_pack_start(GTK_BOX(vbox_ws), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
+
         GtkWidget *wvh = gtk_label_new(NULL);
         gtk_label_set_markup(GTK_LABEL(wvh), _("<b>Workspace View</b>"));
         gtk_widget_set_halign(wvh, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), wvh, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvh, FALSE, FALSE, 0);
 
         GtkWidget *wve = gtk_check_button_new_with_label(_("Show the Workspace View button"));
         gtk_widget_set_tooltip_text(wve, _("Start, then Workspace View, then the app buttons. In the macOS / GNOME layouts it sits in the dock next to Launchpad."));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wve), shell->ws_view_enabled);
-        g_signal_connect(wve, "toggled", G_CALLBACK(on_ws_view_enabled_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), wve, FALSE, FALSE, 0);
 
         GtkWidget *wvhover = gtk_check_button_new_with_label(_("Show workspace cards when hovering over the button"));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvhover), shell->ws_view_hover);
         g_signal_connect(wvhover, "toggled", G_CALLBACK(on_ws_view_hover_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), wvhover, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvhover, FALSE, FALSE, 0);
 
-        add_spin_setting_row(vbox_ws, _("Hover Delay (100 – 1500 ms):"), 100, 1500, 50,
+        add_spin_setting_row(vbox_wsview, _("Hover Delay (100 – 1500 ms):"), 100, 1500, 50,
                              shell->ws_view_delay_ms, G_CALLBACK(on_ws_view_delay_spin), shell);
 
         GtkWidget *wvtab = gtk_check_button_new_with_label(_("Super+Tab opens the Workspace View"));
@@ -6100,13 +9208,13 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
                                              "and gives it back when this is turned off."));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvtab), shell->ws_view_super_tab);
         g_signal_connect(wvtab, "toggled", G_CALLBACK(on_ws_super_tab_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), wvtab, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvtab, FALSE, FALSE, 0);
 
         GtkWidget *wvlive = gtk_check_button_new_with_label(_("Refresh window pictures while the overview is open"));
         gtk_widget_set_tooltip_text(wvlive, _("Needs desktop compositing. Minimized windows and windows on other workspaces show their icon instead."));
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvlive), shell->ws_view_live);
         g_signal_connect(wvlive, "toggled", G_CALLBACK(on_ws_view_live_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), wvlive, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvlive, FALSE, FALSE, 0);
 
         gtk_box_pack_start(GTK_BOX(vbox_ws), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
 
@@ -6126,10 +9234,21 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(vbox_ws), note, FALSE, FALSE, 0);
     }
     settings_add_page(GTK_STACK(stack), vbox_general, "general", _("General"),          PAGE_ANY,      shell, RESET_GENERAL);
-    settings_add_page(GTK_STACK(stack), vbox_top,     "topbar",  "Top Bar",          PAGE_MAC_ONLY, shell, RESET_TOPBAR);
+    settings_add_page(GTK_STACK(stack), vbox_apple,   "applemenu", _("Apple Menu"),  PAGE_MAC_ONLY, shell, RESET_TOPBAR);
+    settings_add_page(GTK_STACK(stack), vbox_wck,     "winck",   _("Windowck Buttons"), PAGE_MAC_ONLY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), vbox_gmenu,   "globalmenu", _("Global Menu"), PAGE_MAC_ONLY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), vbox_wsview,  "wsview",  _("Workspace View Button"), PAGE_ANY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_dock,    "dock",    _("Dock"),             PAGE_MAC_ONLY, shell, RESET_DOCK);
+    settings_add_page(GTK_STACK(stack), vbox_dockmac, "dockmac", _("macOS Dock"),       PAGE_MAC_ONLY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), vbox_dockubu, "dockubu", _("Ubuntu Dock"),      PAGE_MAC_ONLY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), vbox_appsmac, "dockapps",  _("Docked Apps"),     PAGE_MAC_ONLY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), vbox_appsubu, "dockappsu", _("Docked Apps"),     PAGE_MAC_ONLY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), vbox_panelgrp,"panelgrp",_("Panel"),            PAGE_ANY,      shell, NULL);
+    const gchar *panel_page_title = (shell->mode == LAYOUT_MACOS)
+        ? (shell->gnome_style ? _("Top Panel (GNOME)") : _("Top Panel (macOS)"))
+        : _("Panel (Windows)");
+    settings_add_page(GTK_STACK(stack), vbox_panelwin,"panelwin",panel_page_title, PAGE_ANY, shell, RESET_PANELWIN);
     settings_add_page(GTK_STACK(stack), vbox_layout,  "taskbar", "Taskbar",          PAGE_WIN_ONLY, shell, RESET_TASKBAR);
-    settings_add_page(GTK_STACK(stack), vbox_ind,     "indicators", "Indicators",    PAGE_ANY,      shell, RESET_IND);
     settings_add_page(GTK_STACK(stack), vbox_ws,      "workspaces", "Workspaces",    PAGE_ANY,      shell, RESET_WS);
     settings_add_page(GTK_STACK(stack), vbox_sm,      "start",   _("Start Menu"),       PAGE_ANY,      shell, RESET_START);
     settings_add_page(GTK_STACK(stack), vbox_clk,     "clock",   _("Clock & Calendar"), PAGE_ANY,      shell, RESET_CLOCK);
@@ -6137,6 +9256,19 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     settings_add_page(GTK_STACK(stack), vbox_sound,   "sound",   _("Sound"),            PAGE_ANY,      shell, RESET_SOUND);
     settings_add_page(GTK_STACK(stack), vbox_notif,   "notif",   _("Notifications"),    PAGE_ANY,      shell, RESET_NOTIF);
     settings_add_page(GTK_STACK(stack), vbox_about,   "about",   _("About"),            PAGE_ANY,      shell, NULL);
+
+    {   /* shown when the selected item has no settings page of its own */
+        GtkWidget *np = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+        GtkWidget *nl = gtk_label_new(_("This item has no settings of its own. "
+                                        "Its placement is set above."));
+        gtk_label_set_line_wrap(GTK_LABEL(nl), TRUE);
+        gtk_label_set_xalign(GTK_LABEL(nl), 0.0);
+        gtk_style_context_add_class(gtk_widget_get_style_context(nl), "dim-label");
+        g_object_set(np, "margin", 14, NULL);
+        gtk_box_pack_start(GTK_BOX(np), nl, FALSE, FALSE, 0);
+        gtk_stack_add_named(GTK_STACK(stack), np, "noprops");
+    }
+    ssui_start(ssui);
 
     settings_make_shrinkable(stack);                  /* the window can now be made narrow */
     gtk_widget_show_all(dlg);
@@ -6167,6 +9299,25 @@ static void on_gtk_theme_name_changed(GObject *settings, GParamSpec *ps, Ultimat
 }
 
 static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
+    if (g_pshadow_idle != 0) {          /* queued with shell as its data: it must not outlive it */
+        g_source_remove(g_pshadow_idle);
+        g_pshadow_idle = 0;
+    }
+    if (shell->win_panel_defloat_idle) {
+        g_source_remove(shell->win_panel_defloat_idle);
+        shell->win_panel_defloat_idle = 0;
+    }
+    if (shell->tracker && shell->tracker->screen) {
+        WnckScreen *scr = shell->tracker->screen;
+        g_signal_handlers_disconnect_by_func(scr, G_CALLBACK(on_win_panel_wnck_opened), shell);
+        g_signal_handlers_disconnect_by_func(scr, G_CALLBACK(on_win_panel_wnck_screen), shell);
+        for (GList *l = wnck_screen_get_windows(scr); l != NULL; l = l->next) {
+            if (WNCK_IS_WINDOW(l->data)) {
+                g_signal_handlers_disconnect_by_func(l->data, G_CALLBACK(on_win_panel_wnck_state), shell);
+                g_signal_handlers_disconnect_by_func(l->data, G_CALLBACK(on_win_panel_wnck_ws), shell);
+            }
+        }
+    }
     if (gtk_settings_get_default())
         g_signal_handlers_disconnect_by_func(gtk_settings_get_default(),
                                              G_CALLBACK(on_gtk_theme_name_changed), shell);
@@ -6199,6 +9350,19 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     UltimateShell *shell = g_new0(UltimateShell, 1);
     shell->plugin = plugin;
     shell->tracker = window_tracker_new();
+    if (shell->tracker && shell->tracker->screen) {
+        WnckScreen *scr = shell->tracker->screen;
+        g_signal_connect(scr, "window-opened", G_CALLBACK(on_win_panel_wnck_opened), shell);
+        g_signal_connect(scr, "window-closed", G_CALLBACK(on_win_panel_wnck_screen), shell);
+        g_signal_connect(scr, "active-workspace-changed", G_CALLBACK(on_win_panel_wnck_screen), shell);
+        for (GList *l = wnck_screen_get_windows(scr); l != NULL; l = l->next) {
+            WnckWindow *w = WNCK_WINDOW(l->data);
+            if (WNCK_IS_WINDOW(w)) {
+                g_signal_connect(w, "state-changed", G_CALLBACK(on_win_panel_wnck_state), shell);
+                g_signal_connect(w, "workspace-changed", G_CALLBACK(on_win_panel_wnck_ws), shell);
+            }
+        }
+    }
 
     load_settings_from_xfconf(shell);
     shell->size_guard_until = g_get_monotonic_time() + 6 * G_USEC_PER_SEC;   /* startup */
@@ -6222,6 +9386,10 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
         "true\"",
         NULL);
     xfce_panel_plugin_menu_show_configure(plugin);
+    GtkWidget *restart_item = gtk_menu_item_new_with_label(_("Restart Panel"));
+    gtk_widget_show(restart_item);
+    g_signal_connect(restart_item, "activate", G_CALLBACK(on_menu_restart_panel), NULL);
+    xfce_panel_plugin_menu_insert_item(plugin, GTK_MENU_ITEM(restart_item));
 
     g_signal_connect(plugin, "remote-event", G_CALLBACK(on_plugin_remote_event), shell);
     super_key_init(shell);
@@ -6251,14 +9419,14 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     shell->start_btn = start_menu_button_new(shell);
     gtk_box_pack_start(GTK_BOX(shell->left_box), shell->start_btn, FALSE, FALSE, 0);
 
-    /* 2. macOS Windowck + Global Menu Container */
-    shell->mac_top_Controls_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    /* 2. Window buttons and global menu sit in the Left section themselves, so the
+          arrangement can move each one on its own. */
+    shell->mac_top_Controls_box = NULL;
     shell->windowck_widget = windowck_widget_new(shell->tracker);
     shell->global_menu_widget = global_menu_widget_new(shell->tracker);
     global_menu_set_desktop_label(shell->desktop_label);      /* Settings ▸ Top Bar name, "Finder" by default */
-    gtk_box_pack_start(GTK_BOX(shell->mac_top_Controls_box), shell->windowck_widget, FALSE, FALSE, 4);
-    gtk_box_pack_start(GTK_BOX(shell->mac_top_Controls_box), shell->global_menu_widget, FALSE, FALSE, 4);
-    gtk_box_pack_start(GTK_BOX(shell->left_box), shell->mac_top_Controls_box, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(shell->left_box), shell->windowck_widget, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(shell->left_box), shell->global_menu_widget, FALSE, FALSE, 4);
     shell->app_title_widget = app_title_new(shell);      /* GNOME mode only */
     gtk_box_pack_start(GTK_BOX(shell->left_box), shell->app_title_widget, FALSE, FALSE, 0);
 
@@ -6311,6 +9479,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     win_fill_apply_settings(shell);
     g_signal_connect(shell->root_box, "size-allocate", G_CALLBACK(on_root_box_size_allocate), shell);
     shell_apply_animation_css(shell);
+    plugin_host_set_remove_handler(on_hosted_remove_requested, shell);
     shell_apply_layout(shell, shell->mode);
 
     g_signal_connect(plugin, "configure-plugin", G_CALLBACK(on_configure_plugin), shell);

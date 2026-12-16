@@ -13,3 +13,7 @@ _build/
 compile_commands.json
 *.deb
 .tmp-inspect/
+
+# local experiments, not part of the build
+_proto/
+_ref/

@@ -212,10 +212,6 @@ static void ws_popup_menu(WsInd *i, GdkEventButton *ev) {
 static gboolean on_ws_press(GtkWidget *w, GdkEventButton *ev, WsInd *i) {
     if (ev->type != GDK_BUTTON_PRESS) return FALSE;
     if (ev->button == 3) { ws_popup_menu(i, ev); return TRUE; }
-    if (ev->button == 1 && i->shell && i->shell->mode == LAYOUT_MACOS && i->shell->gnome_style) {
-        start_menu_open_from_dock(i->shell, dock_window_launchpad_btn());   /* GNOME: the pill opens the overview */
-        return TRUE;
-    }
     if (ev->button == 1) {
         gint wx = 0, wy = 0;
         gtk_widget_translate_coordinates(w, i->area, (gint)ev->x, (gint)ev->y, &wx, &wy);
@@ -263,9 +259,18 @@ static gboolean on_ws_tooltip(GtkWidget *w, gint x, gint y, gboolean kb, GtkTool
     return TRUE;
 }
 
+/* The one rule for whether the indicator belongs on screen, so the arrangement
+   can ask rather than guess from ws_enabled alone. */
+gboolean workspace_indicator_should_show(UltimateShell *shell) {
+    if (shell == NULL || !shell->ws_enabled) return FALSE;
+    if (shell->layout_model && !shell_slot_is_placed(shell, "ws-indicator")) return FALSE;
+    if (!shell->ws_hide_single) return TRUE;
+    WsInd *i = g_ws;
+    return !(i != NULL && ws_count(i) <= 1);
+}
+
 static void ws_update_visibility(WsInd *i) {
-    UltimateShell *sh = i->shell;
-    gboolean show = sh->ws_enabled && !(sh->ws_hide_single && ws_count(i) <= 1);
+    gboolean show = workspace_indicator_should_show(i->shell);
     gtk_widget_set_visible(i->ebox, show);
     if (show) gtk_widget_show(i->area);
 }

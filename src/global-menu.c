@@ -42,8 +42,15 @@ typedef struct {
     guint                  hover_timer_id;   /* follows the pointer while a menu is open */
     WnckWindow            *tracked_active;
     gulong                 name_sig_id;
+    gulong                 screen_sig_id;     /* active-window-changed, so a rebuild can let go */
 
     GHashTable            *registry;
+    GMutex                 reg_mutex;
+    GThread               *reg_thread;
+    GMainContext          *reg_ctx;
+    GMainLoop             *reg_loop;
+    GDBusConnection       *reg_bus;
+    gboolean               reg_want;
     guint                  owner_id;
     guint                  reg_obj_id;
     guint                  dbusmenu_sig_sub_id;
@@ -126,11 +133,14 @@ static void gm_set_open_title(GlobalMenuWidget *gm, GtkWidget *btn) {
 
 static void gm_trace(const gchar *fmt, ...) {
     static gint on = -1;
+    static gint64 t0 = 0;
     va_list ap;
     if (on < 0) on = g_getenv("ULTIMATE_GM_TRACE") ? 1 : 0;
     if (!on) return;
+    if (t0 == 0) t0 = g_get_monotonic_time();
+    gint64 ms = (g_get_monotonic_time() - t0) / 1000;
     va_start(ap, fmt);
-    fputs("[gm] ", stderr);
+    fprintf(stderr, "[gm +%lldms] ", (long long)ms);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
     fflush(stderr);
@@ -138,6 +148,17 @@ static void gm_trace(const gchar *fmt, ...) {
 }
 
 static GlobalMenuWidget *g_gm = NULL;
+
+/* Look of the app badge on the bar - set from Settings ▸ Global Menu. */
+static gboolean g_gm_show_icon  = TRUE;
+static gint     g_gm_icon_size  = 16;
+static gboolean g_gm_show_name  = TRUE;
+static gint     g_gm_name_weight = 2;    /* 0 regular, 1 medium, 2 bold */
+static gint     g_gm_name_max   = 25;
+
+static const gchar *gm_weight_attr(void) {
+    return (g_gm_name_weight == 0) ? "normal" : (g_gm_name_weight == 1) ? "medium" : "bold";
+}
 
 /* The name the menu bar shows when no window is focused ("Finder" unless the
    user renamed it in Settings ▸ Top Bar). */
@@ -362,7 +383,7 @@ static void free_registered_menu(gpointer data) {
     g_free(rm);
 }
 
-static void save_registry_cache(GlobalMenuWidget *gm) {
+static void save_registry_cache_locked(GlobalMenuWidget *gm) {
     if (!gm || !gm->registry) return;
     FILE *fp = fopen(APPMENU_CACHE_FILE, "w");
     if (!fp) return;
@@ -379,10 +400,18 @@ static void save_registry_cache(GlobalMenuWidget *gm) {
     fclose(fp);
 }
 
+static void save_registry_cache(GlobalMenuWidget *gm) {
+    if (!gm) return;
+    g_mutex_lock(&gm->reg_mutex);
+    save_registry_cache_locked(gm);
+    g_mutex_unlock(&gm->reg_mutex);
+}
+
 static void load_registry_cache(GlobalMenuWidget *gm) {
     if (!gm || !gm->registry) return;
     FILE *fp = fopen(APPMENU_CACHE_FILE, "r");
     if (!fp) return;
+    g_mutex_lock(&gm->reg_mutex);
     guint xid = 0;
     char bus[256], path[512];
     while (fscanf(fp, "%u %255s %511s", &xid, bus, path) == 3) {
@@ -393,6 +422,7 @@ static void load_registry_cache(GlobalMenuWidget *gm) {
             g_hash_table_replace(gm->registry, GUINT_TO_POINTER(xid), rm);
         }
     }
+    g_mutex_unlock(&gm->reg_mutex);
     fclose(fp);
 }
 
@@ -505,7 +535,9 @@ static WnckWindow *get_valid_active_win(GlobalMenuWidget *gm) {
    matching the "Finder" name the bar shows when nothing is focused. */
 static void gm_set_app_icon(GlobalMenuWidget *gm, WnckWindow *win) {
     if (!gm || !GTK_IS_IMAGE(gm->app_icon)) return;
-    const gint size = 16;
+    gtk_widget_set_visible(gm->app_icon, g_gm_show_icon);
+    if (!g_gm_show_icon) return;
+    const gint size = CLAMP(g_gm_icon_size, 10, 32);
 
     GdkPixbuf *pb = win ? wnck_window_get_icon(win) : NULL;   /* owned by wnck */
     if (pb) {
@@ -548,12 +580,14 @@ static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
     gm_set_app_icon(gm, win);
     if (!win) {
         const gchar *desk = gm_desktop_label();
-        gchar *markup = g_markup_printf_escaped("<b>%s</b>", desk);
+        gchar *markup = g_markup_printf_escaped("<span weight='%s'>%s</span>", gm_weight_attr(), desk);
         gchar *tip = g_strdup_printf(_("%s (Desktop)"), desk);
         gtk_label_set_markup(GTK_LABEL(gm->app_name_lbl), markup);
+        gtk_widget_set_visible(gm->app_name_lbl, g_gm_show_name);
         gtk_widget_set_tooltip_text(gm->app_name_eb, tip);
         gtk_label_set_width_chars(GTK_LABEL(gm->app_name_lbl),
-                                  (gint)MIN(MAX(6, (gint)g_utf8_strlen(desk, -1) + 1), 25));
+                                  (gint)MIN(MAX(6, (gint)g_utf8_strlen(desk, -1) + 1),
+                                            CLAMP(g_gm_name_max, 6, 60)));
         g_free(markup);
         g_free(tip);
         return;
@@ -568,14 +602,16 @@ static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
                       : app_display_name_for_window(win);
     (void)app_name; (void)cls_group;
 
-    gchar *markup = g_markup_printf_escaped("<b>%s</b>", best);
+    gchar *markup = g_markup_printf_escaped("<span weight='%s'>%s</span>", gm_weight_attr(), best);
     gtk_label_set_markup(GTK_LABEL(gm->app_name_lbl), markup);
+    gtk_widget_set_visible(gm->app_name_lbl, g_gm_show_name);
     g_free(markup);
 
     /* Keep the whole app name visible (up to 24 characters), like macOS: an
        ellipsized label may otherwise shrink to "..." when the window buttons
        join the top bar on a maximized window. The menus give way instead. */
-    gtk_label_set_width_chars(GTK_LABEL(gm->app_name_lbl), (gint)MIN(g_utf8_strlen(best, -1) + 1, 25));   /* +1: the name is bold */
+    gtk_label_set_width_chars(GTK_LABEL(gm->app_name_lbl),
+                              (gint)MIN(g_utf8_strlen(best, -1) + 1, CLAMP(g_gm_name_max, 6, 60)));
 
     gtk_widget_set_tooltip_text(gm->app_name_eb, win_title ? win_title : best);
 }
@@ -2896,7 +2932,7 @@ static gboolean load_direct_gtk_menus(GlobalMenuWidget *gm, Window xid) {
  * External Registrar Query + Active Window Dispatcher
  * ========================================================================= */
 static gboolean query_external_registrar(GlobalMenuWidget *gm, guint xid) {
-    if (!gm || !gm->ext_registrar_proxy) return FALSE;
+    if (!gm || !gm->ext_registrar_proxy || gm->registrar_enabled) return FALSE;
     GVariant *ret = g_dbus_proxy_call_sync(
         gm->ext_registrar_proxy,
         "GetMenuForWindow",
@@ -2916,8 +2952,10 @@ static gboolean query_external_registrar(GlobalMenuWidget *gm, guint xid) {
         RegisteredMenu *rm = g_new0(RegisteredMenu, 1);
         rm->bus_name = g_strdup(service);
         rm->object_path = g_strdup(obj_path);
+        g_mutex_lock(&gm->reg_mutex);
         g_hash_table_replace(gm->registry, GUINT_TO_POINTER(xid), rm);
-        save_registry_cache(gm);
+        save_registry_cache_locked(gm);
+        g_mutex_unlock(&gm->reg_mutex);
         ok = load_direct_dbusmenu(gm, xid, service, obj_path);
     }
     g_variant_unref(ret);
@@ -3003,10 +3041,20 @@ static void update_menu_for_active_window(GlobalMenuWidget *gm, gboolean force) 
     }
 
     /* 1. Try local Registrar table (com.canonical.dbusmenu) */
+    gchar *reg_bus = NULL, *reg_path = NULL;
+    g_mutex_lock(&gm->reg_mutex);
     RegisteredMenu *rm = g_hash_table_lookup(gm->registry, GUINT_TO_POINTER(xid));
     if (rm && rm->bus_name && rm->object_path) {
-        gboolean ok = load_direct_dbusmenu(gm, xid, rm->bus_name, rm->object_path);
-        gm_trace("engine 1 registry dbusmenu: %s (%s %s)", ok ? "ok" : "no", rm->bus_name, rm->object_path);
+        reg_bus = g_strdup(rm->bus_name);
+        reg_path = g_strdup(rm->object_path);
+    }
+    g_mutex_unlock(&gm->reg_mutex);
+
+    if (reg_bus && reg_path) {
+        gboolean ok = load_direct_dbusmenu(gm, xid, reg_bus, reg_path);
+        gm_trace("engine 1 registry dbusmenu: %s (%s %s)", ok ? "ok" : "no", reg_bus, reg_path);
+        g_free(reg_bus);
+        g_free(reg_path);
         if (ok) {
             stop_cold_start_menu_retry(gm);
             return;
@@ -3028,12 +3076,16 @@ static void update_menu_for_active_window(GlobalMenuWidget *gm, gboolean force) 
     gchar *kde_path = get_x11_string_property(xid, "_KDE_NET_WM_APPMENU_OBJECT_PATH");
     if (kde_bus && kde_bus[0] != '\0' && kde_path && kde_path[0] != '\0') {
         RegisteredMenu *new_rm = g_new0(RegisteredMenu, 1);
-        new_rm->bus_name = kde_bus;
-        new_rm->object_path = kde_path;
+        new_rm->bus_name = g_strdup(kde_bus);
+        new_rm->object_path = g_strdup(kde_path);
+        g_mutex_lock(&gm->reg_mutex);
         g_hash_table_replace(gm->registry, GUINT_TO_POINTER(xid), new_rm);
-        save_registry_cache(gm);
-        gboolean kde_ok = load_direct_dbusmenu(gm, xid, new_rm->bus_name, new_rm->object_path);
+        save_registry_cache_locked(gm);
+        g_mutex_unlock(&gm->reg_mutex);
+        gboolean kde_ok = load_direct_dbusmenu(gm, xid, kde_bus, kde_path);
         gm_trace("engine 3 KDE dbusmenu: %s", kde_ok ? "ok" : "no");
+        g_free(kde_bus);
+        g_free(kde_path);
         if (kde_ok) {
             stop_cold_start_menu_retry(gm);
             return;
@@ -3094,8 +3146,10 @@ static void on_ext_registrar_signal(GDBusProxy *proxy, const gchar *sender, cons
             RegisteredMenu *rm = g_new0(RegisteredMenu, 1);
             rm->bus_name = g_strdup(service);
             rm->object_path = g_strdup(path);
+            g_mutex_lock(&gm->reg_mutex);
             g_hash_table_replace(gm->registry, GUINT_TO_POINTER((guint)xid), rm);
-            save_registry_cache(gm);
+            save_registry_cache_locked(gm);
+            g_mutex_unlock(&gm->reg_mutex);
             WnckWindow *active = get_valid_active_win(gm);
             if (active && (guint)wnck_window_get_xid(active) == (guint)xid) {
                 update_menu_for_active_window(gm, TRUE);
@@ -3106,9 +3160,40 @@ static void on_ext_registrar_signal(GDBusProxy *proxy, const gchar *sender, cons
     } else if (g_strcmp0(signal_name, "WindowUnregistered") == 0) {
         guint32 xid = 0;
         g_variant_get(parameters, "(u)", &xid);
+        g_mutex_lock(&gm->reg_mutex);
         g_hash_table_remove(gm->registry, GUINT_TO_POINTER((guint)xid));
-        save_registry_cache(gm);
+        save_registry_cache_locked(gm);
+        g_mutex_unlock(&gm->reg_mutex);
     }
+}
+
+typedef struct {
+    GlobalMenuWidget *gm;
+    guint32           xid;
+    gboolean          is_unregister;
+} GmRegUiNotify;
+
+static gboolean gm_reg_notify_main(gpointer data) {
+    GmRegUiNotify *n = (GmRegUiNotify *)data;
+    GlobalMenuWidget *gm = n->gm;
+    if (gm && gm->holder_box && gm->registrar_enabled) {
+        if (n->is_unregister) {
+            WnckWindow *active = (gm->tracker && gm->tracker->screen)
+                ? wnck_screen_get_active_window(gm->tracker->screen) : NULL;
+            if (active && (guint)wnck_window_get_xid(active) == n->xid) {
+                clear_current_menubar(gm);
+            }
+        } else {
+            WnckWindow *active = get_valid_active_win(gm);
+            if (active && (guint)wnck_window_get_xid(active) == n->xid) {
+                update_menu_for_active_window(gm, TRUE);
+            } else {
+                schedule_cold_start_menu_retry(gm);
+            }
+        }
+    }
+    g_free(n);
+    return G_SOURCE_REMOVE;
 }
 
 static void handle_registrar_method_call(
@@ -3121,6 +3206,7 @@ static void handle_registrar_method_call(
     GDBusMethodInvocation *invocation,
     gpointer               user_data)
 {
+    (void)connection; (void)object_path; (void)interface_name;
     GlobalMenuWidget *gm = (GlobalMenuWidget *)user_data;
 
     if (g_strcmp0(method_name, "RegisterWindow") == 0) {
@@ -3128,43 +3214,59 @@ static void handle_registrar_method_call(
         const gchar *menu_path = NULL;
         g_variant_get(parameters, "(u&o)", &xid, &menu_path);
 
+        gm_trace("RegisterWindow 0x%x %s (from %s)", (guint) xid,
+                 menu_path ? menu_path : "(null)", sender ? sender : "?");
         if (xid > 0 && menu_path) {
             RegisteredMenu *rm = g_new0(RegisteredMenu, 1);
             rm->bus_name = g_strdup(sender);
             rm->object_path = g_strdup(menu_path);
+            g_mutex_lock(&gm->reg_mutex);
             g_hash_table_replace(gm->registry, GUINT_TO_POINTER((guint)xid), rm);
-            save_registry_cache(gm);
+            save_registry_cache_locked(gm);
+            g_mutex_unlock(&gm->reg_mutex);
 
-            WnckWindow *active = get_valid_active_win(gm);
-            if (active && (guint)wnck_window_get_xid(active) == (guint)xid) {
-                update_menu_for_active_window(gm, TRUE);
-            } else {
-                schedule_cold_start_menu_retry(gm);
-            }
+            GmRegUiNotify *n = g_new0(GmRegUiNotify, 1);
+            n->gm = gm;
+            n->xid = xid;
+            n->is_unregister = FALSE;
+            g_idle_add(gm_reg_notify_main, n);
         }
         g_dbus_method_invocation_return_value(invocation, NULL);
 
     } else if (g_strcmp0(method_name, "UnregisterWindow") == 0) {
         guint32 xid = 0;
         g_variant_get(parameters, "(u)", &xid);
+        g_mutex_lock(&gm->reg_mutex);
         g_hash_table_remove(gm->registry, GUINT_TO_POINTER((guint)xid));
-        save_registry_cache(gm);
+        save_registry_cache_locked(gm);
+        g_mutex_unlock(&gm->reg_mutex);
 
-        WnckWindow *active = wnck_screen_get_active_window(gm->tracker->screen);
-        if (active && (guint)wnck_window_get_xid(active) == xid) {
-            clear_current_menubar(gm);
-        }
+        GmRegUiNotify *n = g_new0(GmRegUiNotify, 1);
+        n->gm = gm;
+        n->xid = xid;
+        n->is_unregister = TRUE;
+        g_idle_add(gm_reg_notify_main, n);
         g_dbus_method_invocation_return_value(invocation, NULL);
 
     } else if (g_strcmp0(method_name, "GetMenuForWindow") == 0) {
         guint32 xid = 0;
         g_variant_get(parameters, "(u)", &xid);
+        gchar *bus = NULL, *path = NULL;
+        g_mutex_lock(&gm->reg_mutex);
         RegisteredMenu *rm = g_hash_table_lookup(gm->registry, GUINT_TO_POINTER((guint)xid));
-        if (rm) {
+        if (rm && rm->bus_name && rm->object_path) {
+            bus = g_strdup(rm->bus_name);
+            path = g_strdup(rm->object_path);
+        }
+        g_mutex_unlock(&gm->reg_mutex);
+
+        if (bus && path) {
             g_dbus_method_invocation_return_value(
                 invocation,
-                g_variant_new("(so)", rm->bus_name, rm->object_path)
+                g_variant_new("(so)", bus, path)
             );
+            g_free(bus);
+            g_free(path);
         } else {
             g_dbus_method_invocation_return_value(
                 invocation,
@@ -3181,24 +3283,80 @@ static const GDBusInterfaceVTable registrar_vtable = {
     { 0 }
 };
 
-static void on_bus_acquired(GDBusConnection *connection, const gchar *name, gpointer user_data) {
+static gboolean gm_on_bus_acquired_main(gpointer user_data) {
     GlobalMenuWidget *gm = (GlobalMenuWidget *)user_data;
-    if (gm->session_bus) g_object_unref(gm->session_bus);
-    gm->session_bus = g_object_ref(connection);
-
-    if (gm->reg_obj_id == 0) {
-        gm->reg_obj_id = g_dbus_connection_register_object(
-            connection,
-            "/com/canonical/AppMenu/Registrar",
-            gm->introspection_data->interfaces[0],
-            &registrar_vtable,
-            gm,
-            NULL,
-            NULL
-        );
+    if (gm && gm->holder_box && gm->registrar_enabled) {
+        update_menu_for_active_window(gm, TRUE);
     }
+    return G_SOURCE_REMOVE;
+}
 
-    update_menu_for_active_window(gm, TRUE);
+static void on_bus_acquired(GDBusConnection *connection, const gchar *name, gpointer user_data) {
+    (void)connection;
+    GlobalMenuWidget *gm = (GlobalMenuWidget *)user_data;
+    gm_trace("on_bus_acquired(%s) enabled=%d", name ? name : "-", gm ? gm->registrar_enabled : -1);
+    g_idle_add(gm_on_bus_acquired_main, gm);
+}
+
+static gboolean gm_reg_apply_on_worker(gpointer user_data) {
+    GlobalMenuWidget *gm = (GlobalMenuWidget *)user_data;
+    gboolean want = g_atomic_int_get(&gm->reg_want);
+
+    if (want) {
+        if (!gm->reg_bus) {
+            gchar *addr = g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+            if (addr) {
+                gm->reg_bus = g_dbus_connection_new_for_address_sync(
+                    addr,
+                    G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT |
+                    G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION,
+                    NULL, NULL, NULL);
+                g_free(addr);
+            }
+        }
+        if (gm->reg_bus) {
+            if (gm->reg_obj_id == 0) {
+                gm->reg_obj_id = g_dbus_connection_register_object(
+                    gm->reg_bus,
+                    "/com/canonical/AppMenu/Registrar",
+                    gm->introspection_data->interfaces[0],
+                    &registrar_vtable,
+                    gm,
+                    NULL,
+                    NULL
+                );
+            }
+            if (gm->owner_id == 0) {
+                gm->owner_id = g_bus_own_name_on_connection(
+                    gm->reg_bus,
+                    "com.canonical.AppMenu.Registrar",
+                    G_BUS_NAME_OWNER_FLAGS_ALLOW_REPLACEMENT | G_BUS_NAME_OWNER_FLAGS_REPLACE,
+                    on_bus_acquired,
+                    NULL,
+                    gm,
+                    NULL
+                );
+            }
+        }
+    } else {
+        if (gm->owner_id != 0) {
+            g_bus_unown_name(gm->owner_id);
+            gm->owner_id = 0;
+        }
+        if (gm->reg_obj_id != 0 && gm->reg_bus) {
+            g_dbus_connection_unregister_object(gm->reg_bus, gm->reg_obj_id);
+            gm->reg_obj_id = 0;
+        }
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static gpointer gm_registrar_thread_func(gpointer user_data) {
+    GlobalMenuWidget *gm = (GlobalMenuWidget *)user_data;
+    g_main_context_push_thread_default(gm->reg_ctx);
+    g_main_loop_run(gm->reg_loop);
+    g_main_context_pop_thread_default(gm->reg_ctx);
+    return NULL;
 }
 
 WnckWindow *global_menu_active_app_window(void) { return g_gm ? get_valid_active_win(g_gm) : NULL; }
@@ -3214,39 +3372,86 @@ void global_menu_quit_app(WnckWindow *win) {
     g_list_free(ws);
 }
 
+void global_menu_set_appearance(gboolean show_icon, gint icon_size,
+                                gboolean show_name, gint name_weight, gint name_max) {
+    g_gm_show_icon   = show_icon;
+    g_gm_icon_size   = icon_size;
+    g_gm_show_name   = show_name;
+    g_gm_name_weight = name_weight;
+    g_gm_name_max    = name_max;
+    if (g_gm) refresh_active_app_bold_title(g_gm);
+}
+
+/* Taking the registrar back is not a flag flip: an app registers its menu once,
+   when its window is created, so nobody will come and tell us what they already
+   told the plugin we stood down for. Go and take stock instead - reload what is
+   cached, walk every window on screen for an appmenu it is advertising, then
+   rebuild the bar from scratch rather than from whatever we last had up. */
+void global_menu_reclaim(void) {
+    GlobalMenuWidget *gm = g_gm;
+    if (gm == NULL) return;
+    gm_trace("reclaim: taking stock of the windows on screen");
+
+    load_registry_cache(gm);
+
+    guint found = 0;
+    if (gm->tracker != NULL && gm->tracker->screen != NULL) {
+        for (GList *l = wnck_screen_get_windows(gm->tracker->screen); l != NULL; l = l->next) {
+            WnckWindow *w = WNCK_WINDOW(l->data);
+            if (!WNCK_IS_WINDOW(w)) continue;
+            guint xid = (guint) wnck_window_get_xid(w);
+            if (xid == 0) continue;
+            if (g_hash_table_lookup(gm->registry, GUINT_TO_POINTER(xid)) != NULL) continue;
+
+            gchar *bus  = get_x11_string_property((Window) xid, "_KDE_NET_WM_APPMENU_SERVICE_NAME");
+            gchar *path = get_x11_string_property((Window) xid, "_KDE_NET_WM_APPMENU_OBJECT_PATH");
+            if (bus != NULL && bus[0] != '\0' && path != NULL && path[0] != '\0') {
+                RegisteredMenu *rm = g_new0(RegisteredMenu, 1);
+                rm->bus_name    = bus;      /* owned from here on */
+                rm->object_path = path;
+                g_hash_table_replace(gm->registry, GUINT_TO_POINTER(xid), rm);
+                gm_trace("reclaim: 0x%x advertises %s %s", xid, rm->bus_name, rm->object_path);
+                found++;
+            } else {
+                g_free(bus);
+                g_free(path);
+            }
+        }
+        save_registry_cache(gm);
+    }
+    gm_trace("reclaim: %u window(s) picked up, %u in the table",
+             found, gm->registry ? g_hash_table_size(gm->registry) : 0);
+
+    /* Presume nothing about what is on the bar: GTK apps are resolved live by
+       engine 4 anyway, so a clean rebuild costs us nothing and assumes nothing. */
+    clear_current_menubar(gm);
+    gm->active_xid = 0;
+    update_menu_for_active_window(gm, TRUE);
+    schedule_cold_start_menu_retry(gm);
+}
+
 void global_menu_set_enabled(gboolean enabled) {
     if (!g_gm) return;
     GlobalMenuWidget *gm = g_gm;
+    gboolean prev_want = g_atomic_int_get(&gm->reg_want);
+    if (gm->registrar_enabled == enabled && prev_want == enabled) return;
+    gm_trace("set_enabled(%d) start", enabled);
     gm->registrar_enabled = enabled;
+    g_atomic_int_set(&gm->reg_want, enabled ? 1 : 0);
 
     if (enabled) {
-        if (!gm->session_bus) {
-            gm->session_bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-        }
-        if (gm->owner_id == 0) {
-            gm->owner_id = g_bus_own_name(
-                G_BUS_TYPE_SESSION,
-                "com.canonical.AppMenu.Registrar",
-                G_BUS_NAME_OWNER_FLAGS_ALLOW_REPLACEMENT | G_BUS_NAME_OWNER_FLAGS_REPLACE,
-                on_bus_acquired,
-                NULL,
-                NULL,
-                gm,
-                NULL
-            );
+        load_registry_cache(gm);
+        if (gm->reg_ctx) {
+            g_main_context_invoke(gm->reg_ctx, gm_reg_apply_on_worker, gm);
         }
         update_menu_for_active_window(gm, TRUE);
     } else {
         clear_current_menubar(gm);
-        if (gm->reg_obj_id != 0 && gm->session_bus) {
-            g_dbus_connection_unregister_object(gm->session_bus, gm->reg_obj_id);
-            gm->reg_obj_id = 0;
-        }
-        if (gm->owner_id != 0) {
-            g_bus_unown_name(gm->owner_id);
-            gm->owner_id = 0;
+        if (gm->reg_ctx) {
+            g_main_context_invoke(gm->reg_ctx, gm_reg_apply_on_worker, gm);
         }
     }
+    gm_trace("set_enabled(%d) done", enabled);
 }
 
 GtkWidget *global_menu_widget_new(UltimateWindowTracker *tracker) {
@@ -3302,9 +3507,13 @@ GtkWidget *global_menu_widget_new(UltimateWindowTracker *tracker) {
     g_signal_connect(gm->holder_box, "size-allocate", G_CALLBACK(on_gm_holder_allocate), gm);
     g_signal_connect(gm->holder_box, "destroy", G_CALLBACK(on_gm_holder_destroyed), gm);
 
+    g_mutex_init(&gm->reg_mutex);
     gm->registry = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, free_registered_menu);
     load_registry_cache(gm);
     gm->introspection_data = g_dbus_node_info_new_for_xml(registrar_xml, NULL);
+    gm->reg_ctx = g_main_context_new();
+    gm->reg_loop = g_main_loop_new(gm->reg_ctx, FALSE);
+    gm->reg_thread = g_thread_new("gm-registrar", gm_registrar_thread_func, gm);
 
     if (gm->session_bus) {
         gm->ext_registrar_proxy = g_dbus_proxy_new_sync(
@@ -3322,10 +3531,13 @@ GtkWidget *global_menu_widget_new(UltimateWindowTracker *tracker) {
         }
     }
 
-    global_menu_set_enabled(TRUE);
+    /* Not here: whether we own com.canonical.AppMenu.Registrar depends on the
+       layout and on whether a native appmenu plugin is placed, and this runs
+       before either is known. shell_apply_layout() settles it right after. */
+    global_menu_set_enabled(FALSE);
 
-    g_signal_connect(tracker->screen, "active-window-changed",
-                     G_CALLBACK(on_active_window_changed), gm);
+    gm->screen_sig_id = g_signal_connect(tracker->screen, "active-window-changed",
+                                         G_CALLBACK(on_active_window_changed), gm);
 
     on_active_window_changed(tracker->screen, NULL, gm);
     gm_grab_hotkey(gm);

@@ -607,10 +607,10 @@ static void refresh_group_visuals(AppGroupItem *grp) {
         gtk_widget_set_valign(grp->button, GTK_ALIGN_CENTER);
         GtkWidget *child = gtk_bin_get_child(GTK_BIN(grp->button));
         if (child) {
-            gtk_widget_set_margin_start(child, 0);
-            gtk_widget_set_margin_end(child, 0);
-            gtk_widget_set_margin_top(child, 4);
-            gtk_widget_set_margin_bottom(child, 4);
+            gtk_widget_set_margin_start(child, 2);
+            gtk_widget_set_margin_end(child, 2);
+            gtk_widget_set_margin_top(child, 0);
+            gtk_widget_set_margin_bottom(child, 0);
         }
     } else if (grp->tb->shell && grp->tb->shell->mode == LAYOUT_MACOS) {
         if (grp->tb->shell->dock_pos == DOCK_POS_LEFT) {
@@ -625,10 +625,11 @@ static void refresh_group_visuals(AppGroupItem *grp) {
         }
         GtkWidget *child = gtk_bin_get_child(GTK_BIN(grp->button));
         if (child) {
+            gboolean bottom = (grp->tb->shell->dock_pos == DOCK_POS_BOTTOM);
             gtk_widget_set_margin_start(child, 2);
             gtk_widget_set_margin_end(child, 2);
             gtk_widget_set_margin_top(child, 0);
-            gtk_widget_set_margin_bottom(child, 7);
+            gtk_widget_set_margin_bottom(child, bottom ? 7 : 0);
         }
     }
 
@@ -766,6 +767,7 @@ static void show_preview_now(AppGroupItem *grp) {
 
     grp->preview_popover = shell_create_popup_window(btn, -1, -1, FALSE);
     g_object_set_data(G_OBJECT(grp->preview_popover), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(grp->preview_popover), 4);
     gtk_widget_add_events(grp->preview_popover, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
     g_signal_connect(grp->preview_popover, "enter-notify-event", G_CALLBACK(on_preview_popover_enter), grp);
     g_signal_connect(grp->preview_popover, "leave-notify-event", G_CALLBACK(on_preview_popover_leave), grp);
@@ -774,7 +776,7 @@ static void show_preview_now(AppGroupItem *grp) {
     UltimateShell *psh = grp->tb->shell;
     gboolean side_bar = (psh->mode == LAYOUT_MACOS && psh->dock_style == 1 && psh->dock_pos != DOCK_POS_BOTTOM);
     GtkWidget *hbox = gtk_box_new(side_bar ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_container_set_border_width(GTK_CONTAINER(hbox), 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(hbox), "qs-card");
 
     gint shown = 0;
     for (GList *l = grp->windows; l != NULL && shown < 8; l = l->next, shown++) {
@@ -1602,7 +1604,8 @@ void taskbar_update_icon_sizes(UltimateShell *shell) {
     } else {
         gtk_widget_set_halign(g_taskbar->box, GTK_ALIGN_CENTER);
     }
-    gtk_box_set_spacing(GTK_BOX(g_taskbar->box), CLAMP(shell->tb_icon_spacing, 0, 24));
+    gtk_box_set_spacing(GTK_BOX(g_taskbar->box),
+                        (shell->mode == LAYOUT_MACOS) ? 4 : CLAMP(shell->tb_icon_spacing, 0, 24));
     if (shell->left_box && shell->mode != LAYOUT_MACOS)
         gtk_box_set_spacing(GTK_BOX(shell->left_box), CLAMP(shell->tb_icon_spacing, 0, 24));
 

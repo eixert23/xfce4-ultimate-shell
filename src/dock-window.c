@@ -12,6 +12,9 @@
 
 #define MAX_DOCK_ITEMS 64
 
+static gdouble dock_item_half(UltimateShell *shell, const DockRenderItem *it,
+                              gdouble base_px, gdouble scale, gboolean vert);
+
 static guint g_dock_poll_id = 0;
 static guint g_dock_zoom_anim_id = 0;
 static guint g_dock_slide_anim_id = 0;
@@ -383,7 +386,52 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         total++;
     }
 
+    /* A dock treated as a panel also carries panel widgets. They draw
+       themselves, so they get no pixbuf and the painting loop skips them - but
+       they must count here, or the shelf stops short of the tray. */
+    if (GTK_IS_CONTAINER(shell->dock_inner_box)) {
+        GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
+        for (GList *l = kids; l != NULL && total < MAX_DOCK_ITEMS; l = l->next) {
+            GtkWidget *w = GTK_WIDGET(l->data);
+            if (w == g_dock_spacer_left || w == g_dock_spacer_right) continue;
+            if (w == g_dock_launchpad_btn || w == shell->workspace_view_btn ||
+                w == shell->dock_trash_btn || w == shell->taskbar_box) continue;
+            if (!gtk_widget_get_visible(w)) continue;
+            items[total].btn       = w;
+            items[total].pb_master = NULL;      /* nothing for us to paint */
+            items[total].is_pinned = TRUE;
+            items[total].title     = "";
+            total++;
+        }
+        g_list_free(kids);
+    }
+
     if (total == 0 || g_dock_hide_progress >= 0.995) { dock_label_hide(); dock_shadow_hide(); return FALSE; }
+
+    /* The items are collected in a fixed order, but the arrangement can put them
+       anywhere, and everything below - clustering, painting, hit-testing - reads
+       this array as if it were the order on screen. Sort it so it is. */
+    {
+        gboolean v_sort = (shell->dock_pos == DOCK_POS_LEFT || shell->dock_pos == DOCK_POS_RIGHT);
+        for (gint i = 1; i < total; i++) {
+            DockRenderItem key = items[i];
+            GtkAllocation ka;
+            gtk_widget_get_allocation(key.btn, &ka);
+            gint kpos = v_sort ? ka.y : ka.x;
+            gint j = i - 1;
+            while (j >= 0) {
+                GtkAllocation ja;
+                gtk_widget_get_allocation(items[j].btn, &ja);
+                if ((v_sort ? ja.y : ja.x) <= kpos) break;
+                items[j + 1] = items[j];
+                j--;
+            }
+            items[j + 1] = key;
+        }
+        trash_idx = -1;
+        for (gint i = 0; i < total; i++)
+            if (items[i].btn == shell->dock_trash_btn) { trash_idx = i; break; }
+    }
 
     gboolean vert      = (shell->dock_pos == DOCK_POS_LEFT || shell->dock_pos == DOCK_POS_RIGHT);
     gint slide_dist    = get_plank_shelf_thickness(shell) + CLAMP(shell->dock_edge_dist, 0, 64) + 12;
@@ -403,7 +451,10 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     gint base_px       = CLAMP(shell->dock_icon_size, 24, 64);
     gint pad_h         = CLAMP(shell->dock_pad_h, 0, 40);
     gint pad_v         = CLAMP(shell->dock_pad_v, 0, 24);
-    gint bw            = CLAMP(shell->dock_border_w, 0, 8);
+    /* A full-length bar has nothing to outline - it meets three screen edges -
+       so it draws square and unbordered whatever the stored trim says. The
+       values keep their place for when the dock floats again. */
+    gint bw            = shell->dock_full_width ? 0 : CLAMP(shell->dock_border_w, 0, 8);
     gint rad           = shell->dock_full_width ? 0 : CLAMP(shell->dock_radius_val, 0, 32);
     gdouble alpha      = CLAMP(shell->dock_opacity, 10, 100) / 100.0;
     gint fixed_sh      = get_plank_shelf_thickness(shell);
@@ -417,10 +468,10 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     }
     gdouble local_cursor = vert ? (g_dock_cursor_y - win_y) : (g_dock_cursor_x - win_x);
 
-    gdouble rest_c[MAX_DOCK_ITEMS];
-    gdouble scale[MAX_DOCK_ITEMS];
-    gdouble extra_sz[MAX_DOCK_ITEMS];
-    gdouble disp_c[MAX_DOCK_ITEMS];
+    gdouble rest_c[MAX_DOCK_ITEMS]   = { 0 };
+    gdouble scale[MAX_DOCK_ITEMS]    = { 0 };
+    gdouble extra_sz[MAX_DOCK_ITEMS] = { 0 };
+    gdouble disp_c[MAX_DOCK_ITEMS]   = { 0 };
     gint    hovered_idx = -1;
     gdouble best_dist   = 9999.0;
 
@@ -470,8 +521,16 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         i_start = i_end + 1;
     }
 
-    gdouble first_edge = disp_c[0] - (base_px * scale[0]) / 2.0 - MAX(10, pad_h);
-    gdouble last_edge  = disp_c[total - 1] + (base_px * scale[total - 1]) / 2.0 + MAX(10, pad_h);
+    /* The items are collected in a fixed order, but the arrangement can put them
+       in any order on screen, so take the extent rather than the ends. */
+    gdouble half0      = dock_item_half(shell, &items[0], base_px, scale[0], vert);
+    gdouble first_edge = disp_c[0] - half0 - MAX(10, pad_h);
+    gdouble last_edge  = disp_c[0] + half0 + MAX(10, pad_h);
+    for (gint i = 1; i < total; i++) {
+        gdouble half = dock_item_half(shell, &items[i], base_px, scale[i], vert);
+        first_edge = MIN(first_edge, disp_c[i] - half - MAX(10, pad_h));
+        last_edge  = MAX(last_edge,  disp_c[i] + half + MAX(10, pad_h));
+    }
 
     gdouble sx = 0.0, sy = 0.0, sw = alloc_w, sh = alloc_h;
     if (shell->dock_pos == DOCK_POS_LEFT) {
@@ -485,7 +544,9 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         sy = MAX(0.0, first_edge);
         sh = MIN((gdouble)alloc_h - sy, last_edge - first_edge);
     }
-    if (vert && shell->dock_full_width) { sy = 0.0; sh = alloc_h; }   /* full height: the whole edge */ else {
+    if (vert) {
+        if (shell->dock_full_width) { sy = 0.0; sh = alloc_h; }   /* full height: the whole edge */
+    } else {
         sh = MIN((gdouble)alloc_h, (gdouble)fixed_sh);
         sy = alloc_h - sh;
         if (!shell->dock_full_width) {
@@ -499,7 +560,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     GdkRGBA bd_col = { 0.22, 0.58, 1.00, 1.0 };
     GdkRGBA ac_col = { 0.22, 0.58, 1.00, 1.0 };
     GdkRGBA ind_col, ind_ina, ind_urg;
-    shell_indicator_colors(shell, &ind_col, &ind_ina, &ind_urg);
+    shell_dock_indicator_colors(shell, &ind_col, &ind_ina, &ind_urg);
 
     {   /* the shell palette: same colours as the panel and popups */
         ShellPalette pl;
@@ -603,14 +664,24 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         gboolean is_wv = (shell && items[i].btn == shell->workspace_view_btn);
         if (!is_wv && (!pb || !GDK_IS_PIXBUF(pb))) continue;
 
-        if (shell->dock_style == 1 && vert) {
-            /* Ubuntu dock: a rounded tile behind the hovered icon, a softer one for the focused app */
+        if (shell->dock_style == 1) {
+            /* Ubuntu dock: a rounded tile behind the hovered icon, a softer one
+               for the focused app. It has no magnification, so this tile is the
+               only hover feedback there is - at the bottom as much as on a side. */
             gboolean hov = items[i].is_hovered || i == hovered_idx;
             gdouble a = hov ? (items[i].has_active ? 0.22 : 0.14) : (items[i].has_active ? 0.10 : 0.0);
             if (a > 0.0) {
-                gdouble tile = MIN(sw - 8.0, base_px + 14.0);
-                gdouble tx = sx + (sw - tile) / 2.0;
-                gdouble ty = disp_c[i] - tile / 2.0;
+                gdouble max_tile = vert ? (sw - 8.0) : (sh - 8.0);
+                gdouble min_pitch = 1e9;
+                for (gint j = 0; j < total; j++) {
+                    if (j == i) continue;
+                    gdouble d = fabs(disp_c[j] - disp_c[i]);
+                    if (d > 1.0 && d < min_pitch) min_pitch = d;
+                }
+                if (min_pitch < 1e8) max_tile = MIN(max_tile, min_pitch - 2.0);
+                gdouble tile = MAX(16.0, MIN(max_tile, base_px + 14.0));
+                gdouble tx = vert ? sx + (sw - tile) / 2.0 : disp_c[i] - tile / 2.0;
+                gdouble ty = vert ? disp_c[i] - tile / 2.0 : sy + (sh - tile) / 2.0;
                 draw_shelf_rounded_rect(cr, tx, ty, tile, tile, 8.0);
                 cairo_set_source_rgba(cr, fg_col.red, fg_col.green, fg_col.blue, a);
                 cairo_fill(cr);
@@ -683,7 +754,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         /* Running-app indicator: style from Settings > Indicators. The dock always marks a
            running app: the taskbar's "not focused" option must not leave an undocked icon
            without its dot as soon as focus moves to another window, the desktop or a dialog. */
-        gboolean urgent_i = items[i].needs_attention && shell->ind_urgent_pulse;
+        gboolean urgent_i = items[i].needs_attention && shell->dock_ind_urgent_pulse;
         gint dstyle = shell->dock_ind_style;
         if (items[i].has_windows && (dstyle != DOCK_IND_NONE || urgent_i)) {
             if (dstyle == DOCK_IND_NONE) dstyle = DOCK_IND_DOT;            /* "None" still flags urgent apps */
@@ -715,7 +786,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
             } else if (strong) {
                 set_dock_indicator_source(cr, &ind_col, &bg_col, 1.0);
             } else {
-                gboolean custom = shell->ind_inactive_color && shell->ind_inactive_color[0];
+                gboolean custom = shell->dock_ind_inactive_color && shell->dock_ind_inactive_color[0];
                 set_dock_indicator_source(cr, &ind_ina, &bg_col,
                                           custom ? 1.0 : ((dstyle == DOCK_IND_PILL) ? 0.92 : 0.55));
             }
@@ -817,40 +888,121 @@ static void update_dock_special_icon_masters(UltimateShell *shell, gint base_px)
 /* The Workspace View button lives next to Launchpad:
    horizontal dock  → [Launchpad] [Workspace View] [apps]
    vertical (Ubuntu) → apps … [Workspace View] [Show Applications] */
+/* The Workspace View button used to be anchored to the Launchpad - placed next
+   to it and given its alignment and margins - which made the two inseparable.
+   The arrangement owns placement now, so this only gives the button the same
+   geometry rules every other dock item follows. */
 static void sync_dock_ws_view(UltimateShell *shell, GtkWidget *ib, gboolean before_launchpad) {
+    (void) before_launchpad;
     GtkWidget *wv = shell ? shell->workspace_view_btn : NULL;
     if (!GTK_IS_BOX(ib) || !GTK_IS_WIDGET(wv)) return;
     if (gtk_widget_get_parent(wv) != ib) return;
 
-    gtk_box_set_child_packing(GTK_BOX(ib), wv, FALSE, FALSE, 2, GTK_PACK_START);
-    if (GTK_IS_WIDGET(g_dock_launchpad_btn)) {
-        gtk_widget_set_halign(wv, gtk_widget_get_halign(g_dock_launchpad_btn));
-        gtk_widget_set_valign(wv, gtk_widget_get_valign(g_dock_launchpad_btn));
-        gtk_widget_set_margin_top(wv, gtk_widget_get_margin_top(g_dock_launchpad_btn));
-        gtk_widget_set_margin_bottom(wv, before_launchpad ? 2 : gtk_widget_get_margin_bottom(g_dock_launchpad_btn));
-    }
+    gboolean bottom = (shell->dock_pos == DOCK_POS_BOTTOM);
+    gint pad_v = CLAMP(shell->dock_pad_v, 0, 24);
 
-    GtkWidget *anchor = (GTK_IS_WIDGET(g_dock_launchpad_btn) &&
-                         gtk_widget_get_visible(g_dock_launchpad_btn) &&
-                         gtk_widget_get_parent(g_dock_launchpad_btn) == ib)
-                            ? g_dock_launchpad_btn
-                            : shell->taskbar_box;
-    if (!GTK_IS_WIDGET(anchor) || gtk_widget_get_parent(anchor) != ib) return;
+    /* Treated exactly like Launchpad and Trash: no packing padding, no margins
+       of its own, and the same bottom inset the other items use. Its own 2 px
+       padding and pad_v + 4 bottom margin were why it never lined up. */
+    gtk_box_set_child_packing(GTK_BOX(ib), wv, FALSE, FALSE, 0, GTK_PACK_START);
+    gtk_widget_set_halign(wv, (shell->dock_style == 1 && !bottom) ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(wv, bottom ? GTK_ALIGN_END : GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_top(wv, 0);
+    gtk_widget_set_margin_bottom(wv, bottom ? pad_v : 0);
+}
 
+/* Whatever the per-style packing above decided, the stored arrangement wins. */
+/* Room for a magnified icon at each end of the strip. It used to be a margin on
+   the Launchpad and the Trash, which was the same thing while they were always
+   first and last - once the arrangement can move them, it has to follow the ends
+   instead or it shows up as a gap in the middle. */
+static void dock_apply_end_headroom(UltimateShell *shell) {
+    GtkWidget *ib = shell->dock_inner_box;
+    if (!GTK_IS_BOX(ib)) return;
+
+    gboolean bottom = (shell->dock_pos == DOCK_POS_BOTTOM);
+    /* The room at each end is there for an icon to grow into. With
+       magnification off - every Ubuntu mode - it is just dead space, and
+       because it rides on whichever item is first and last it appears to
+       wander when the arrangement changes. */
+    gint room = shell->dock_full_width
+                    ? MAX(14, CLAMP(shell->dock_pad_h, 0, 40))
+                    : get_plank_side_headroom(shell);
+    GtkWidget *first = NULL, *last = NULL;
     GList *kids = gtk_container_get_children(GTK_CONTAINER(ib));
-    gint ap = -1, wi = -1, i = 0;
-    for (GList *l = kids; l; l = l->next, i++) {
-        if (l->data == anchor) ap = i;
-        if (l->data == wv) wi = i;
+    for (GList *l = kids; l != NULL; l = l->next) {
+        GtkWidget *w = GTK_WIDGET(l->data);
+        if (w == g_dock_spacer_left || w == g_dock_spacer_right) continue;
+        if (!gtk_widget_get_visible(w)) continue;
+        if (bottom) {
+            gtk_widget_set_margin_start(w, 0);
+            gtk_widget_set_margin_end(w, 0);
+        } else {
+            gtk_widget_set_margin_top(w, 0);
+            gtk_widget_set_margin_bottom(w, 0);
+        }
+        if (first == NULL) first = w;
+        last = w;
     }
     g_list_free(kids);
-    if (ap < 0) return;
+    if (bottom) {
+        if (first != NULL) gtk_widget_set_margin_start(first, room);
+        if (last  != NULL) gtk_widget_set_margin_end(last, room);
+    } else {
+        if (first != NULL) gtk_widget_set_margin_top(first, room);
+        if (last  != NULL) gtk_widget_set_margin_bottom(last, room);
+    }
+}
 
-    /* gtk_box_reorder_child removes wv before inserting, so the index is
-       measured in the list without it. */
-    gint target = ap - ((wi >= 0 && wi < ap) ? 1 : 0);
-    if (anchor == g_dock_launchpad_btn && !before_launchpad) target += 1;
-    gtk_box_reorder_child(GTK_BOX(ib), wv, target);
+static gboolean dock_spacer_grows(UltimateShell *shell, GtkWidget *sp);
+
+/* Balance the two spacers so the Middle/Centre section sits at the exact
+   geometric centre of the expanded dock even when Top and Bottom differ. */
+static void dock_balance_center_spacers(UltimateShell *shell) {
+    if (!shell || !GTK_IS_BOX(shell->dock_inner_box)) return;
+    if (!GTK_IS_WIDGET(g_dock_spacer_left) || !GTK_IS_WIDGET(g_dock_spacer_right)) return;
+
+    if (!shell->dock_full_width ||
+        !dock_spacer_grows(shell, g_dock_spacer_left) ||
+        !dock_spacer_grows(shell, g_dock_spacer_right)) {
+        gtk_widget_set_size_request(g_dock_spacer_left, -1, -1);
+        gtk_widget_set_size_request(g_dock_spacer_right, -1, -1);
+        return;
+    }
+
+    gboolean horiz = (shell->dock_pos == DOCK_POS_BOTTOM);
+    gint sec_sz[3] = { 0, 0, 0 };
+    gint cur = 0;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
+    for (GList *l = kids; l != NULL; l = l->next) {
+        GtkWidget *w = GTK_WIDGET(l->data);
+        if (w == g_dock_spacer_left)  { cur = 1; continue; }
+        if (w == g_dock_spacer_right) { cur = 2; continue; }
+        if (!gtk_widget_get_visible(w)) continue;
+        GtkRequisition nat;
+        gtk_widget_get_preferred_size(w, NULL, &nat);
+        if (horiz)
+            sec_sz[cur] += nat.width + gtk_widget_get_margin_start(w) + gtk_widget_get_margin_end(w);
+        else
+            sec_sz[cur] += nat.height + gtk_widget_get_margin_top(w) + gtk_widget_get_margin_bottom(w);
+    }
+    g_list_free(kids);
+
+    gint diff = sec_sz[2] - sec_sz[0];
+    gint min_l = MAX(0, diff);
+    gint min_r = MAX(0, -diff);
+    gtk_widget_set_size_request(g_dock_spacer_left,  horiz ? (min_l > 0 ? min_l : -1) : -1,
+                                                    !horiz ? (min_l > 0 ? min_l : -1) : -1);
+    gtk_widget_set_size_request(g_dock_spacer_right, horiz ? (min_r > 0 ? min_r : -1) : -1,
+                                                    !horiz ? (min_r > 0 ? min_r : -1) : -1);
+}
+
+static void dock_layout_apply_stored(UltimateShell *shell) {
+    if (shell == NULL) return;
+    if (shell->dock_slots[0] == NULL && shell->dock_slots[1] == NULL && shell->dock_slots[2] == NULL) return;
+    dock_layout_apply(shell, shell->dock_slots[0], shell->dock_slots[1], shell->dock_slots[2]);
+    dock_apply_end_headroom(shell);
+    dock_balance_center_spacers(shell);
 }
 
 static void sync_dock_button_alignment(UltimateShell *shell) {
@@ -867,27 +1019,24 @@ static void sync_dock_button_alignment(UltimateShell *shell) {
     }
 
     gint pad_v   = CLAMP(shell->dock_pad_v, 0, 24);
-    gint pad_h   = CLAMP(shell->dock_pad_h, 0, 40);
-    gint side_hr = get_plank_side_headroom(shell);
-    gboolean fw  = (shell->dock_full_width && shell->dock_pos == DOCK_POS_BOTTOM);
-    gint fw_mode = CLAMP(shell->dock_full_width_layout, 0, 3);
 
-    gint lp_margin_start = (shell->dock_pos == DOCK_POS_BOTTOM) ? (fw ? MAX(14, pad_h) : side_hr) : 0;
-    gint tr_margin_end   = (shell->dock_pos == DOCK_POS_BOTTOM) ? (fw ? MAX(14, pad_h) : side_hr) : 0;
-
+    /* Alignment only. Spacing is the item padding every dock item shares, and
+       the room at the ends is the headroom pass - an item with margins of its
+       own is an item spaced differently from its neighbours. */
     if (GTK_IS_WIDGET(g_dock_launchpad_btn)) {
         gtk_widget_set_halign(g_dock_launchpad_btn, h_al);
         gtk_widget_set_valign(g_dock_launchpad_btn, v_al);
-        gtk_widget_set_margin_start(g_dock_launchpad_btn, (fw && (fw_mode == 0 || fw_mode == 1)) ? 2 : lp_margin_start);
-        gtk_widget_set_margin_top(g_dock_launchpad_btn, (shell->dock_pos != DOCK_POS_BOTTOM) ? side_hr : 0);
-        gtk_widget_set_margin_bottom(g_dock_launchpad_btn, (shell->dock_pos == DOCK_POS_BOTTOM) ? (pad_v + 4) : 0);
+        gtk_widget_set_margin_start(g_dock_launchpad_btn, 0);
+        gtk_widget_set_margin_top(g_dock_launchpad_btn, 0);
+        gtk_widget_set_margin_bottom(g_dock_launchpad_btn, (shell->dock_pos == DOCK_POS_BOTTOM) ? pad_v : 0);
     }
     if (GTK_IS_WIDGET(shell->dock_trash_btn)) {
         gtk_widget_set_halign(shell->dock_trash_btn, h_al);
         gtk_widget_set_valign(shell->dock_trash_btn, v_al);
-        gtk_widget_set_margin_start(shell->dock_trash_btn, (fw && fw_mode == 0) ? MAX(10, pad_h) : 2);
-        gtk_widget_set_margin_end(shell->dock_trash_btn, (fw && fw_mode == 0) ? 2 : tr_margin_end);
-        gtk_widget_set_margin_bottom(shell->dock_trash_btn, (shell->dock_pos == DOCK_POS_BOTTOM) ? (pad_v + 4) : side_hr);
+        gtk_widget_set_margin_start(shell->dock_trash_btn, 0);
+        gtk_widget_set_margin_end(shell->dock_trash_btn, 0);
+        gtk_widget_set_margin_top(shell->dock_trash_btn, 0);
+        gtk_widget_set_margin_bottom(shell->dock_trash_btn, (shell->dock_pos == DOCK_POS_BOTTOM) ? pad_v : 0);
     }
     if (GTK_IS_WIDGET(shell->taskbar_box)) {
         gtk_widget_set_halign(shell->taskbar_box, taskbar_dock_halign(shell));
@@ -895,96 +1044,40 @@ static void sync_dock_button_alignment(UltimateShell *shell) {
         gtk_widget_set_margin_bottom(shell->taskbar_box, (shell->dock_pos == DOCK_POS_BOTTOM) ? pad_v : 0);
     }
 
-    gboolean ubuntu = (shell->dock_style == 1 && shell->dock_pos != DOCK_POS_BOTTOM);
-    if (ubuntu && GTK_IS_BOX(shell->dock_inner_box)) {
-        /* Ubuntu dock: [apps + Trash] from the top ... [Show Apps] at the bottom */
-        GtkWidget *ib = shell->dock_inner_box;
-        GtkWidget *order[5] = { shell->taskbar_box, shell->dock_trash_btn, g_dock_spacer_left, g_dock_launchpad_btn, g_dock_spacer_right };
-        gint pos = 0;
-        for (gint k = 0; k < 5; k++) {
-            if (!GTK_IS_WIDGET(order[k]) || gtk_widget_get_parent(order[k]) != ib) continue;
-            gboolean grow = (order[k] == g_dock_spacer_left);
-            guint pad = (order[k] == shell->dock_trash_btn || order[k] == g_dock_launchpad_btn) ? 2 : 0;
-            gtk_box_set_child_packing(GTK_BOX(ib), order[k], grow, grow, pad, GTK_PACK_START);
-            gtk_box_reorder_child(GTK_BOX(ib), order[k], pos++);
+    /* A vertical Ubuntu strip makes each item a full-width row, so the whole
+       row is clickable. Beyond that it is the macOS dock turned on its side:
+       the arrangement orders it, the shared padding spaces it, and no item
+       carries a gap of its own. */
+    if (shell->dock_style == 1 && shell->dock_pos != DOCK_POS_BOTTOM) {
+        GtkWidget *rows[] = { g_dock_launchpad_btn, shell->dock_trash_btn,
+                              shell->workspace_view_btn, shell->taskbar_box };
+        for (guint i = 0; i < G_N_ELEMENTS(rows); i++) {
+            if (!GTK_IS_WIDGET(rows[i])) continue;
+            gtk_widget_set_halign(rows[i], GTK_ALIGN_FILL);
+            gtk_widget_set_valign(rows[i], GTK_ALIGN_CENTER);
         }
-        if (GTK_IS_WIDGET(shell->taskbar_box)) {
-            gtk_widget_set_valign(shell->taskbar_box, GTK_ALIGN_START);
-            gtk_widget_set_margin_top(shell->taskbar_box, 6);
-        }
-        if (GTK_IS_WIDGET(shell->dock_trash_btn)) {
-            gtk_widget_set_valign(shell->dock_trash_btn, GTK_ALIGN_START);
-            gtk_widget_set_margin_top(shell->dock_trash_btn, 2);
-            gtk_widget_set_margin_bottom(shell->dock_trash_btn, 0);
-        }
-        if (GTK_IS_WIDGET(shell->dock_trash_btn)) gtk_widget_set_halign(shell->dock_trash_btn, GTK_ALIGN_FILL);
-        if (GTK_IS_WIDGET(g_dock_launchpad_btn)) {
-            gtk_widget_set_halign(g_dock_launchpad_btn, GTK_ALIGN_FILL);
-            gtk_widget_set_valign(g_dock_launchpad_btn, GTK_ALIGN_END);
-            gtk_widget_set_margin_top(g_dock_launchpad_btn, 0);
-            gtk_widget_set_margin_bottom(g_dock_launchpad_btn, 8);
-        }
-        sync_dock_ws_view(shell, ib, TRUE);
-        return;
-    }
-    if (GTK_IS_WIDGET(shell->taskbar_box)) gtk_widget_set_margin_top(shell->taskbar_box, 0);
-    if (GTK_IS_BOX(shell->dock_inner_box)) {   /* back from the Ubuntu order: Trash packs from the end again */
-        if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == shell->dock_inner_box)
-            gtk_box_set_child_packing(GTK_BOX(shell->dock_inner_box), shell->dock_trash_btn, FALSE, FALSE, 2, GTK_PACK_END);
-        if (GTK_IS_WIDGET(g_dock_launchpad_btn) && gtk_widget_get_parent(g_dock_launchpad_btn) == shell->dock_inner_box)
-            gtk_box_set_child_packing(GTK_BOX(shell->dock_inner_box), g_dock_launchpad_btn, FALSE, FALSE, 2, GTK_PACK_START);
     }
 
     if (GTK_IS_BOX(shell->dock_inner_box)) {
-        /* fw_mode 0: All Centered       -> spacer_L = TRUE,  spacer_R = TRUE
-         * fw_mode 1: LP+Icons Center    -> spacer_L = TRUE,  spacer_R = TRUE
-         * fw_mode 2: LP Left, Icons Ctr -> spacer_L = TRUE,  spacer_R = TRUE
-         * fw_mode 3: LP+Icons Left      -> spacer_L = FALSE, spacer_R = TRUE
-         */
-        gboolean exp_left  = (fw && fw_mode != 3);
-        gboolean exp_right = fw;
+        /* Order and growth belong to the arrangement, applied just below; all
+           this does is make sure nothing carries packing padding of its own,
+           which would space one item differently from the rest. */
         GtkWidget *ib = shell->dock_inner_box;
-        if (GTK_IS_WIDGET(g_dock_spacer_left) && gtk_widget_get_parent(g_dock_spacer_left) == ib) {
-            gtk_box_set_child_packing(GTK_BOX(ib), g_dock_spacer_left,
-                                      exp_left, exp_left, 0, GTK_PACK_START);
-        }
-        if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib) {
-            gtk_box_set_child_packing(GTK_BOX(ib), g_dock_spacer_right,
-                                      exp_right, exp_right, 0, GTK_PACK_END);
-        }
-        if (GTK_IS_WIDGET(shell->taskbar_box) && gtk_widget_get_parent(shell->taskbar_box) == ib) {
-            gtk_box_set_child_packing(GTK_BOX(ib), shell->taskbar_box,
-                                      FALSE, FALSE, 0, GTK_PACK_START);
-        }
+        GtkWidget *items[] = { shell->dock_trash_btn, g_dock_launchpad_btn, shell->taskbar_box };
+        for (guint i = 0; i < G_N_ELEMENTS(items); i++)
+            if (GTK_IS_WIDGET(items[i]) && gtk_widget_get_parent(items[i]) == ib)
+                gtk_box_set_child_packing(GTK_BOX(ib), items[i], FALSE, FALSE, 0, GTK_PACK_START);
 
-        if (fw && fw_mode == 0) {
-            if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_right, -1);
-            if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), shell->dock_trash_btn, -1);
-        } else {
-            if (GTK_IS_WIDGET(shell->dock_trash_btn) && gtk_widget_get_parent(shell->dock_trash_btn) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), shell->dock_trash_btn, -1);
-            if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_right, -1);
-        }
+        gboolean fw_exp = shell->dock_full_width;
+        if (GTK_IS_WIDGET(g_dock_spacer_left) && gtk_widget_get_parent(g_dock_spacer_left) == ib)
+            gtk_box_set_child_packing(GTK_BOX(ib), g_dock_spacer_left, fw_exp, fw_exp, 0, GTK_PACK_START);
+        if (GTK_IS_WIDGET(g_dock_spacer_right) && gtk_widget_get_parent(g_dock_spacer_right) == ib)
+            gtk_box_set_child_packing(GTK_BOX(ib), g_dock_spacer_right, fw_exp, fw_exp, 0, GTK_PACK_START);
 
-        if (fw && fw_mode == 2) {
-            if (GTK_IS_WIDGET(g_dock_launchpad_btn) && gtk_widget_get_parent(g_dock_launchpad_btn) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_launchpad_btn, 0);
-            if (GTK_IS_WIDGET(g_dock_spacer_left) && gtk_widget_get_parent(g_dock_spacer_left) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_left, 1);
-        } else {
-            if (GTK_IS_WIDGET(g_dock_spacer_left) && gtk_widget_get_parent(g_dock_spacer_left) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_spacer_left, 0);
-            if (GTK_IS_WIDGET(g_dock_launchpad_btn) && gtk_widget_get_parent(g_dock_launchpad_btn) == ib)
-                gtk_box_reorder_child(GTK_BOX(ib), g_dock_launchpad_btn, 1);
-        }
-        if (GTK_IS_WIDGET(shell->taskbar_box) && gtk_widget_get_parent(shell->taskbar_box) == ib) {
-            gtk_box_reorder_child(GTK_BOX(ib), shell->taskbar_box, 2);
-        }
         sync_dock_ws_view(shell, ib, FALSE);
     }
+
+    dock_layout_apply_stored(shell);
 }
 
 static void update_dock_x11_struts(UltimateShell *shell) {
@@ -1049,6 +1142,22 @@ static void update_dock_x11_struts(UltimateShell *shell) {
    symmetric "side headroom" split no longer matches once a child is hidden - with the
    Trash off, the window ends at the last icon and the old split left the right-hand
    icons outside the click strip (they took no clicks at all). */
+/* How much room an item takes along the dock. Icons are square and known, but a
+   panel widget the dock carries - a tray, a clock - is as wide as it is, so the
+   shelf has to ask it rather than assume an icon's width. */
+static gdouble dock_item_half(UltimateShell *shell, const DockRenderItem *it,
+                              gdouble base_px, gdouble scale, gboolean vert) {
+    gboolean own_icon = (it->pb_master != NULL) ||
+                        (shell != NULL && it->btn == shell->workspace_view_btn);
+    if (!own_icon && GTK_IS_WIDGET(it->btn)) {
+        GtkAllocation a;
+        gtk_widget_get_allocation(it->btn, &a);
+        gdouble len = vert ? (gdouble) a.height : (gdouble) a.width;
+        if (len > 1.0) return len / 2.0;
+    }
+    return (base_px * scale) / 2.0;
+}
+
 static gboolean dock_content_bounds(UltimateShell *shell, GdkRectangle *out) {
     if (!shell || !shell->dock_window || !GTK_IS_BOX(shell->dock_inner_box)
         || !gtk_widget_get_visible(shell->dock_inner_box))
@@ -1166,6 +1275,7 @@ void dock_window_reposition(UltimateShell *shell) {
     if (!shell || !shell->dock_window || !gtk_widget_get_visible(shell->dock_window)) return;
 
     sync_dock_button_alignment(shell);
+    dock_apply_end_headroom(shell);
 
     GdkDisplay *display = gdk_display_get_default();
     GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
@@ -1177,11 +1287,26 @@ void dock_window_reposition(UltimateShell *shell) {
     gint buf_thick = get_plank_buffer_thickness(shell);
     gint edge_px   = shell->dock_full_width ? 0 : CLAMP(shell->dock_edge_dist, 0, 64);
     gboolean vert_full = shell->dock_full_width && shell->dock_pos != DOCK_POS_BOTTOM;
-    /* full height (Ubuntu dock): from under the top bar to the bottom of the screen */
+    /* full height: from under the top bar to the bottom of the screen */
     GdkRectangle wa = geom;
     gdk_monitor_get_workarea(monitor, &wa);
     gint full_top = MAX(geom.y, wa.y);
-    gint full_h   = MAX(100, geom.y + geom.height - full_top);
+    if (shell->mode == LAYOUT_MACOS && GTK_IS_WIDGET(shell->root_box)) {
+        GtkWidget *ptop = gtk_widget_get_toplevel(shell->root_box);
+        if (GTK_IS_WINDOW(ptop) && gtk_widget_get_visible(ptop)) {
+            gint px = 0, py = 0, pw = 0, ph = 0;
+            gtk_window_get_position(GTK_WINDOW(ptop), &px, &py);
+            gtk_window_get_size(GTK_WINDOW(ptop), &pw, &ph);
+            /* if the panel sits at the top of this monitor, start the dock below it */
+            if (px + pw > geom.x && px < geom.x + geom.width &&
+                py >= geom.y && py < geom.y + geom.height / 2) {
+                full_top = MAX(full_top, py + ph);
+            }
+        }
+    }
+    gint full_bot = MIN(geom.y + geom.height, wa.y + wa.height);
+    if (full_bot <= full_top) full_bot = geom.y + geom.height;
+    gint full_h   = MAX(100, full_bot - full_top);
 
     GtkRequisition req;
     gtk_widget_get_preferred_size(shell->dock_window, NULL, &req);
@@ -1194,15 +1319,39 @@ void dock_window_reposition(UltimateShell *shell) {
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->dock_inner_box), GTK_ORIENTATION_VERTICAL);
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->taskbar_box), GTK_ORIENTATION_VERTICAL);
         gtk_widget_set_size_request(shell->dock_inner_box, buf_thick, -1);
-        gtk_widget_set_size_request(shell->dock_window, -1, vert_full ? full_h : -1);
+        /* pin the thickness: the window cannot be resized, so an over-wide box
+           would otherwise decide its width - and on the right edge that width
+           is what pushes the dock off the screen */
+        gtk_widget_set_size_request(shell->dock_window, buf_thick, vert_full ? full_h : -1);
+        if (vert_full) {
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, full_h);
+        } else {
+            GtkRequisition nat;
+            gtk_widget_get_preferred_size(shell->dock_window, NULL, &nat);
+            req.height = MAX(buf_thick, nat.height);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, req.height);
+        }
         x = geom.x + edge_px;
         y = vert_full ? full_top : geom.y + (geom.height - req.height) / 2;
     } else if (shell->dock_pos == DOCK_POS_RIGHT) {
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->dock_inner_box), GTK_ORIENTATION_VERTICAL);
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->taskbar_box), GTK_ORIENTATION_VERTICAL);
         gtk_widget_set_size_request(shell->dock_inner_box, buf_thick, -1);
-        gtk_widget_set_size_request(shell->dock_window, -1, vert_full ? full_h : -1);
-        x = geom.x + geom.width - buf_thick - edge_px;
+        /* pin the thickness: the window cannot be resized, so an over-wide box
+           would otherwise decide its width - and on the right edge that width
+           is what pushes the dock off the screen */
+        gtk_widget_set_size_request(shell->dock_window, buf_thick, vert_full ? full_h : -1);
+        if (vert_full) {
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, full_h);
+        } else {
+            GtkRequisition nat;
+            gtk_widget_get_preferred_size(shell->dock_window, NULL, &nat);
+            req.height = MAX(buf_thick, nat.height);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, req.height);
+        }
+        gint win_w = buf_thick, win_h = 0;
+        gtk_window_get_size(GTK_WINDOW(shell->dock_window), &win_w, &win_h);
+        x = geom.x + geom.width - MAX(buf_thick, win_w) - edge_px;
         y = vert_full ? full_top : geom.y + (geom.height - req.height) / 2;
     } else {
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->dock_inner_box), GTK_ORIENTATION_HORIZONTAL);
@@ -1210,11 +1359,20 @@ void dock_window_reposition(UltimateShell *shell) {
         gtk_widget_set_size_request(shell->dock_inner_box, -1, buf_thick);
         if (shell->dock_full_width) {
             gtk_widget_set_size_request(shell->dock_window, geom.width, buf_thick);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), geom.width, buf_thick);
             x = geom.x;
             y = geom.y + geom.height - buf_thick;
         } else {
             gtk_widget_set_size_request(shell->dock_window, -1, buf_thick);
-            x = geom.x + (geom.width - req.width) / 2;
+            /* A size request alone does not shrink a window that has been wider -
+               after full width, or with more apps open - and the leftover width is
+               what the section gaps spread, pushing the icons off centre. Resize it
+               to what the icons actually need, and centre on that. */
+            GtkRequisition nat;
+            gtk_widget_get_preferred_size(shell->dock_window, NULL, &nat);
+            gint dw = MAX(120, nat.width);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), dw, buf_thick);
+            x = geom.x + (geom.width - dw) / 2;
             y = geom.y + geom.height - buf_thick - edge_px;
         }
     }
@@ -1613,20 +1771,157 @@ static void on_trash_clicked(GtkButton *btn, gpointer user_data) {
     g_spawn_command_line_async("exo-open --launch FileManager trash:///", NULL);
 }
 
+
+/* ---------------------------------------------------------------------------
+ * Dock arrangement: the two spacers are the section boundaries, so the strip
+ * reads [left] spacer [centre] spacer [right]. Capture records what is there
+ * now; apply puts it back in the order the settings window asked for.
+ * ------------------------------------------------------------------------ */
+static const gchar *dock_id_for_widget(UltimateShell *shell, GtkWidget *w) {
+    if (w == g_dock_launchpad_btn)        return "dock-launchpad";
+    if (w == shell->taskbar_box)          return "dock-apps";
+    if (w == shell->workspace_view_btn)   return "dock-ws-view";
+    if (w == shell->dock_trash_btn)       return "dock-trash";
+    return NULL;
+}
+
+static GtkWidget *dock_widget_for_id(UltimateShell *shell, const gchar *id) {
+    if (g_strcmp0(id, "dock-launchpad") == 0) return g_dock_launchpad_btn;
+    if (g_strcmp0(id, "dock-apps")      == 0) return shell->taskbar_box;
+    if (g_strcmp0(id, "dock-ws-view")   == 0) return shell->workspace_view_btn;
+    if (g_strcmp0(id, "dock-trash")     == 0) return shell->dock_trash_btn;
+    /* and, when the dock is treated as a panel, the panel items it carries */
+    return shell_dock_panel_widget(shell, id);
+}
+
+/* A spacer only separates sections when it grows: a spacer that does not
+   expand pushes nothing apart, so the items either side of it are one group. */
+static gboolean dock_spacer_grows(UltimateShell *shell, GtkWidget *sp) {
+    gboolean expand = FALSE, fill = FALSE;
+    guint pad = 0;
+    GtkPackType pt = GTK_PACK_START;
+    if (!GTK_IS_WIDGET(sp) || !GTK_IS_BOX(shell->dock_inner_box)) return FALSE;
+    if (gtk_widget_get_parent(sp) != shell->dock_inner_box) return FALSE;
+    gtk_box_query_child_packing(GTK_BOX(shell->dock_inner_box), sp, &expand, &fill, &pad, &pt);
+    return expand;
+}
+
+void dock_layout_capture(UltimateShell *shell, gchar **out_left, gchar **out_center, gchar **out_right) {
+    GString *sec[3] = { g_string_new(NULL), g_string_new(NULL), g_string_new(NULL) };
+    if (shell != NULL && GTK_IS_BOX(shell->dock_inner_box)) {
+        gint grows = (dock_spacer_grows(shell, g_dock_spacer_left)  ? 1 : 0)
+                   + (dock_spacer_grows(shell, g_dock_spacer_right) ? 1 : 0);
+        /* no gap: one group, and the dock centres it. one gap: start and end.
+           two gaps: start, middle and end. */
+        gint cur = (grows == 0) ? 1 : 0;
+        gint seen = 0;
+        GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
+        for (GList *l = kids; l != NULL; l = l->next) {
+            GtkWidget *w = GTK_WIDGET(l->data);
+            if (w == g_dock_spacer_left || w == g_dock_spacer_right) {
+                if (dock_spacer_grows(shell, w)) {
+                    seen++;
+                    cur = (grows == 1) ? 2 : ((seen == 1) ? 1 : 2);
+                }
+                continue;
+            }
+            const gchar *id = dock_id_for_widget(shell, w);
+            if (id == NULL) continue;
+            if (sec[cur]->len > 0) g_string_append_c(sec[cur], ';');
+            g_string_append(sec[cur], id);
+        }
+        g_list_free(kids);
+    }
+    if (out_left)   *out_left   = g_string_free(sec[0], FALSE); else g_string_free(sec[0], TRUE);
+    if (out_center) *out_center = g_string_free(sec[1], FALSE); else g_string_free(sec[1], TRUE);
+    if (out_right)  *out_right  = g_string_free(sec[2], FALSE); else g_string_free(sec[2], TRUE);
+}
+
+void dock_layout_apply(UltimateShell *shell, const gchar *left, const gchar *center, const gchar *right) {
+    if (shell == NULL || !GTK_IS_BOX(shell->dock_inner_box)) return;
+    GtkWidget *ib = shell->dock_inner_box;
+    const gchar *secs[3] = { left, center, right };
+
+    /* Build the order first, then apply it in one pass. Positions are never
+       counted as we go: a widget that is missing, or that someone else packed
+       from the end, cannot then shift everything after it. */
+    GPtrArray *order = g_ptr_array_new();
+    for (gint i = 0; i < 3; i++) {
+        if (i == 1 && GTK_IS_WIDGET(g_dock_spacer_left)) g_ptr_array_add(order, g_dock_spacer_left);
+        if (i == 2 && GTK_IS_WIDGET(g_dock_spacer_right)) g_ptr_array_add(order, g_dock_spacer_right);
+        if (secs[i] == NULL || secs[i][0] == '\0') continue;
+        gchar **ids = g_strsplit(secs[i], ";", -1);
+        for (gint k = 0; ids[k] != NULL; k++) {
+            if (ids[k][0] == '\0') continue;
+            GtkWidget *w = dock_widget_for_id(shell, ids[k]);
+            if (GTK_IS_WIDGET(w) && gtk_widget_get_parent(w) == ib) g_ptr_array_add(order, w);
+        }
+        g_strfreev(ids);
+    }
+
+    /* whatever else the box holds keeps its own order, after the arrangement */
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(ib));
+    for (GList *l = kids; l != NULL; l = l->next) {
+        gboolean known = FALSE;
+        for (guint n = 0; n < order->len && !known; n++) known = (g_ptr_array_index(order, n) == l->data);
+        if (!known) g_ptr_array_add(order, l->data);
+    }
+    g_list_free(kids);
+
+    /* A gap only grows where it separates something. With a section empty its
+       gap is zero-width, so a dock with everything in the centre hugs its icons
+       the way it always did; full width spreads all three sections out. */
+    gboolean fw        = shell->dock_full_width;
+    gboolean left_has  = (left   != NULL && left[0]   != '\0');
+    gboolean right_has = (right  != NULL && right[0]  != '\0');
+
+    for (guint n = 0; n < order->len; n++) {
+        GtkWidget *w = g_ptr_array_index(order, n);
+        gboolean grow = FALSE;
+        if (w == g_dock_spacer_left)  grow = fw || left_has;
+        else if (w == g_dock_spacer_right) grow = fw || right_has;
+        gboolean spacer = (w == g_dock_spacer_left || w == g_dock_spacer_right);
+        /* Spacing comes from the .taskbar-item-btn padding every dock item
+           carries, so no item gets extra box padding of its own. */
+        guint pad = 0;
+        /* everything packs from the start, so nothing is laid out from the far
+           edge behind the arrangement's back */
+        gtk_box_set_child_packing(GTK_BOX(ib), w, grow, grow, spacer ? 0 : pad, GTK_PACK_START);
+        gtk_box_reorder_child(GTK_BOX(ib), w, (gint) n);
+    }
+    g_ptr_array_free(order, TRUE);
+}
+
 void dock_window_apply_settings(UltimateShell *shell) {
     if (!shell || !shell->dock_window) return;
 
     gint icon_sz = CLAMP(shell->dock_icon_size, 24, 64);
     update_dock_special_icon_masters(shell, icon_sz);
     sync_dock_button_alignment(shell);
+    dock_apply_end_headroom(shell);
 
     if (shell->dock_trash_btn) {
         if (shell->dock_show_trash) gtk_widget_show_all(shell->dock_trash_btn);
         else gtk_widget_hide(shell->dock_trash_btn);
     }
 
+    if (GTK_IS_WIDGET(g_dock_launchpad_btn)) {
+        if (shell->dock_show_launchpad) gtk_widget_show_all(g_dock_launchpad_btn);
+        else gtk_widget_hide(g_dock_launchpad_btn);
+    }
+    if (GTK_IS_WIDGET(shell->workspace_view_btn))
+        gtk_style_context_add_class(gtk_widget_get_style_context(shell->workspace_view_btn),
+                                    "taskbar-item-btn");   /* spaced like every other item */
+    if (GTK_IS_WIDGET(shell->workspace_view_btn) &&
+        gtk_widget_get_parent(shell->workspace_view_btn) == shell->dock_inner_box) {
+        if (shell->ws_view_enabled) gtk_widget_show_all(shell->workspace_view_btn);
+        else gtk_widget_hide(shell->workspace_view_btn);
+    }
+
     taskbar_update_icon_sizes(shell);
     shell_apply_theme(shell);
+    dock_apply_end_headroom(shell);
+    dock_balance_center_spacers(shell);
     if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
     dock_window_reposition(shell);
     g_idle_add(dock_reposition_idle_cb, shell);
@@ -1695,6 +1990,7 @@ void dock_window_init(UltimateShell *shell) {
 
     update_dock_special_icon_masters(shell, CLAMP(shell->dock_icon_size, 24, 64));
     sync_dock_button_alignment(shell);
+    dock_apply_end_headroom(shell);
     static gboolean theme_hooked = FALSE;
     if (!theme_hooked) {
         g_signal_connect(gtk_icon_theme_get_default(), "changed", G_CALLBACK(on_dock_icon_theme_changed), shell);

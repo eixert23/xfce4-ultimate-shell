@@ -1,5 +1,90 @@
 # Changelog
 
+## 0.6.0 — 2026-12-16
+
+### Shell layouts
+- Save as Shell…, Save to Existing Shell… and Delete Shell… — complete layouts stored in
+  `~/.local/share/xfce4-ultimate-shell/shells/` and switched from General ▸ Desktop Shell
+  Paradigm. Built-in presets are protected from overwrite and deletion.
+- Saved shells now carry the ticked native plugins and the saved layout list.
+  **`.shell` files written before this release are missing those — re-save them.**
+- The settings window's own column widths are no longer saved into a shell.
+
+### Panel
+- Panel position (Top / Bottom), panel length, expand-when-full, edge distance and corner
+  radius — stored separately for Panel (Windows), Top Panel (macOS) and Top Panel (GNOME).
+- Plasma-style behaviour: the panel floats, and docks to the edge at full length when a
+  window is maximized. Fixed the crashes and restarts this caused.
+- Window Buttons renamed Windowck Buttons; they stay visible at 40% opacity when no window
+  is maximized, so the panel no longer shifts under the pointer.
+- Panel widgets unlocked for every layout, activated by placement.
+- Fixed panel opacity being applied twice, so 75% now matches the dock and popups.
+
+### Dock
+- The Ubuntu dock can sit at the bottom, and has three modes: Ubuntu strip, Treat as a
+  macOS dock (floating shelf), and Treat as a panel (bottom only).
+- Panel mode adds Full length and Use panel widgets. With widgets on, the dock can carry
+  Clock, System Tray, Workspace Indicator, Show Desktop, Notifications and Network Speed.
+  An item lives in the top panel or the dock, not both — each list greys what the other holds.
+- Border and corner radius apply to floating shapes only, and are no longer drawn on a
+  full-length bar.
+- The Ubuntu dock sits flush to the screen edge. Icon & dock drop shadow moved to the Dock
+  heading and is now shared by both docks.
+- The dock can be set to left or right without glitches; fixed vertical shelf drawing, end
+  spacing and spacer balancing.
+- Icon spacing now has one source for both docks: a single item padding that runs along the
+  dock, plus the arrangement. The Ubuntu strip no longer hard-codes its own order and gaps,
+  so Launchpad and Workspace View are spaced like every other item. A dock whose Ubuntu style
+  has never been used starts with the familiar split — apps at the top, Show Apps at the bottom.
+- Fixed the right-hand dock hanging off the edge of the screen.
+- The Ubuntu dock shows its hover highlight at the bottom, not only on the sides.
+- Dock pages are rebuilt when the dock style changes, so they stop showing the other dock's
+  values.
+- Thumbnail previews on the Ubuntu dock can be switched off from Docked Apps; the option was
+  previously only on the Windows-layout Taskbar page.
+
+### Native plugins
+- Multiple instances of the same plugin (Add Another / Remove Instance) for plugins that
+  allow it.
+- Per-plugin icon size and padding, kept across panel restarts.
+- Right-click ▸ Remove now removes the plugin from the shell instead of letting it return on
+  the next restart. Removing an extra instance discards its settings; removing a plugin keeps
+  them for when you re-add it.
+- Hosted plugins are built once the session is up, so they survive a panel restart.
+
+### Global menu
+- Taking the registrar back from a native appmenu plugin restores the menus without a panel
+  restart.
+- Fixed the ordering bug that left the menu engine switched off after unticking the native
+  appmenu — icon and app name with no menus until a restart.
+
+### Quick Settings, popups and tray
+- Redesigned all three Quick Settings styles with frosted cards, cleaner sliders and a
+  battery pill.
+- Network and Bluetooth rows start collapsed and expand when clicked.
+- All standalone popups are capped at 500 px tall and scroll beyond that.
+- Clock & Calendar, Notifications, taskbar previews, all Start Menu styles and the Launchpad /
+  App Grid share the same card styling, with configurable card opacity.
+- Volume, Clock and Notification popups are centred on their panel icons.
+- Added a screenshot tray item.
+- The power popup lists each detected display with its own brightness row.
+
+### Settings window
+- Four columns: Shell, Items, Arrangement, and the selected item's own settings.
+- Added Items under General to browse and configure every widget and ticked native plugin.
+- Running-app indicator settings split: one set for the taskbar, one for the dock.
+- Launchpad and App Grid respect the screen edges.
+
+### Fixes
+- Workspace indicator: left-click always switches workspaces, and switching layouts no longer
+  overwrites the other layout's setting.
+- A queued panel-shadow redraw can no longer run after the plugin is unloaded.
+
+### Known gaps
+- Panels cannot yet be placed on the left or right of the screen.
+- The Windows layout supports one panel and no dock; additional panels, and a dock in that
+  layout, are planned.
+
 ## 0.5.0 — 2026-12-10
 
 ### Global menu

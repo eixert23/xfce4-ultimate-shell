@@ -107,8 +107,15 @@ struct _SystrayWidget {
     /* Network */
     TrayItem        *net_item;
     GtkWidget       *net_popup;
-    GtkWidget       *net_status_lbl;
+    GtkWidget       *net_wired_box;
+    GtkWidget       *net_wired_sw;
+    GtkWidget       *net_wifi_box;
+    GtkWidget       *net_wifi_sw;
+    GtkWidget       *net_scan_btn;
     GtkWidget       *wifi_list_box;
+    gboolean         updating_net_ui;
+    gchar           *net_expanded_ssid;
+    gchar           *net_wired_dev;
 
     /* Battery & Clipboard (Clipman) */
     TrayItem        *bat_item;
@@ -126,9 +133,12 @@ struct _SystrayWidget {
     gboolean         pwr_ppd_tried_new;
     gchar           *pwr_backlight;
     GtkWidget       *pwr_bright_scale;
+    GtkWidget       *pwr_bright_box;     /* one row per detected display */
     GPtrArray       *bright_mons;
     gchar           *bright_active_id;
     TrayItem        *clip_item;
+    TrayItem        *shot_item;
+    gboolean         shot_available;
     TrayItem        *mic_item;        /* "microphone in use" indicator, its own tray icon */
     gchar           *pa_rec_apps;     /* names of apps using the mic */
     gboolean         mic_shown;
@@ -167,6 +177,7 @@ struct _SystrayWidget {
     gboolean         bt_discoverable;
     gboolean         updating_bt_ui;
     gchar           *bt_adapter_path;
+    gchar           *bt_expanded_path;
     GDBusConnection *sys_bus;
     GtkWidget       *bt_adapter_combo;
     gchar           *bt_selected_adapter;
@@ -1604,6 +1615,7 @@ static void relayout_tray_containers(SystrayWidget *tray) {
             (g_strcmp0(item->id, "builtin:battery") == 0 && tray->shell && !tray->shell->tray_enable_battery) ||
             (g_strcmp0(item->id, "builtin:battery") == 0 && !tray->bat_present) ||
             (g_strcmp0(item->id, "builtin:clipboard") == 0 && tray->shell && !tray->shell->tray_enable_clipboard) ||
+            (g_strcmp0(item->id, "builtin:screenshot") == 0 && (!tray->shot_available || (tray->shell && (!tray->shell->tray_enable_screenshot || tray->shell->tray_quick_settings)))) ||
             (g_strcmp0(item->id, "builtin:mic") == 0 && (!tray->mic_shown || (tray->shell && !tray->shell->tray_enable_audio))) ||
             (item->is_network_applet && network_applet_suppressed(tray)) ||
             qs_is_member(tray, item);                  /* lives in the Quick Settings group button */
@@ -1686,6 +1698,7 @@ static void relayout_tray_containers(SystrayWidget *tray) {
             if (g_strcmp0(it->id, "builtin:battery") == 0 && tray->shell && !tray->shell->tray_enable_battery) continue;
             if (g_strcmp0(it->id, "builtin:battery") == 0 && !tray->bat_present) continue;
             if (g_strcmp0(it->id, "builtin:clipboard") == 0 && tray->shell && !tray->shell->tray_enable_clipboard) continue;
+            if (g_strcmp0(it->id, "builtin:screenshot") == 0 && (!tray->shot_available || (tray->shell && (!tray->shell->tray_enable_screenshot || tray->shell->tray_quick_settings)))) continue;
             if (g_strcmp0(it->id, "builtin:mic") == 0 && !tray->mic_shown) continue;
             if (it->is_network_applet && network_applet_suppressed(tray)) continue;
             hidden_count++;
@@ -2563,6 +2576,63 @@ static void pwr_sync_brightness_slider(SystrayWidget *tray) {
     qs_sync_bright_labels(tray);
 }
 
+static void on_pwr_row_brightness_changed(GtkRange *range, SystrayWidget *tray) {
+    if (tray->pwr_updating) return;
+    const gchar *id = g_object_get_data(G_OBJECT(range), "mon-id");
+    for (guint i = 0; id && tray->bright_mons && i < tray->bright_mons->len; i++) {
+        BrightnessMonitor *bm = g_ptr_array_index(tray->bright_mons, i);
+        if (g_strcmp0(bm->id, id) != 0) continue;
+        bright_apply_to_monitor(tray, bm, gtk_range_get_value(range));
+        break;
+    }
+    qs_sync_bright_labels(tray);
+}
+
+/* One slider per display the system reports, rebuilt each time the popup opens
+   so a display plugged in since last time shows up. */
+static void pwr_build_bright_rows(SystrayWidget *tray) {
+    if (!GTK_IS_CONTAINER(tray->pwr_bright_box)) return;
+    bright_scan_monitors(tray);
+
+    GList *old_rows = gtk_container_get_children(GTK_CONTAINER(tray->pwr_bright_box));
+    for (GList *l = old_rows; l != NULL; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
+    g_list_free(old_rows);
+
+    for (guint i = 0; tray->bright_mons && i < tray->bright_mons->len; i++) {
+        BrightnessMonitor *bm = g_ptr_array_index(tray->bright_mons, i);
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        gtk_box_pack_start(GTK_BOX(row),
+            gtk_image_new_from_icon_name("display-brightness-symbolic", GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
+
+        GtkWidget *mid = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        GtkWidget *sc  = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 1, 100, 1);
+        gtk_scale_set_draw_value(GTK_SCALE(sc), FALSE);
+        gtk_range_set_value(GTK_RANGE(sc), (gdouble) bm->pct);
+        g_object_set_data_full(G_OBJECT(sc), "mon-id", g_strdup(bm->id), g_free);
+        g_signal_connect(sc, "value-changed", G_CALLBACK(on_pwr_row_brightness_changed), tray);
+        GtkWidget *nm = gtk_label_new(bm->name);
+        gtk_label_set_xalign(GTK_LABEL(nm), 0.0);
+        gtk_label_set_ellipsize(GTK_LABEL(nm), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(nm), 1);
+        gtk_style_context_add_class(gtk_widget_get_style_context(nm), "dim-label");
+        gtk_box_pack_start(GTK_BOX(mid), sc, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(mid), nm, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(row), mid, TRUE, TRUE, 0);
+
+        g_autofree gchar *pt = g_strdup_printf("%d%%", bm->pct);
+        GtkWidget *pct = gtk_label_new(pt);
+        gtk_label_set_width_chars(GTK_LABEL(pct), 4);
+        gtk_label_set_xalign(GTK_LABEL(pct), 1.0);
+        gtk_box_pack_start(GTK_BOX(row), pct, FALSE, FALSE, 0);
+
+        g_object_set_data(G_OBJECT(row), "row-scale", sc);
+        g_object_set_data(G_OBJECT(row), "row-pct", pct);
+        g_object_set_data_full(G_OBJECT(row), "mon-id", g_strdup(bm->id), g_free);
+        gtk_box_pack_start(GTK_BOX(tray->pwr_bright_box), row, FALSE, FALSE, 0);
+    }
+    gtk_widget_show_all(tray->pwr_bright_box);
+}
+
 static void on_pwr_brightness_changed(GtkRange *range, SystrayWidget *tray) {
     if (tray->pwr_updating) return;
     BrightnessMonitor *bm = bright_get_active(tray);
@@ -2686,6 +2756,7 @@ static void on_bat_toggled(GtkToggleButton *btn, SystrayWidget *tray) {
     if (gtk_toggle_button_get_active(btn)) {
         if (g_pwr_upower) power_query_upower(tray); else { power_read_sysfs(&g_pwr); power_render(tray); }
         power_query_profile(tray);
+        pwr_build_bright_rows(tray);
         pwr_sync_brightness_slider(tray);
     }
     shell_toggle_popup_window(btn, tray->bat_popup);
@@ -3394,6 +3465,9 @@ static void update_network_and_audio(SystrayWidget *tray) {
         GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
         if (cb) gtk_clipboard_request_text(cb, on_clipboard_text_received, tray);
     }
+    if (tray->shot_item && GTK_IS_IMAGE(tray->shot_item->image)) {
+        gtk_image_set_pixel_size(GTK_IMAGE(tray->shot_item->image), icon_px);
+    }
 
     if (!tray->scale_grabbed && tray->vol_scale && GTK_IS_RANGE(tray->vol_scale)) {
         tray->updating_vol_ui = TRUE;
@@ -3413,74 +3487,379 @@ static void update_network_and_audio(SystrayWidget *tray) {
     }
 }
 
+static gboolean qs_has_wifi_device(void);
+static gboolean qs_wifi_enabled(void);
+static void refresh_network_popup_list(SystrayWidget *tray);
+
+static const gchar *wifi_signal_icon_name(gint sig) {
+    if (sig >= 80) return "network-wireless-signal-excellent-symbolic";
+    if (sig >= 55) return "network-wireless-signal-good-symbolic";
+    if (sig >= 30) return "network-wireless-signal-ok-symbolic";
+    if (sig > 0)   return "network-wireless-signal-weak-symbolic";
+    return "network-wireless-signal-none-symbolic";
+}
+
+static void on_net_scan_done(GPid pid, gint status, gpointer user_data) {
+    (void)status;
+    g_spawn_close_pid(pid);
+    SystrayWidget *tray = (SystrayWidget *)user_data;
+    if (!tray) return;
+    if (GTK_IS_BUTTON(tray->net_scan_btn)) {
+        gtk_button_set_label(GTK_BUTTON(tray->net_scan_btn), _("Scan Wi-Fi"));
+        gtk_widget_set_sensitive(tray->net_scan_btn, TRUE);
+    }
+    if (GTK_IS_WIDGET(tray->wifi_list_box) && gtk_widget_get_mapped(tray->wifi_list_box))
+        refresh_network_popup_list(tray);
+}
+
+static void on_net_scan_clicked(GtkButton *btn, SystrayWidget *tray) {
+    (void)btn;
+    if (!tray) return;
+    gchar *argv[] = { "nmcli", "dev", "wifi", "rescan", NULL };
+    GPid pid = 0;
+    if (g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD,
+                      NULL, NULL, &pid, NULL)) {
+        if (GTK_IS_BUTTON(tray->net_scan_btn)) {
+            gtk_button_set_label(GTK_BUTTON(tray->net_scan_btn), _("Scanning…"));
+            gtk_widget_set_sensitive(tray->net_scan_btn, FALSE);
+        }
+        g_child_watch_add(pid, on_net_scan_done, tray);
+    }
+}
+
+static gboolean on_net_wired_state_set(GtkSwitch *sw, gboolean state, SystrayWidget *tray) {
+    (void)sw;
+    if (tray->updating_net_ui || !tray->net_wired_dev) return FALSE;
+    gchar *argv[] = { "nmcli", "dev", state ? "connect" : "disconnect", tray->net_wired_dev, NULL };
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    return FALSE;
+}
+
+static gboolean on_net_wifi_state_set(GtkSwitch *sw, gboolean state, SystrayWidget *tray) {
+    (void)sw;
+    if (tray->updating_net_ui) return FALSE;
+    gchar *argv[] = { "nmcli", "radio", "wifi", state ? "on" : "off", NULL };
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    return FALSE;
+}
+
+static void on_wifi_info_clicked(GtkButton *btn, SystrayWidget *tray) {
+    (void)btn; (void)tray;
+    g_spawn_command_line_async("sh -c \"nm-connection-editor || xfce4-terminal -e nmtui\"", NULL);
+}
+
+static void on_wifi_connect_clicked(GtkButton *btn, SystrayWidget *tray) {
+    const gchar *ssid = g_object_get_data(G_OBJECT(btn), "wifi-ssid");
+    GtkWidget *auto_chk = g_object_get_data(G_OBJECT(btn), "wifi-auto-chk");
+    gboolean autoconnect = GTK_IS_TOGGLE_BUTTON(auto_chk)
+        ? gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(auto_chk)) : FALSE;
+    if (ssid) {
+        const gchar *script = autoconnect
+            ? "nmcli dev wifi connect \"$1\" && nmcli connection modify \"$1\" connection.autoconnect yes || nm-connection-editor"
+            : "nmcli dev wifi connect \"$1\" && nmcli connection modify \"$1\" connection.autoconnect no || nm-connection-editor";
+        gchar *argv[] = { "sh", "-c", (gchar *)script, "sh", (gchar *)ssid, NULL };
+        g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tray->net_item->button), FALSE);
+}
+
+static void on_wired_connect_clicked(GtkButton *btn, SystrayWidget *tray) {
+    const gchar *dev = g_object_get_data(G_OBJECT(btn), "net-dev");
+    if (dev) {
+        gchar *argv[] = { "nmcli", "dev", "connect", (gchar *)dev, NULL };
+        g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tray->net_item->button), FALSE);
+}
+
+static void on_wired_disconnect_clicked(GtkButton *btn, SystrayWidget *tray) {
+    const gchar *dev = g_object_get_data(G_OBJECT(btn), "net-dev");
+    if (dev) {
+        gchar *argv[] = { "nmcli", "dev", "disconnect", (gchar *)dev, NULL };
+        g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tray->net_item->button), FALSE);
+}
+
+static void on_wifi_disconnect_clicked(GtkButton *btn, SystrayWidget *tray) {
+    const gchar *ssid = g_object_get_data(G_OBJECT(btn), "wifi-ssid");
+    if (ssid) {
+        gchar *argv[] = { "nmcli", "connection", "down", "id", (gchar *)ssid, NULL };
+        g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tray->net_item->button), FALSE);
+}
+
+static void wifi_set_row_expanded(GtkWidget *row, gboolean expand) {
+    GtkWidget *act = g_object_get_data(G_OBJECT(row), "wifi-act-box");
+    GtkWidget *sub = g_object_get_data(G_OBJECT(row), "wifi-sub-lbl");
+    gboolean in_use = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "wifi-in-use")) != 0;
+    if (GTK_IS_WIDGET(act)) gtk_widget_set_visible(act, expand);
+    if (GTK_IS_WIDGET(sub)) gtk_widget_set_visible(sub, expand || in_use);
+}
+
 static void refresh_network_popup_list(SystrayWidget *tray) {
     GList *old = gtk_container_get_children(GTK_CONTAINER(tray->wifi_list_box));
     for (GList *l = old; l != NULL; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
     g_list_free(old);
 
-    gchar *act_out = NULL;
-    if (g_spawn_command_line_sync("nmcli -t -f NAME,TYPE,DEVICE connection show --active", &act_out, NULL, NULL, NULL) && act_out && act_out[0]) {
-        gchar **lines = g_strsplit(act_out, "\n", -1);
-        gchar *first = (lines && lines[0] && lines[0][0]) ? lines[0] : _("Connected");
-        /* "Wired connection 1:802-3-ethernet:enp0s3" → "Wired connection 1 · Ethernet" */
-        gchar **f = g_strsplit(first, ":", 3);
-        const gchar *kind = (f[0] && f[1]) ? (strstr(f[1], "ethernet") ? "Ethernet" : strstr(f[1], "wireless") ? _("Wi-Fi") :
-                            strstr(f[1], "vpn") ? "VPN" : f[1]) : NULL;
-        gchar *nice = kind ? g_strdup_printf("%s · %s", f[0], kind) : g_strdup(first);
-        g_strfreev(f);
-        gchar *mk = g_markup_printf_escaped(_("<b>Connected:</b> %s"), nice);
-        g_free(nice);
-        gtk_label_set_markup(GTK_LABEL(tray->net_status_lbl), mk);
-        g_free(mk);
-        g_strfreev(lines);
-    } else {
-        gtk_label_set_markup(GTK_LABEL(tray->net_status_lbl), _("<b>Not connected</b>"));
+    if (GTK_IS_WIDGET(tray->net_wifi_box) && GTK_IS_SWITCH(tray->net_wifi_sw)) {
+        gboolean has_wifi = qs_has_wifi_device();
+        gboolean wifi_on = has_wifi && qs_wifi_enabled();
+        tray->updating_net_ui = TRUE;
+        gtk_widget_set_visible(tray->net_wifi_box, has_wifi);
+        if (has_wifi) gtk_switch_set_active(GTK_SWITCH(tray->net_wifi_sw), wifi_on);
+        tray->updating_net_ui = FALSE;
+        if (GTK_IS_WIDGET(tray->net_scan_btn))
+            gtk_widget_set_visible(tray->net_scan_btn, wifi_on);
     }
-    g_free(act_out);
 
-    gchar *wifi_out = NULL;
-    if (g_spawn_command_line_sync("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan no", &wifi_out, NULL, NULL, NULL) && wifi_out) {
-        gchar **lines = g_strsplit(wifi_out, "\n", -1);
+    g_free(tray->net_wired_dev);
+    tray->net_wired_dev = NULL;
+    gboolean wired_found = FALSE, wired_on = FALSE, wired_avail = FALSE;
+
+    gchar *dev_out = NULL;
+    if (g_spawn_command_line_sync("nmcli -t -f DEVICE,TYPE,STATE,CONNECTION dev", &dev_out, NULL, NULL, NULL) && dev_out) {
+        gchar **lines = g_strsplit(dev_out, "\n", -1);
         for (int i = 0; lines && lines[i]; i++) {
             if (lines[i][0] == '\0') continue;
             gchar **parts = g_strsplit(lines[i], ":", 4);
-            if (g_strv_length(parts) >= 3 && parts[1][0] != '\0') {
-                gboolean in_use = (parts[0][0] == '*');
+            if (g_strv_length(parts) >= 3 && g_strcmp0(parts[1], "ethernet") == 0) {
+                const gchar *dev   = parts[0];
+                const gchar *state = parts[2];
+                const gchar *conn  = (g_strv_length(parts) >= 4 && parts[3] && parts[3][0]) ? parts[3] : NULL;
+                gboolean in_use    = g_str_has_prefix(state, "connected");
+                gboolean unavail   = (g_strcmp0(state, "unavailable") == 0);
+                if (!wired_found) {
+                    wired_found = TRUE;
+                    wired_on = in_use;
+                    wired_avail = !unavail;
+                    tray->net_wired_dev = g_strdup(dev);
+                }
+
+                gchar *row_key = g_strdup_printf("wired:%s", dev);
+                gchar *title   = conn ? g_strdup(conn) : g_strdup_printf(_("Ethernet (%s)"), dev);
+                const gchar *sub_txt = in_use ? _("Connected")
+                                     : (unavail ? _("Cable unplugged") : _("Disconnected"));
+
                 GtkWidget *row = gtk_list_box_row_new();
-                GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-                gtk_widget_set_margin_start(hbox, 6);
-                gtk_widget_set_margin_end(hbox, 6);
-                gtk_widget_set_margin_top(hbox, 5);
-                gtk_widget_set_margin_bottom(hbox, 5);
+                GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+                gtk_widget_set_margin_start(vbox, 8);
+                gtk_widget_set_margin_end(vbox, 8);
+                gtk_widget_set_margin_top(vbox, 6);
+                gtk_widget_set_margin_bottom(vbox, 6);
 
-                gchar *txt = g_strdup_printf("%s %s  (%s%%)  %s",
-                    in_use ? "✔" : "📶", parts[1], parts[2], parts[3] ? parts[3] : "");
-                GtkWidget *lbl = gtk_label_new(txt);
-                gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
-                g_free(txt);
+                GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+                GtkWidget *ico = gtk_image_new_from_icon_name(
+                    in_use ? "network-wired-symbolic" : "network-wired-disconnected-symbolic",
+                    GTK_ICON_SIZE_LARGE_TOOLBAR);
+                gtk_widget_set_valign(ico, GTK_ALIGN_START);
+                gtk_box_pack_start(GTK_BOX(top), ico, FALSE, FALSE, 0);
 
-                gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
-                gtk_container_add(GTK_CONTAINER(row), hbox);
-                g_object_set_data_full(G_OBJECT(row), "wifi-ssid", g_strdup(parts[1]), g_free);
+                GtkWidget *tx = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+                GtkWidget *name_lbl = gtk_label_new(NULL);
+                gchar *esc = g_markup_escape_text(title, -1);
+                gchar *mk = in_use ? g_strdup_printf("<b>%s</b>", esc) : g_strdup(esc);
+                gtk_label_set_markup(GTK_LABEL(name_lbl), mk);
+                gtk_label_set_ellipsize(GTK_LABEL(name_lbl), PANGO_ELLIPSIZE_END);
+                gtk_label_set_xalign(GTK_LABEL(name_lbl), 0.0);
+                gtk_widget_set_halign(name_lbl, GTK_ALIGN_START);
+                gtk_box_pack_start(GTK_BOX(tx), name_lbl, FALSE, FALSE, 0);
+                g_free(mk);
+                g_free(esc);
+                g_free(title);
+
+                GtkWidget *sub_lbl = gtk_label_new(sub_txt);
+                gtk_label_set_xalign(GTK_LABEL(sub_lbl), 0.0);
+                gtk_widget_set_halign(sub_lbl, GTK_ALIGN_START);
+                gtk_widget_set_opacity(sub_lbl, 0.72);
+                gtk_widget_set_no_show_all(sub_lbl, TRUE);
+                gtk_box_pack_start(GTK_BOX(tx), sub_lbl, FALSE, FALSE, 0);
+
+                gtk_box_pack_start(GTK_BOX(top), tx, TRUE, TRUE, 0);
+
+                if (in_use) {
+                    GtkWidget *info_btn = gtk_button_new_from_icon_name("dialog-information-symbolic", GTK_ICON_SIZE_MENU);
+                    gtk_button_set_relief(GTK_BUTTON(info_btn), GTK_RELIEF_NONE);
+                    gtk_widget_set_valign(info_btn, GTK_ALIGN_START);
+                    gtk_widget_set_tooltip_text(info_btn, _("Connection details"));
+                    g_signal_connect(info_btn, "clicked", G_CALLBACK(on_wifi_info_clicked), tray);
+                    gtk_box_pack_end(GTK_BOX(top), info_btn, FALSE, FALSE, 0);
+                }
+
+                gtk_box_pack_start(GTK_BOX(vbox), top, FALSE, FALSE, 0);
+
+                GtkWidget *act_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+                gtk_widget_set_margin_start(act_box, 30);
+                gtk_widget_set_no_show_all(act_box, TRUE);
+
+                GtkWidget *btn_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+                GtkWidget *btn = gtk_button_new_with_label(in_use ? _("Disconnect") : _("Connect"));
+                if (!in_use) {
+                    gtk_style_context_add_class(gtk_widget_get_style_context(btn), "suggested-action");
+                    gtk_widget_set_sensitive(btn, !unavail);
+                }
+                gtk_widget_set_size_request(btn, 110, -1);
+                g_object_set_data_full(G_OBJECT(btn), "net-dev", g_strdup(dev), g_free);
+                g_signal_connect(btn, "clicked",
+                    G_CALLBACK(in_use ? on_wired_disconnect_clicked : on_wired_connect_clicked), tray);
+                gtk_box_pack_end(GTK_BOX(btn_row), btn, FALSE, FALSE, 0);
+                gtk_box_pack_start(GTK_BOX(act_box), btn_row, FALSE, FALSE, 0);
+                gtk_widget_show_all(btn_row);
+
+                gtk_box_pack_start(GTK_BOX(vbox), act_box, FALSE, FALSE, 0);
+                gtk_container_add(GTK_CONTAINER(row), vbox);
+
+                g_object_set_data_full(G_OBJECT(row), "wifi-ssid", row_key, g_free);
+                g_object_set_data(G_OBJECT(row), "wifi-act-box", act_box);
+                g_object_set_data(G_OBJECT(row), "wifi-sub-lbl", sub_lbl);
+                g_object_set_data(G_OBJECT(row), "wifi-in-use", GINT_TO_POINTER(in_use ? 1 : 0));
+
+                gboolean expanded = (tray->net_expanded_ssid && g_strcmp0(tray->net_expanded_ssid, row_key) == 0);
                 gtk_container_add(GTK_CONTAINER(tray->wifi_list_box), row);
+                gtk_widget_show_all(row);
+                wifi_set_row_expanded(row, expanded);
             }
             g_strfreev(parts);
         }
         g_strfreev(lines);
     }
+    g_free(dev_out);
+
+    if (GTK_IS_WIDGET(tray->net_wired_box) && GTK_IS_SWITCH(tray->net_wired_sw)) {
+        tray->updating_net_ui = TRUE;
+        gtk_widget_set_visible(tray->net_wired_box, wired_found);
+        gtk_widget_set_sensitive(tray->net_wired_sw, wired_avail);
+        if (wired_found) gtk_switch_set_active(GTK_SWITCH(tray->net_wired_sw), wired_on);
+        tray->updating_net_ui = FALSE;
+    }
+
+    gchar *wifi_out = NULL;
+    if (g_spawn_command_line_sync("nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan no", &wifi_out, NULL, NULL, NULL) && wifi_out) {
+        GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+        gchar **lines = g_strsplit(wifi_out, "\n", -1);
+        for (int i = 0; lines && lines[i]; i++) {
+            if (lines[i][0] == '\0') continue;
+            gchar **parts = g_strsplit(lines[i], ":", 4);
+            if (g_strv_length(parts) >= 3 && parts[1][0] != '\0' && !g_hash_table_contains(seen, parts[1])) {
+                g_hash_table_add(seen, g_strdup(parts[1]));
+                gboolean in_use = (parts[0][0] == '*');
+                const gchar *ssid = parts[1];
+                gint sig = atoi(parts[2]);
+                const gchar *sec = (parts[3] && parts[3][0] && g_strcmp0(parts[3], "--") != 0) ? parts[3] : NULL;
+
+                GtkWidget *row = gtk_list_box_row_new();
+                GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+                gtk_widget_set_margin_start(vbox, 8);
+                gtk_widget_set_margin_end(vbox, 8);
+                gtk_widget_set_margin_top(vbox, 6);
+                gtk_widget_set_margin_bottom(vbox, 6);
+
+                GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+                GtkWidget *ico = gtk_image_new_from_icon_name(wifi_signal_icon_name(sig), GTK_ICON_SIZE_LARGE_TOOLBAR);
+                gtk_widget_set_valign(ico, GTK_ALIGN_START);
+                gtk_box_pack_start(GTK_BOX(top), ico, FALSE, FALSE, 0);
+
+                GtkWidget *tx = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+                GtkWidget *name_lbl = gtk_label_new(NULL);
+                gchar *esc = g_markup_escape_text(ssid, -1);
+                gchar *mk = in_use ? g_strdup_printf("<b>%s</b>", esc) : g_strdup(esc);
+                gtk_label_set_markup(GTK_LABEL(name_lbl), mk);
+                gtk_label_set_ellipsize(GTK_LABEL(name_lbl), PANGO_ELLIPSIZE_END);
+                gtk_label_set_xalign(GTK_LABEL(name_lbl), 0.0);
+                gtk_widget_set_halign(name_lbl, GTK_ALIGN_START);
+                gtk_box_pack_start(GTK_BOX(tx), name_lbl, FALSE, FALSE, 0);
+                g_free(mk);
+                g_free(esc);
+
+                gchar *sub_txt = in_use
+                    ? g_strdup_printf("%s • %d%%", sec ? _("Connected, secured") : _("Connected, open"), sig)
+                    : g_strdup_printf("%s • %d%%", sec ? _("Secured") : _("Open"), sig);
+                GtkWidget *sub_lbl = gtk_label_new(sub_txt);
+                gtk_label_set_xalign(GTK_LABEL(sub_lbl), 0.0);
+                gtk_widget_set_halign(sub_lbl, GTK_ALIGN_START);
+                gtk_widget_set_opacity(sub_lbl, 0.72);
+                gtk_widget_set_no_show_all(sub_lbl, TRUE);
+                gtk_box_pack_start(GTK_BOX(tx), sub_lbl, FALSE, FALSE, 0);
+                g_free(sub_txt);
+
+                gtk_box_pack_start(GTK_BOX(top), tx, TRUE, TRUE, 0);
+
+                if (in_use) {
+                    GtkWidget *info_btn = gtk_button_new_from_icon_name("dialog-information-symbolic", GTK_ICON_SIZE_MENU);
+                    gtk_button_set_relief(GTK_BUTTON(info_btn), GTK_RELIEF_NONE);
+                    gtk_widget_set_valign(info_btn, GTK_ALIGN_START);
+                    gtk_widget_set_tooltip_text(info_btn, _("Connection details"));
+                    g_signal_connect(info_btn, "clicked", G_CALLBACK(on_wifi_info_clicked), tray);
+                    gtk_box_pack_end(GTK_BOX(top), info_btn, FALSE, FALSE, 0);
+                }
+
+                gtk_box_pack_start(GTK_BOX(vbox), top, FALSE, FALSE, 0);
+
+                GtkWidget *act_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+                gtk_widget_set_margin_start(act_box, 30);
+                gtk_widget_set_no_show_all(act_box, TRUE);
+
+                if (in_use) {
+                    GtkWidget *btn_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+                    GtkWidget *disc_btn = gtk_button_new_with_label(_("Disconnect"));
+                    g_object_set_data_full(G_OBJECT(disc_btn), "wifi-ssid", g_strdup(ssid), g_free);
+                    g_signal_connect(disc_btn, "clicked", G_CALLBACK(on_wifi_disconnect_clicked), tray);
+                    gtk_box_pack_end(GTK_BOX(btn_row), disc_btn, FALSE, FALSE, 0);
+                    gtk_box_pack_start(GTK_BOX(act_box), btn_row, FALSE, FALSE, 0);
+                    gtk_widget_show_all(btn_row);
+                } else {
+                    GtkWidget *auto_chk = gtk_check_button_new_with_label(_("Connect automatically"));
+                    gtk_box_pack_start(GTK_BOX(act_box), auto_chk, FALSE, FALSE, 0);
+                    GtkWidget *btn_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+                    GtkWidget *conn_btn = gtk_button_new_with_label(_("Connect"));
+                    gtk_style_context_add_class(gtk_widget_get_style_context(conn_btn), "suggested-action");
+                    gtk_widget_set_size_request(conn_btn, 110, -1);
+                    g_object_set_data_full(G_OBJECT(conn_btn), "wifi-ssid", g_strdup(ssid), g_free);
+                    g_object_set_data(G_OBJECT(conn_btn), "wifi-auto-chk", auto_chk);
+                    g_signal_connect(conn_btn, "clicked", G_CALLBACK(on_wifi_connect_clicked), tray);
+                    gtk_box_pack_end(GTK_BOX(btn_row), conn_btn, FALSE, FALSE, 0);
+                    gtk_box_pack_start(GTK_BOX(act_box), btn_row, FALSE, FALSE, 0);
+                    gtk_widget_show_all(auto_chk);
+                    gtk_widget_show_all(btn_row);
+                }
+
+                gtk_box_pack_start(GTK_BOX(vbox), act_box, FALSE, FALSE, 0);
+                gtk_container_add(GTK_CONTAINER(row), vbox);
+
+                g_object_set_data_full(G_OBJECT(row), "wifi-ssid", g_strdup(ssid), g_free);
+                g_object_set_data(G_OBJECT(row), "wifi-act-box", act_box);
+                g_object_set_data(G_OBJECT(row), "wifi-sub-lbl", sub_lbl);
+                g_object_set_data(G_OBJECT(row), "wifi-in-use", GINT_TO_POINTER(in_use ? 1 : 0));
+
+                gboolean expanded = (tray->net_expanded_ssid && g_strcmp0(tray->net_expanded_ssid, ssid) == 0);
+                gtk_container_add(GTK_CONTAINER(tray->wifi_list_box), row);
+                gtk_widget_show_all(row);
+                wifi_set_row_expanded(row, expanded);
+            }
+            g_strfreev(parts);
+        }
+        g_strfreev(lines);
+        g_hash_table_destroy(seen);
+    }
     g_free(wifi_out);
-    gtk_widget_show_all(tray->wifi_list_box);
+    gtk_widget_show(tray->wifi_list_box);
 }
 
 static void on_wifi_row_activated(GtkListBox *box, GtkListBoxRow *row, SystrayWidget *tray) {
     const gchar *ssid = g_object_get_data(G_OBJECT(row), "wifi-ssid");
-    if (ssid) {
-        /* SSID is passed as a separate argument ($1), never parsed by the shell */
-        gchar *argv[] = { "sh", "-c", "nmcli dev wifi connect \"$1\" || nm-connection-editor",
-                          "sh", (gchar *)ssid, NULL };
-        g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+    if (!ssid) return;
+    gboolean was_exp = (tray->net_expanded_ssid && g_strcmp0(tray->net_expanded_ssid, ssid) == 0);
+    g_free(tray->net_expanded_ssid);
+    tray->net_expanded_ssid = was_exp ? NULL : g_strdup(ssid);
+
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(box));
+    for (GList *l = rows; l != NULL; l = l->next) {
+        GtkWidget *r = GTK_WIDGET(l->data);
+        const gchar *rs = g_object_get_data(G_OBJECT(r), "wifi-ssid");
+        wifi_set_row_expanded(r, tray->net_expanded_ssid && g_strcmp0(rs, tray->net_expanded_ssid) == 0);
     }
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tray->net_item->button), FALSE);
+    g_list_free(rows);
 }
 
 static void on_net_settings_clicked(GtkButton *btn, SystrayWidget *tray) {
@@ -4267,6 +4646,7 @@ static void on_ap_in_more(GtkButton *b, AudioPopup *ap)  { ap_show_devices(ap, T
 static GtkWidget *ap_level_row(AudioPopup *ap, gboolean input) {
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *btn = ap_flat_icon_btn(input ? "microphone-sensitivity-high-symbolic" : "audio-volume-high-symbolic", 20);
+    gtk_widget_set_size_request(btn, 28, 28);
     GtkWidget *mid = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     GtkWidget *sc = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 150, 1);
     gtk_scale_set_draw_value(GTK_SCALE(sc), FALSE);
@@ -4286,6 +4666,8 @@ static GtkWidget *ap_level_row(AudioPopup *ap, gboolean input) {
     gtk_label_set_width_chars(GTK_LABEL(pct), 4);
     gtk_label_set_xalign(GTK_LABEL(pct), 1.0);
     GtkWidget *more = ap_flat_icon_btn("go-next-symbolic", 16);
+    gtk_widget_set_size_request(more, 26, 26);
+    gtk_style_context_add_class(gtk_widget_get_style_context(more), "qs-mac-more");
     gtk_widget_set_tooltip_text(more, input ? _("Choose input device") : _("Choose output device"));
 
     gtk_box_pack_start(GTK_BOX(row), btn, FALSE, FALSE, 0);
@@ -4436,7 +4818,7 @@ static void ap_set_art_pixbuf(ApPlayer *p, GdkPixbuf *pb) {
     gint w = gdk_pixbuf_get_width(pb), h = gdk_pixbuf_get_height(pb);
     gint s = MIN(w, h);
     GdkPixbuf *sq = gdk_pixbuf_new_subpixbuf(pb, (w - s) / 2, (h - s) / 2, s, s);
-    GdkPixbuf *sc = gdk_pixbuf_scale_simple(sq, 64, 64, GDK_INTERP_BILINEAR);
+    GdkPixbuf *sc = gdk_pixbuf_scale_simple(sq, 44, 44, GDK_INTERP_BILINEAR);
     gtk_image_set_from_pixbuf(GTK_IMAGE(p->art), sc);
     g_object_unref(sc); g_object_unref(sq);
 }
@@ -4458,7 +4840,7 @@ static void ap_set_art_fallback(ApPlayer *p) {
     }
     if (gi) { gtk_image_set_from_gicon(GTK_IMAGE(p->art), gi, GTK_ICON_SIZE_DIALOG); g_object_unref(gi); }
     else gtk_image_set_from_icon_name(GTK_IMAGE(p->art), "audio-x-generic", GTK_ICON_SIZE_DIALOG);
-    gtk_image_set_pixel_size(GTK_IMAGE(p->art), 56);
+    gtk_image_set_pixel_size(GTK_IMAGE(p->art), 40);
 }
 
 static void on_ap_art_loaded(GObject *src, GAsyncResult *res, gpointer data) {
@@ -4623,11 +5005,11 @@ static gchar *ap_match_pa_name(AudioPopup *ap, ApPlayer *p) {
 }
 
 static GtkWidget *ap_build_card(AudioPopup *ap, ApPlayer *p) {
-    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_style_context_add_class(gtk_widget_get_style_context(card), "ap-card");
     GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     p->art = gtk_image_new();
-    gtk_widget_set_size_request(p->art, 64, 64);
+    gtk_widget_set_size_request(p->art, 44, 44);
     gtk_style_context_add_class(gtk_widget_get_style_context(p->art), "ap-art");
     GtkWidget *txt = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_widget_set_valign(txt, GTK_ALIGN_CENTER);
@@ -4643,8 +5025,23 @@ static GtkWidget *ap_build_card(AudioPopup *ap, ApPlayer *p) {
     gtk_style_context_add_class(gtk_widget_get_style_context(p->artist), "dim-label");
     gtk_box_pack_start(GTK_BOX(txt), p->title, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(txt), p->artist, FALSE, FALSE, 0);
+
+    p->b_prev = ap_flat_icon_btn("media-skip-backward-symbolic", 16);
+    p->b_play = ap_flat_icon_btn("media-playback-start-symbolic", 20);
+    p->b_next = ap_flat_icon_btn("media-skip-forward-symbolic", 16);
+    gtk_style_context_add_class(gtk_widget_get_style_context(p->b_play), "ap-play");
+    g_signal_connect(p->b_prev, "clicked", G_CALLBACK(on_ap_prev), p);
+    g_signal_connect(p->b_play, "clicked", G_CALLBACK(on_ap_play), p);
+    g_signal_connect(p->b_next, "clicked", G_CALLBACK(on_ap_next), p);
+    GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    gtk_widget_set_valign(btns, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(btns), p->b_prev, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(btns), p->b_play, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(btns), p->b_next, FALSE, FALSE, 0);
+
     gtk_box_pack_start(GTK_BOX(top), p->art, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(top), txt, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(top), btns, FALSE, FALSE, 0);
 
     p->seek_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     p->t_pos = gtk_label_new("0:00");
@@ -4659,24 +5056,8 @@ static GtkWidget *ap_build_card(AudioPopup *ap, ApPlayer *p) {
     gtk_box_pack_start(GTK_BOX(p->seek_box), p->seek, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(p->seek_box), p->t_len, FALSE, FALSE, 0);
 
-    GtkWidget *ctl = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-    p->b_prev = ap_flat_icon_btn("media-skip-backward-symbolic", 18);
-    p->b_play = ap_flat_icon_btn("media-playback-start-symbolic", 24);
-    p->b_next = ap_flat_icon_btn("media-skip-forward-symbolic", 18);
-    gtk_style_context_add_class(gtk_widget_get_style_context(p->b_play), "ap-play");
-    g_signal_connect(p->b_prev, "clicked", G_CALLBACK(on_ap_prev), p);
-    g_signal_connect(p->b_play, "clicked", G_CALLBACK(on_ap_play), p);
-    g_signal_connect(p->b_next, "clicked", G_CALLBACK(on_ap_next), p);
-    GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_widget_set_halign(btns, GTK_ALIGN_CENTER);
-    gtk_box_pack_start(GTK_BOX(btns), p->b_prev, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(btns), p->b_play, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(btns), p->b_next, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(ctl), btns, TRUE, TRUE, 0);
-
     gtk_box_pack_start(GTK_BOX(card), top, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(card), p->seek_box, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(card), ctl, FALSE, FALSE, 0);
     return card;
 }
 
@@ -4867,6 +5248,7 @@ static void ap_add_css(GtkWidget *win) {
         css = gtk_css_provider_new();
         gtk_css_provider_load_from_data(css,
             ".ap-card { background-color: alpha(@theme_fg_color, 0.06); border-radius: 12px; padding: 10px; }"
+            ".qs-media-host .ap-card { background: transparent; padding: 0; border-radius: 0; }"
             ".ap-title { font-weight: bold; }"
             ".ap-sub { font-size: smaller; }"
             ".ap-time { font-size: smaller; font-feature-settings: \"tnum\"; opacity: 0.7; }"
@@ -4886,11 +5268,20 @@ static AudioPopup *ap_create(SystrayWidget *tray) {
     AudioPopup *ap = g_new0(AudioPopup, 1);
     ap->tray = tray;
     ap->app_scales = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-    ap->win = shell_create_popup_window(tray->vol_item->button, 360, -1, FALSE);
+    ap->win = shell_create_popup_window(tray->vol_item->button, 400, -1, FALSE);
+    gtk_widget_set_size_request(ap->win, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(ap->win), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
+    g_object_set_data(G_OBJECT(ap->win), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(ap->win), 4);
     ap_add_css(ap->win);
     g_signal_connect(ap->win, "unmap", G_CALLBACK(on_ap_unmap), ap);
 
     ap->stack = gtk_stack_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(ap->stack), "qs-card");
     gtk_stack_set_transition_type(GTK_STACK(ap->stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
     gtk_stack_set_transition_duration(GTK_STACK(ap->stack), 180);
     /* Both pages keep the main page's size: switching to the device list must not
@@ -4900,8 +5291,7 @@ static AudioPopup *ap_create(SystrayWidget *tray) {
 
     /* main page */
     GtkWidget *main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_container_set_border_width(GTK_CONTAINER(main), 12);
-    gtk_widget_set_size_request(main, 380, -1);
+    gtk_widget_set_size_request(main, 364, -1);
     gtk_box_pack_start(GTK_BOX(main), ap_level_row(ap, FALSE), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(main), ap_level_row(ap, TRUE), FALSE, FALSE, 0);
 
@@ -4939,6 +5329,10 @@ static AudioPopup *ap_create(SystrayWidget *tray) {
     gtk_button_set_relief(GTK_BUTTON(bset), GTK_RELIEF_NONE);
     gtk_button_set_relief(GTK_BUTTON(bmix), GTK_RELIEF_NONE);
     g_signal_connect(bset, "clicked", G_CALLBACK(on_ap_settings), ap);
+    /* It opens the settings window on the Sound page, which the four-column
+       window no longer reaches. Hidden until Sound has a home again. */
+    gtk_widget_set_no_show_all(bset, TRUE);
+    gtk_widget_hide(bset);
     g_signal_connect(bmix, "clicked", G_CALLBACK(on_ap_mixer), ap);
     gtk_box_pack_start(GTK_BOX(foot), bset, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(foot), bmix, FALSE, FALSE, 0);
@@ -5048,8 +5442,8 @@ typedef struct {
     GtkWidget *win, *stack, *main;
     GtkWidget *media_card, *media_slot;
     GtkWidget *net_tile, *net_icon, *net_lbl, *bt_cell, *bt_tile, *bt_lbl;
-    GtkWidget *dnd_tile, *dark_tile, *night_tile, *caf_tile, *air_tile;
-    GtkWidget *bright_row, *bright_pct, *bright_sub, *bright_slot;
+    GtkWidget *dnd_tile, *dark_tile, *caf_tile, *air_tile;
+    GtkWidget *bright_row, *bright_pct, *bright_sub, *bright_slot, *disp_card;
     GtkWidget *vol_btn, *mic_btn, *audio_slot, *grid, *cells[8];
     gint       ncells;
     gint       style;                               /* 0 = Windows 11 look, 1 = macOS look, 2 = GNOME look */
@@ -5058,7 +5452,7 @@ typedef struct {
     GtkWidget *sound_slot, *mixer_slot, *net_slot, *bt_slot, *bat_slot;
     GtkWidget *net_content, *bt_content, *bat_content;
     GtkWidget *players_home; gint players_pos;      /* where the players card lives in the sound popup */
-    gboolean   night_on, caf_on, updating;
+    gboolean   caf_on, updating;
     gchar     *net_kind;                            /* "wifi", "ethernet" or NULL (disconnected) */
 } QuickSettings;
 static QuickSettings *g_qs = NULL;
@@ -5080,10 +5474,9 @@ static void qs_css(void) {
     if (css) return;
     css = gtk_css_provider_new();
     gtk_css_provider_load_from_data(css,
-        ".qs-card { background-color: alpha(@theme_fg_color, 0.05); border-radius: 8px; padding: 14px; }"
-        ".qs-tile { border-radius: 6px; background-color: alpha(@theme_fg_color, 0.09); border: 1px solid alpha(@theme_fg_color, 0.06); }"
+        ".qs-tile { border-radius: 6px; background-color: alpha(@theme_bg_color, 0.85); border: 1px solid alpha(@theme_fg_color, 0.10); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10); }"
         ".qs-tile button { background: transparent; border: none; box-shadow: none; border-radius: 6px; min-height: 44px; padding: 0 6px; }"
-        ".qs-tile button:hover { background-color: alpha(@theme_fg_color, 0.07); }"
+        ".qs-tile button:hover { background-color: alpha(@theme_fg_color, 0.08); }"
         ".qs-tile .qs-split { border-left: 1px solid alpha(@theme_fg_color, 0.14); border-radius: 0 6px 6px 0; }"
         ".qs-tile.qs-on { background-color: @theme_selected_bg_color; border-color: transparent; }"
         ".qs-tile.qs-on image { color: @theme_selected_fg_color; }"
@@ -5091,29 +5484,34 @@ static void qs_css(void) {
         ".qs-name { font-size: smaller; }"
         ".qs-foot button { min-width: 0; padding: 6px; }"
         /* macOS look */
-        ".qs-mcard { background-color: alpha(@theme_fg_color, 0.07); border-radius: 14px; padding: 12px; }"
+        ".qs-mcard { background-color: alpha(@theme_bg_color, 0.85); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 14px; padding: 10px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }"
+        ".qs-mac-more { border-radius: 99px; min-width: 26px; min-height: 26px; padding: 0; }"
+        ".qs-mac .qs-mac-more { background-color: alpha(@theme_fg_color, 0.12); }"
+        ".qs-mac .qs-mac-more:hover { background-color: alpha(@theme_fg_color, 0.20); }"
         ".qs-mrow button { background: transparent; background-image: none; border: none; box-shadow: none; padding: 0; min-height: 0; min-width: 0; }"
-        ".qs-mrow .qs-mcircle { border-radius: 99px; min-width: 32px; min-height: 32px; background-color: alpha(@theme_fg_color, 0.16); }"
+        ".qs-mrow .qs-mcircle, button.qs-mtile .qs-mcircle { border-radius: 99px; min-width: 32px; min-height: 32px; background-color: alpha(@theme_fg_color, 0.16); }"
         ".qs-mrow.qs-on .qs-mcircle { background-color: @theme_selected_bg_color; }"
         ".qs-mrow.qs-on .qs-mcircle image { color: @theme_selected_fg_color; }"
+        "button.qs-mtile.qs-on .qs-mcircle { background-color: alpha(@theme_selected_fg_color, 0.22); }"
         ".qs-mtitle { font-weight: 600; }"
         ".qs-msub { font-size: smaller; opacity: 0.7; }"
-        "button.qs-mtile { border-radius: 14px; background-color: alpha(@theme_fg_color, 0.07); background-image: none; border: none; box-shadow: none; padding: 8px 12px; min-height: 48px; }"
-        "button.qs-mtile:hover { background-color: alpha(@theme_fg_color, 0.13); }"
+        "button.qs-mtile { border-radius: 14px; background-color: alpha(@theme_bg_color, 0.85); background-image: none; border: 1px solid alpha(@theme_fg_color, 0.10); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); padding: 8px 8px; min-height: 48px; }"
+        "button.qs-mtile:hover { background-color: @theme_bg_color; }"
         "button.qs-mtile.qs-on { background-color: @theme_selected_bg_color; }"
         "button.qs-mtile.qs-on image, button.qs-mtile.qs-on label { color: @theme_selected_fg_color; }"
         /* GNOME look */
-        ".qs-gpill { border-radius: 99px; background-color: alpha(@theme_fg_color, 0.10); }"
-        ".qs-gpill button { background: transparent; background-image: none; border: none; box-shadow: none; border-radius: 99px; padding: 6px 14px; min-height: 36px; min-width: 0; }"
+        ".qs-gcard { background-color: alpha(@theme_bg_color, 0.85); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 14px; padding: 10px 12px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }"
+        ".qs-gpill { border-radius: 99px; background-color: alpha(@theme_bg_color, 0.85); border: 1px solid alpha(@theme_fg_color, 0.10); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }"
+        ".qs-gpill button { background: transparent; background-image: none; border: none; box-shadow: none; border-radius: 99px; padding: 6px 14px; min-height: 44px; min-width: 0; }"
         ".qs-gpill button.qs-gmore { border-left: 1px solid alpha(@theme_fg_color, 0.18); border-radius: 0 99px 99px 0; padding: 6px 10px; }"
-        ".qs-gpill:hover { background-color: alpha(@theme_fg_color, 0.16); }"
-        ".qs-gpill.qs-on { background-color: @theme_selected_bg_color; }"
+        ".qs-gpill:hover { background-color: @theme_bg_color; }"
+        ".qs-gpill.qs-on { background-color: @theme_selected_bg_color; border-color: transparent; }"
         ".qs-gpill.qs-on image, .qs-gpill.qs-on label { color: @theme_selected_fg_color; }"
         ".qs-gpill.qs-on button.qs-gmore { border-left-color: alpha(@theme_selected_fg_color, 0.30); }"
         ".qs-gtitle { font-weight: bold; }"
         ".qs-gsub { font-size: smaller; }"
-        ".qs-ghead button { background-color: alpha(@theme_fg_color, 0.10); background-image: none; border: none; box-shadow: none; border-radius: 99px; min-width: 34px; min-height: 34px; padding: 0; }"
-        ".qs-ghead button:hover { background-color: alpha(@theme_fg_color, 0.18); }"
+        ".qs-ghead button { background-color: alpha(@theme_bg_color, 0.85); background-image: none; border: 1px solid alpha(@theme_fg_color, 0.10); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); border-radius: 99px; min-width: 34px; min-height: 34px; padding: 0; }"
+        ".qs-ghead button:hover { background-color: @theme_bg_color; }"
         ".qs-ghead button.qs-gbat { padding: 0 14px; }", -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css),
                                               GTK_STYLE_PROVIDER_PRIORITY_USER + 120);
@@ -5208,12 +5606,20 @@ static GtkWidget *qs_mac_tile(QuickSettings *q, const gchar *icon, const gchar *
     GtkWidget *img = gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
     gtk_image_set_pixel_size(GTK_IMAGE(img), 18);
     GtkWidget *lbl = gtk_label_new(name);
-    gtk_label_set_line_wrap(GTK_LABEL(lbl), TRUE);
-    gtk_label_set_max_width_chars(GTK_LABEL(lbl), 11);
+    gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
     gtk_label_set_xalign(GTK_LABEL(lbl), wide ? 0.0f : 0.5f);
-    gtk_box_pack_start(GTK_BOX(box), img, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(box), lbl, FALSE, FALSE, 0);
-    gtk_widget_set_halign(box, wide ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
+    if (wide) {
+        gtk_style_context_add_class(gtk_widget_get_style_context(lbl), "qs-mtitle");
+        GtkWidget *circ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_style_context_add_class(gtk_widget_get_style_context(circ), "qs-mcircle");
+        gtk_widget_set_valign(circ, GTK_ALIGN_CENTER);
+        gtk_box_pack_start(GTK_BOX(circ), img, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(box), circ, FALSE, FALSE, 0);
+    } else {
+        gtk_box_pack_start(GTK_BOX(box), img, FALSE, FALSE, 0);
+    }
+    gtk_box_pack_start(GTK_BOX(box), lbl, TRUE, TRUE, 0);
+    gtk_widget_set_halign(box, GTK_ALIGN_FILL);
     gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
     gtk_container_add(GTK_CONTAINER(b), box);
     g_signal_connect(b, "clicked", cb, q);
@@ -5238,7 +5644,7 @@ static GtkWidget *qs_pill(QuickSettings *q, const gchar *icon, const gchar *titl
     GtkWidget *l1 = gtk_label_new(title);
     gtk_label_set_xalign(GTK_LABEL(l1), 0.0f);
     gtk_label_set_ellipsize(GTK_LABEL(l1), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(l1), 12);
+    gtk_label_set_max_width_chars(GTK_LABEL(l1), 20);
     gtk_style_context_add_class(gtk_widget_get_style_context(l1), "qs-gtitle");
     gtk_box_pack_start(GTK_BOX(tx), l1, FALSE, FALSE, 0);
     GtkWidget *l2 = NULL;
@@ -5246,7 +5652,7 @@ static GtkWidget *qs_pill(QuickSettings *q, const gchar *icon, const gchar *titl
         l2 = gtk_label_new(sub);
         gtk_label_set_xalign(GTK_LABEL(l2), 0.0f);
         gtk_label_set_ellipsize(GTK_LABEL(l2), PANGO_ELLIPSIZE_END);
-        gtk_label_set_max_width_chars(GTK_LABEL(l2), 12);
+        gtk_label_set_max_width_chars(GTK_LABEL(l2), 20);
         gtk_style_context_add_class(gtk_widget_get_style_context(l2), "qs-gsub");
         gtk_box_pack_start(GTK_BOX(tx), l2, FALSE, FALSE, 0);
     }
@@ -5311,14 +5717,6 @@ static gboolean qs_airplane_on(void) {
     return off;
 }
 
-static void qs_set_night_light(gboolean on) {
-    const gchar *g = on ? "1:0.86:0.72" : "1:1:1";
-    /* every connected output; run through sh with argv, so no extra quoting is needed */
-    gchar *script = g_strdup_printf("for o in $(xrandr | awk '/ connected/{print $1}'); do xrandr --output \"$o\" --gamma %s; done", g);
-    gchar *argv[] = { "sh", "-c", script, NULL };
-    g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
-    g_free(script);
-}
 static void qs_set_caffeine(gboolean on) {
     XfconfChannel *pm = xfconf_channel_get("xfce4-power-manager");
     if (pm) xfconf_channel_set_bool(pm, "/xfce4-power-manager/presentation-mode", on);
@@ -5330,7 +5728,6 @@ static void qs_sync_toggles(QuickSettings *q) {
     ShellPalette p; shell_palette_get(q->tray->shell, &p);
     qs_tile_set(q->dnd_tile, notifications_get_dnd());
     qs_tile_set(q->dark_tile, p.dark);
-    qs_tile_set(q->night_tile, q->night_on);
     XfconfChannel *pm = xfconf_channel_get("xfce4-power-manager");
     if (pm) q->caf_on = xfconf_channel_get_bool(pm, "/xfce4-power-manager/presentation-mode", q->caf_on);
     qs_tile_set(q->caf_tile, q->caf_on);
@@ -5341,7 +5738,6 @@ static void qs_sync_toggles(QuickSettings *q) {
    Windows 11 look 3; the macOS look has no grid. Also keeps the Power Mode pill's subtitle current. */
 static void qs_reflow(QuickSettings *q) {
     SystrayWidget *t = q->tray;
-    gboolean has_bt = GTK_IS_SWITCH(t->bt_power_sw) && t->bt_adapter_path;
     gboolean has_pm = q->pm_cell && GTK_IS_WIDGET(t->pwr_profile_box) && gtk_widget_get_visible(t->pwr_profile_box);
     if (q->pm_cell) {
         gtk_widget_set_visible(q->pm_cell, has_pm);
@@ -5367,13 +5763,28 @@ static void qs_reflow(QuickSettings *q) {
         } else g_object_ref(q->cells[i]);
     gint k = 0;
     for (gint i = 0; i < q->ncells; i++) {
-        gboolean hidden = (q->cells[i] == q->bt_cell && !has_bt) || (q->cells[i] == q->pm_cell && !has_pm);
+        gboolean hidden = (q->cells[i] == q->pm_cell && !has_pm);
         if (!hidden) { gtk_grid_attach(GTK_GRID(q->grid), q->cells[i], k % cols, k / cols, 1, 1); k++; }
         else gtk_grid_attach(GTK_GRID(q->grid), q->cells[i], 0, 99, 1, 1);   /* parked, hidden */
         g_object_unref(q->cells[i]);
     }
 }
 static void qs_power_mode_sync(void) { if (g_qs && g_qs->pm_cell) qs_reflow(g_qs); }
+
+static void qs_sync_bt_tile(QuickSettings *q, gboolean has_bt, gboolean bon) {
+    if (!q) return;
+    if (q->bt_cell) {
+        gtk_widget_set_visible(q->bt_cell, TRUE);
+        gtk_widget_set_sensitive(q->bt_cell, has_bt);
+    }
+    qs_tile_set(q->bt_tile, has_bt && bon);
+    if (GTK_IS_LABEL(q->bt_lbl)) {
+        const gchar *txt = !has_bt ? (q->style >= 1 ? _("No adapter") : _("Bluetooth"))
+                         : (q->style >= 1 ? (bon ? _("On") : _("Off"))
+                                          : (bon ? _("Bluetooth") : _("Bluetooth off")));
+        gtk_label_set_text(GTK_LABEL(q->bt_lbl), txt);
+    }
+}
 
 static void qs_sync(QuickSettings *q) {
     SystrayWidget *t = q->tray;
@@ -5390,30 +5801,32 @@ static void qs_sync(QuickSettings *q) {
     gtk_label_set_text(GTK_LABEL(q->net_lbl), name ? name : (has_wifi && qs_wifi_enabled() ? _("Available") : _("Disconnected")));
     gtk_widget_set_tooltip_text(q->net_lbl, name);
     g_free(name);
-    /* Bluetooth tile only when there is an adapter */
+    /* Bluetooth tile (always visible; shows "No adapter" when none is present) */
     gboolean has_bt = GTK_IS_SWITCH(t->bt_power_sw) && t->bt_adapter_path;
-    gtk_widget_set_visible(q->bt_cell, has_bt);
     qs_reflow(q);
-    if (has_bt) {
-        gboolean bon = gtk_switch_get_active(GTK_SWITCH(t->bt_power_sw));
-        qs_tile_set(q->bt_tile, bon);
-        gtk_label_set_text(GTK_LABEL(q->bt_lbl), q->style >= 1 ? (bon ? _("On") : _("Off"))
-                                                               : (bon ? _("Bluetooth") : _("Bluetooth off")));
-    }
+    qs_sync_bt_tile(q, has_bt, has_bt && gtk_switch_get_active(GTK_SWITCH(t->bt_power_sw)));
     qs_sync_toggles(q);
     /* sliders, battery */
+    if (q->disp_card) gtk_widget_set_visible(q->disp_card, t->bright_mons && t->bright_mons->len > 0);
     if (q->bright_row) gtk_widget_set_visible(q->bright_row, t->bright_mons && t->bright_mons->len > 0);
     qs_sync_bright_labels(t);
-    gtk_widget_set_visible(q->bat_btn, g_pwr.has_battery);
-    if (g_pwr.has_battery) {
-        gchar *tx = g_strdup_printf("%.0f%%", g_pwr.percent);
+    gboolean bat_always = (t->shell && t->shell->channel)
+        ? xfconf_channel_get_bool(t->shell->channel, "/plugins/ultimateshell/tray_battery_always_show", FALSE)
+        : FALSE;
+    gboolean show_bat = g_pwr.has_battery || bat_always;
+    gtk_widget_set_visible(q->bat_btn, show_bat);
+    if (show_bat) {
+        gchar *tx = g_pwr.has_battery ? g_strdup_printf("%.0f%%", g_pwr.percent) : g_strdup(_("AC"));
         gtk_label_set_text(GTK_LABEL(q->bat_lbl), tx);
         g_free(tx);
-        const gchar *bi = g_pwr.state == PWR_STATE_CHARGING || g_pwr.state == PWR_STATE_FULL ? "battery-full-charging-symbolic"
+        const gchar *bi = !g_pwr.has_battery ? "ac-adapter-symbolic"
+                        : (g_pwr.state == PWR_STATE_CHARGING || g_pwr.state == PWR_STATE_FULL) ? "battery-full-charging-symbolic"
                         : g_pwr.percent < 15 ? "battery-caution-symbolic" : g_pwr.percent < 50 ? "battery-low-symbolic" : "battery-good-symbolic";
         gtk_image_set_from_icon_name(GTK_IMAGE(q->bat_icon), bi, GTK_ICON_SIZE_MENU);
-        gint64 secs = g_pwr.state == PWR_STATE_CHARGING ? g_pwr.secs_to_full : g_pwr.state == PWR_STATE_DISCHARGING ? g_pwr.secs_to_empty : 0;
-        gchar *tip = secs > 60 ? g_strdup_printf(g_pwr.state == PWR_STATE_CHARGING ? "%d:%02d until full" : "%d:%02d left",
+        gint64 secs = g_pwr.has_battery && (g_pwr.state == PWR_STATE_CHARGING || g_pwr.state == PWR_STATE_DISCHARGING)
+                    ? (g_pwr.state == PWR_STATE_CHARGING ? g_pwr.secs_to_full : g_pwr.secs_to_empty) : 0;
+        gchar *tip = !g_pwr.has_battery ? g_strdup(_("Power & battery"))
+                   : secs > 60 ? g_strdup_printf(g_pwr.state == PWR_STATE_CHARGING ? "%d:%02d until full" : "%d:%02d left",
                                                  (gint)(secs / 3600), (gint)(secs / 60 % 60))
                                : g_strdup(g_pwr.state == PWR_STATE_FULL ? _("Fully charged") : _("Battery & power modes"));
         gtk_widget_set_tooltip_text(q->bat_btn, tip);
@@ -5443,11 +5856,12 @@ static void on_qs_net(GtkButton *b, QuickSettings *q) {
     g_timeout_add(1500, qs_sync_later, NULL);
 }
 static void on_qs_bt(GtkButton *b, QuickSettings *q) {
+    (void)b;
     SystrayWidget *t = q->tray;
-    if (!GTK_IS_SWITCH(t->bt_power_sw)) return;
+    if (!GTK_IS_SWITCH(t->bt_power_sw) || !t->bt_adapter_path) return;
     gboolean on = !gtk_switch_get_active(GTK_SWITCH(t->bt_power_sw));
     gtk_switch_set_active(GTK_SWITCH(t->bt_power_sw), on);
-    qs_tile_set(q->bt_tile, on);
+    qs_sync_bt_tile(q, TRUE, on);
     g_timeout_add(1200, qs_sync_later, NULL);
 }
 static void on_qs_dnd(GtkButton *b, QuickSettings *q) { notifications_set_dnd(!notifications_get_dnd()); qs_sync_toggles(q); }
@@ -5456,7 +5870,6 @@ static void on_qs_dark(GtkButton *b, QuickSettings *q) {
     shell_set_dark_mode(q->tray->shell, !p.dark);
     qs_sync_toggles(q);
 }
-static void on_qs_night(GtkButton *b, QuickSettings *q) { q->night_on = !q->night_on; qs_set_night_light(q->night_on); qs_sync_toggles(q); }
 static void on_qs_caffeine(GtkButton *b, QuickSettings *q) { q->caf_on = !q->caf_on; qs_set_caffeine(q->caf_on); qs_tile_set(q->caf_tile, q->caf_on); }
 static void on_qs_airplane(GtkButton *b, QuickSettings *q) {
     gboolean on = !qs_airplane_on();
@@ -5530,6 +5943,11 @@ static void qs_show_page(QuickSettings *q, const gchar *name) {
 static void qs_show_sound_devices(void) { if (g_qs) qs_show_page(g_qs, "sound"); }
 static void qs_show_sound_mixer(void) { if (g_qs) qs_show_page(g_qs, "mixer"); }
 static void qs_back_to_main(void) { if (g_qs) { gtk_stack_set_visible_child_name(GTK_STACK(g_qs->stack), "main"); gtk_widget_set_size_request(g_qs->stack, -1, -1); } }
+static void on_qs_mixer(GtkButton *b, QuickSettings *q) {
+    (void)b; (void)q;
+    if (g_ap) on_ap_mixer(NULL, g_ap);
+}
+
 static void on_qs_net_more(GtkButton *b, QuickSettings *q) { refresh_network_popup_list(q->tray); qs_show_page(q, "net"); }
 static void on_qs_bt_more(GtkButton *b, QuickSettings *q) {
     qs_show_page(q, "bt");
@@ -5537,6 +5955,12 @@ static void on_qs_bt_more(GtkButton *b, QuickSettings *q) {
     /* Again shortly after, in case the stack had not mapped the page yet */
     schedule_bt_refresh(q->tray);
 }
+static void on_qs_bat_clicked(GtkButton *b, QuickSettings *q) {
+    (void)b;
+    shell_popup_hide(q->win);
+    g_spawn_command_line_async("sh -c \"xfce4-power-manager-settings || xfce4-settings-manager\"", NULL);
+}
+
 static void on_qs_power_more(GtkButton *b, QuickSettings *q) {
     power_query_profile(q->tray);
     pwr_sync_brightness_slider(q->tray);
@@ -5549,6 +5973,12 @@ static void on_qs_back(GtkButton *b, QuickSettings *q) {
     qs_sync(q);
 }
 static void on_qs_system_settings(GtkButton *b, QuickSettings *q) { shell_popup_hide(q->win); g_spawn_command_line_async("xfce4-settings-manager", NULL); }
+static void on_tray_shot_clicked(GtkButton *b, SystrayWidget *tray) {
+    (void)b;
+    (void)tray;
+    g_spawn_command_line_async("xfce4-screenshooter", NULL);
+}
+
 static void on_qs_screenshot(GtkButton *b, QuickSettings *q) { shell_popup_hide(q->win); g_spawn_command_line_async("xfce4-screenshooter", NULL); }
 static void on_qs_shell_settings(GtkButton *b, QuickSettings *q) {
     shell_popup_hide(q->win);
@@ -5603,19 +6033,29 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     q->tray = t;
     q->style = qs_eff_style(t->shell);
     if (!g_ap && t->vol_item && t->vol_item->button) g_ap = ap_create(t);
-    q->win = shell_create_popup_window(anchor, 360, -1, FALSE);
+    q->win = shell_create_popup_window(anchor, 400, -1, FALSE);
+    gtk_widget_set_size_request(q->win, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 2000 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(q->win), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
     g_object_set_data(G_OBJECT(q->win), "center-on-button", GINT_TO_POINTER(1));
     g_signal_connect(q->win, "unmap", G_CALLBACK(on_qs_unmap), q);
     q->stack = gtk_stack_new();
     gtk_stack_set_transition_type(GTK_STACK(q->stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
     gtk_stack_set_transition_duration(GTK_STACK(q->stack), (guint)shell_anim_ms(180));
+    gtk_stack_set_hhomogeneous(GTK_STACK(q->stack), FALSE);
     gtk_stack_set_vhomogeneous(GTK_STACK(q->stack), FALSE);
     gtk_stack_set_interpolate_size(GTK_STACK(q->stack), TRUE);
 
-    q->main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_container_set_border_width(GTK_CONTAINER(q->main), 10);
+    q->main = gtk_box_new(GTK_ORIENTATION_VERTICAL, (q->style == 2) ? 14 : ((q->style == 1) ? 12 : 10));
+    gtk_container_set_border_width(GTK_CONTAINER(q->main), (q->style == 0) ? 10 : 12);
     if (q->style == 1) gtk_style_context_add_class(gtk_widget_get_style_context(q->main), "qs-mac");
     q->media_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(q->media_card), "qs-media-host");
+    gtk_style_context_add_class(gtk_widget_get_style_context(q->media_card),
+        q->style == 2 ? "qs-gcard" : (q->style == 1 ? "qs-mcard" : "qs-card"));
     q->media_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(q->media_card), q->media_slot);
     gtk_widget_set_no_show_all(q->media_card, TRUE);
@@ -5626,10 +6066,11 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, q->style == 2 ? 14 : 22);
     if (q->style != 2)    /* the GNOME look is flat: the pills and sliders sit directly on the panel */
         gtk_style_context_add_class(gtk_widget_get_style_context(card), q->style == 1 ? "qs-mcard" : "qs-card");
+    if (q->style == 0) gtk_widget_set_size_request(card, 380, -1);
     GtkWidget *gnome_grid = NULL;
     if (q->style == 1) {
         /* macOS look: connectivity card on the left; Do Not Disturb and two small tiles on the right */
-        GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
         gtk_box_set_homogeneous(GTK_BOX(top), TRUE);
         GtkWidget *conn = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
         gtk_style_context_add_class(gtk_widget_get_style_context(conn), "qs-mcard");
@@ -5640,26 +6081,21 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         q->bt_cell = qs_mac_row(q, "bluetooth-active-symbolic", _("Bluetooth"), _("Off"),
                                 G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
         gtk_box_pack_start(GTK_BOX(conn), q->bt_cell, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(conn),
-            qs_mac_row(q, "preferences-desktop-screensaver-symbolic", _("Caffeine"), _("Stay awake"),
-                       G_CALLBACK(on_qs_caffeine), NULL, &q->caf_tile, NULL, NULL),
-            TRUE, TRUE, 0);
 
-        GtkWidget *right = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+        GtkWidget *right = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
         q->dnd_tile = qs_mac_tile(q, "notifications-disabled-symbolic", _("Do Not Disturb"), G_CALLBACK(on_qs_dnd), TRUE);
-        GtkWidget *small = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        GtkWidget *small = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
         gtk_box_set_homogeneous(GTK_BOX(small), TRUE);
-        q->dark_tile  = qs_mac_tile(q, "weather-clear-night-symbolic", _("Dark mode"), G_CALLBACK(on_qs_dark), FALSE);
-        q->night_tile = qs_mac_tile(q, "night-light-symbolic", _("Night light"), G_CALLBACK(on_qs_night), FALSE);
+        q->dark_tile = qs_mac_tile(q, "weather-clear-night-symbolic", _("Dark mode"), G_CALLBACK(on_qs_dark), FALSE);
+        q->caf_tile  = qs_mac_tile(q, "preferences-desktop-screensaver-symbolic", _("Caffeine"), G_CALLBACK(on_qs_caffeine), FALSE);
         gtk_box_pack_start(GTK_BOX(small), q->dark_tile, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(small), q->night_tile, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(small), q->caf_tile, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(right), q->dnd_tile, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(right), small, TRUE, TRUE, 0);
 
         gtk_box_pack_start(GTK_BOX(top), conn, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(top), right, TRUE, TRUE, 0);
         gtk_widget_show_all(top);
-        gtk_widget_set_no_show_all(q->bt_cell, TRUE);      /* qs_sync shows it only when there is an adapter */
         gtk_box_pack_start(GTK_BOX(q->main), top, FALSE, FALSE, 0);
     } else if (q->style == 2) {
         /* GNOME look: two columns of wide pills; Network, Bluetooth and Power Mode have a › part */
@@ -5667,7 +6103,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         gtk_grid_set_column_spacing(GTK_GRID(gnome_grid), 10);
         gtk_grid_set_row_spacing(GTK_GRID(gnome_grid), 10);
         gtk_grid_set_column_homogeneous(GTK_GRID(gnome_grid), TRUE);
-        GtkWidget *gcells[8];
+        GtkWidget *gcells[7];
         gint gn = 0;
         gcells[gn++] = qs_pill(q, "network-wireless-symbolic", _("Network"), _("Disconnected"),
                                G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
@@ -5677,8 +6113,6 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         q->pm_cell = qs_pill(q, "power-profile-balanced-symbolic", _("Power Mode"), _("Balanced"),
                              G_CALLBACK(on_qs_power_more), G_CALLBACK(on_qs_power_more), NULL, NULL, &q->pm_lbl);
         gcells[gn++] = q->pm_cell;
-        gcells[gn++] = qs_pill(q, "night-light-symbolic", _("Night Light"), NULL,
-                               G_CALLBACK(on_qs_night), NULL, &q->night_tile, NULL, NULL);
         gcells[gn++] = qs_pill(q, "weather-clear-night-symbolic", _("Dark Style"), NULL,
                                G_CALLBACK(on_qs_dark), NULL, &q->dark_tile, NULL, NULL);
         gcells[gn++] = qs_pill(q, "preferences-desktop-screensaver-symbolic", _("Caffeine"), NULL,
@@ -5690,14 +6124,13 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         for (gint i = 0; i < gn; i++) { q->cells[i] = gcells[i]; gtk_widget_show_all(gcells[i]); }
         q->ncells = gn;
         q->grid = gnome_grid;
-        gtk_widget_set_no_show_all(q->bt_cell, TRUE);     /* shown by qs_sync / qs_reflow when there is an adapter */
-        gtk_widget_set_no_show_all(q->pm_cell, TRUE);     /* ... and when power-profiles-daemon is installed */
+        gtk_widget_set_no_show_all(q->pm_cell, TRUE);     /* shown by qs_sync / qs_reflow when power-profiles-daemon is installed */
     } else {
     GtkWidget *grid = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
     gtk_grid_set_row_spacing(GTK_GRID(grid), 12);
     gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
-    GtkWidget *cells[7];
+    GtkWidget *cells[6];
     gint n = 0;
     cells[n++] = qs_tile(q, "network-wireless-symbolic", "Network", G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
     q->bt_cell = qs_tile(q, "bluetooth-active-symbolic", _("Bluetooth"), G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
@@ -5705,12 +6138,10 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     cells[n++] = qs_tile(q, "airplane-mode-symbolic", "Airplane mode", G_CALLBACK(on_qs_airplane), NULL, &q->air_tile, NULL, NULL);
     cells[n++] = qs_tile(q, "notifications-disabled-symbolic", "Do not disturb", G_CALLBACK(on_qs_dnd), NULL, &q->dnd_tile, NULL, NULL);
     cells[n++] = qs_tile(q, "weather-clear-night-symbolic", "Dark mode", G_CALLBACK(on_qs_dark), NULL, &q->dark_tile, NULL, NULL);
-    cells[n++] = qs_tile(q, "night-light-symbolic", "Night light", G_CALLBACK(on_qs_night), NULL, &q->night_tile, NULL, NULL);
     cells[n++] = qs_tile(q, "preferences-desktop-screensaver-symbolic", "Caffeine", G_CALLBACK(on_qs_caffeine), NULL, &q->caf_tile, NULL, NULL);
     for (gint i = 0; i < n; i++) { q->cells[i] = cells[i]; gtk_widget_show_all(cells[i]); }
     q->ncells = n;
     q->grid = grid;
-    gtk_widget_set_no_show_all(q->bt_cell, TRUE);
     gtk_box_pack_start(GTK_BOX(card), grid, FALSE, FALSE, 0);
     }
 
@@ -5718,12 +6149,13 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     if (GTK_IS_RANGE(t->pwr_bright_scale)) {
         GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
         GtkWidget *ib = ap_flat_icon_btn("display-brightness-symbolic", 20);
+        gtk_widget_set_size_request(ib, 28, 28);
         GtkWidget *mid = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
         GtkWidget *sc = gtk_scale_new(GTK_ORIENTATION_HORIZONTAL,
             gtk_range_get_adjustment(GTK_RANGE(t->pwr_bright_scale)));
         gtk_scale_set_draw_value(GTK_SCALE(sc), FALSE);
         gtk_style_context_add_class(gtk_widget_get_style_context(sc), "ap-scale");
-        gtk_widget_set_size_request(sc, 250, -1);
+        gtk_widget_set_size_request(sc, 286, -1);
         GtkWidget *sub = gtk_label_new("");
         gtk_label_set_xalign(GTK_LABEL(sub), 0.0);
         gtk_label_set_ellipsize(GTK_LABEL(sub), PANGO_ELLIPSIZE_END);
@@ -5736,6 +6168,8 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         gtk_label_set_width_chars(GTK_LABEL(pct), 4);
         gtk_label_set_xalign(GTK_LABEL(pct), 1.0);
         GtkWidget *more = ap_flat_icon_btn("go-next-symbolic", 16);
+        gtk_widget_set_size_request(more, 26, 26);
+        gtk_style_context_add_class(gtk_widget_get_style_context(more), "qs-mac-more");
         gtk_widget_set_tooltip_text(more, _("Choose display"));
         g_signal_connect(more, "clicked", G_CALLBACK(on_qs_bright_more), q);
         gtk_box_pack_start(GTK_BOX(row), ib, FALSE, FALSE, 0);
@@ -5745,23 +6179,52 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         q->bright_row = row;
         q->bright_pct = pct;
         q->bright_sub = sub;
-        gtk_box_pack_start(GTK_BOX(sliders), q->bright_row, FALSE, FALSE, 0);
+        gtk_widget_set_no_show_all(sub, TRUE); gtk_widget_hide(sub);
+        gtk_widget_set_no_show_all(pct, TRUE); gtk_widget_hide(pct);
     }
     /* volume + microphone: the sound popup's own rows (names, %, › device lists) */
     q->audio_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_box_pack_start(GTK_BOX(sliders), q->audio_slot, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(card), sliders, FALSE, FALSE, 0);
-    if (gnome_grid) gtk_box_pack_start(GTK_BOX(card), gnome_grid, FALSE, FALSE, 0);   /* GNOME look: pills below the sliders */
-    gtk_box_pack_start(GTK_BOX(q->main), card, FALSE, FALSE, 0);
+    if (q->style == 1) {
+        if (q->bright_row) {
+            q->disp_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+            gtk_widget_set_size_request(q->disp_card, 376, -1);
+            gtk_style_context_add_class(gtk_widget_get_style_context(q->disp_card), "qs-mcard");
+            GtkWidget *dl = gtk_label_new(_("Display"));
+            gtk_widget_set_halign(dl, GTK_ALIGN_START);
+            gtk_style_context_add_class(gtk_widget_get_style_context(dl), "qs-mtitle");
+            gtk_box_pack_start(GTK_BOX(q->disp_card), dl, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(q->disp_card), q->bright_row, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(q->main), q->disp_card, FALSE, FALSE, 0);
+        }
+        GtkWidget *snd_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+        gtk_widget_set_size_request(snd_card, 376, -1);
+        gtk_style_context_add_class(gtk_widget_get_style_context(snd_card), "qs-mcard");
+        GtkWidget *sl = gtk_label_new(_("Sound"));
+        gtk_widget_set_halign(sl, GTK_ALIGN_START);
+        gtk_style_context_add_class(gtk_widget_get_style_context(sl), "qs-mtitle");
+        gtk_box_pack_start(GTK_BOX(snd_card), sl, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(snd_card), q->audio_slot, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(q->main), snd_card, FALSE, FALSE, 0);
+    } else {
+        if (q->style == 2) {
+            gtk_style_context_add_class(gtk_widget_get_style_context(sliders), "qs-gcard");
+            gtk_widget_set_size_request(sliders, 376, -1);
+        }
+        if (q->bright_row) gtk_box_pack_start(GTK_BOX(sliders), q->bright_row, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(sliders), q->audio_slot, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(card), sliders, FALSE, FALSE, 0);
+        if (gnome_grid) gtk_box_pack_start(GTK_BOX(card), gnome_grid, FALSE, FALSE, 0);   /* GNOME look: pills below the sliders */
+        gtk_box_pack_start(GTK_BOX(q->main), card, FALSE, FALSE, 0);
+    }
     if (q->style != 0) gtk_box_pack_start(GTK_BOX(q->main), q->media_card, FALSE, FALSE, 0);   /* macOS / GNOME look: Music card below */
 
     /* 3. footer: battery (→ Power) · screenshot · Ultimate Shell settings · system settings
        (the GNOME look moves this row to the top, as round buttons) */
     GtkWidget *foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_style_context_add_class(gtk_widget_get_style_context(foot), "qs-foot");
-    if (q->style == 2) gtk_style_context_add_class(gtk_widget_get_style_context(foot), "qs-ghead");
+    gtk_style_context_add_class(gtk_widget_get_style_context(foot), "qs-ghead");
     q->bat_btn = gtk_button_new();
-    if (q->style == 2) gtk_style_context_add_class(gtk_widget_get_style_context(q->bat_btn), "qs-gbat");
+    gtk_style_context_add_class(gtk_widget_get_style_context(q->bat_btn), "qs-gbat");
     gtk_button_set_relief(GTK_BUTTON(q->bat_btn), GTK_RELIEF_NONE);
     GtkWidget *bb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     q->bat_icon = gtk_image_new_from_icon_name("battery-good-symbolic", GTK_ICON_SIZE_MENU);
@@ -5769,7 +6232,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_box_pack_start(GTK_BOX(bb), q->bat_icon, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bb), q->bat_lbl, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(q->bat_btn), bb);
-    g_signal_connect(q->bat_btn, "clicked", G_CALLBACK(on_qs_power_more), q);
+    g_signal_connect(q->bat_btn, "clicked", G_CALLBACK(on_qs_bat_clicked), q);
     gtk_widget_set_no_show_all(q->bat_btn, TRUE);
     gtk_widget_show_all(bb);
     GtkWidget *bsh = gtk_button_new_from_icon_name("document-edit-symbolic", GTK_ICON_SIZE_MENU);
@@ -5781,6 +6244,13 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     g_signal_connect(bsh, "clicked", G_CALLBACK(on_qs_shell_settings), q);
     g_signal_connect(bsys, "clicked", G_CALLBACK(on_qs_system_settings), q);
     gtk_box_pack_start(GTK_BOX(foot), q->bat_btn, FALSE, FALSE, 0);
+    if (g_ap) {
+        GtkWidget *bmix = gtk_button_new_from_icon_name("multimedia-volume-control-symbolic", GTK_ICON_SIZE_MENU);
+        gtk_widget_set_tooltip_text(bmix, _("Mixer"));
+        gtk_button_set_relief(GTK_BUTTON(bmix), GTK_RELIEF_NONE);
+        g_signal_connect(bmix, "clicked", G_CALLBACK(on_qs_mixer), q);
+        gtk_box_pack_start(GTK_BOX(foot), bmix, FALSE, FALSE, 0);
+    }
     gtk_box_pack_end(GTK_BOX(foot), bsys, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(foot), bsh, FALSE, FALSE, 0);
     /* screenshot: only when xfce4-screenshooter is installed */
@@ -5832,13 +6302,29 @@ static void qs_adopt(QuickSettings *q) {
         }
         GtkWidget *psep = g_object_get_data(G_OBJECT(g_ap->players_frame), "players-sep");
         if (psep) { gtk_widget_set_no_show_all(psep, TRUE); gtk_widget_hide(psep); }
+        if (g_ap->foot) { gtk_widget_set_no_show_all(g_ap->foot, TRUE); gtk_widget_hide(g_ap->foot); }
+        if (g_ap->foot_sep) { gtk_widget_set_no_show_all(g_ap->foot_sep, TRUE); gtk_widget_hide(g_ap->foot_sep); }
+        {
+            GtkWidget *hide_w[4] = { g_ap->out_sub, g_ap->out_pct, g_ap->in_sub, g_ap->in_pct };
+            for (gint i = 0; i < 4; i++)
+                if (hide_w[i]) { gtk_widget_set_no_show_all(hide_w[i], TRUE); gtk_widget_hide(hide_w[i]); }
+        }
     }
     if (!q->net_content && t->net_popup) q->net_content = gtk_bin_get_child(GTK_BIN(t->net_popup));
-    if (q->net_content) qs_move(q->net_content, q->net_slot);
+    if (q->net_content) {
+        gtk_style_context_remove_class(gtk_widget_get_style_context(q->net_content), "qs-card");
+        qs_move(q->net_content, q->net_slot);
+    }
     if (!q->bt_content && t->bt_popup) q->bt_content = gtk_bin_get_child(GTK_BIN(t->bt_popup));
-    if (q->bt_content) qs_move(q->bt_content, q->bt_slot);
+    if (q->bt_content) {
+        gtk_style_context_remove_class(gtk_widget_get_style_context(q->bt_content), "qs-card");
+        qs_move(q->bt_content, q->bt_slot);
+    }
     if (!q->bat_content && t->bat_popup) q->bat_content = gtk_bin_get_child(GTK_BIN(t->bat_popup));
-    if (q->bat_content) qs_move(q->bat_content, q->bat_slot);
+    if (q->bat_content) {
+        gtk_style_context_remove_class(gtk_widget_get_style_context(q->bat_content), "qs-card");
+        qs_move(q->bat_content, q->bat_slot);
+    }
 }
 static void qs_return(QuickSettings *q) {
     SystrayWidget *t = q->tray;
@@ -5857,27 +6343,67 @@ static void qs_return(QuickSettings *q) {
             gtk_stack_add_named(GTK_STACK(g_ap->stack), pages[i], names[i]);
             g_object_unref(pages[i]);
         }
-        gtk_container_set_border_width(GTK_CONTAINER(g_ap->main_page), 12);
-        gtk_widget_set_size_request(g_ap->main_page, 380, -1);
+        gtk_container_set_border_width(GTK_CONTAINER(g_ap->main_page), 0);
+        gtk_widget_set_size_request(g_ap->main_page, 364, -1);
         gtk_widget_set_no_show_all(g_ap->foot, FALSE); gtk_widget_show(g_ap->foot);
         gtk_widget_set_no_show_all(g_ap->foot_sep, FALSE); gtk_widget_show(g_ap->foot_sep);
+        {
+            GtkWidget *show_w[4] = { g_ap->out_sub, g_ap->out_pct, g_ap->in_sub, g_ap->in_pct };
+            for (gint i = 0; i < 4; i++)
+                if (show_w[i]) { gtk_widget_set_no_show_all(show_w[i], FALSE); gtk_widget_show(show_w[i]); }
+        }
         g_ap_in_qs = FALSE;
     }
-    if (q->net_content && t->net_popup) qs_move(q->net_content, t->net_popup);
-    if (q->bt_content && t->bt_popup) qs_move(q->bt_content, t->bt_popup);
-    if (q->bat_content && t->bat_popup) qs_move(q->bat_content, t->bat_popup);
+    if (q->net_content && t->net_popup) {
+        gtk_style_context_add_class(gtk_widget_get_style_context(q->net_content), "qs-card");
+        qs_move(q->net_content, t->net_popup);
+    }
+    if (q->bt_content && t->bt_popup) {
+        gtk_style_context_add_class(gtk_widget_get_style_context(q->bt_content), "qs-card");
+        qs_move(q->bt_content, t->bt_popup);
+    }
+    if (q->bat_content && t->bat_popup) {
+        gtk_style_context_add_class(gtk_widget_get_style_context(q->bat_content), "qs-card");
+        qs_move(q->bat_content, t->bat_popup);
+    }
 }
 
 static void qs_sync_bright_labels(SystrayWidget *tray) {
-    if (!g_qs || !tray) return;
+    if (!tray) return;
     BrightnessMonitor *bm = bright_get_active(tray);
+
+    /* the power popup lists every display, so refresh each row */
+    if (GTK_IS_CONTAINER(tray->pwr_bright_box)) {
+        GList *rows = gtk_container_get_children(GTK_CONTAINER(tray->pwr_bright_box));
+        for (GList *l = rows; l != NULL; l = l->next) {
+            GtkWidget *sc  = g_object_get_data(G_OBJECT(l->data), "row-scale");
+            GtkWidget *pct = g_object_get_data(G_OBJECT(l->data), "row-pct");
+            const gchar *id = g_object_get_data(G_OBJECT(l->data), "mon-id");
+            if (!GTK_IS_RANGE(sc) || id == NULL) continue;
+            for (guint i = 0; tray->bright_mons && i < tray->bright_mons->len; i++) {
+                BrightnessMonitor *m = g_ptr_array_index(tray->bright_mons, i);
+                if (g_strcmp0(m->id, id) != 0) continue;
+                tray->pwr_updating = TRUE;
+                gtk_range_set_value(GTK_RANGE(sc), (gdouble) m->pct);
+                tray->pwr_updating = FALSE;
+                if (GTK_IS_LABEL(pct)) {
+                    g_autofree gchar *pt = g_strdup_printf("%d%%", m->pct);
+                    gtk_label_set_text(GTK_LABEL(pct), pt);
+                }
+                break;
+            }
+        }
+        g_list_free(rows);
+    }
+
+    if (!g_qs) return;
     if (GTK_IS_LABEL(g_qs->bright_pct)) {
         g_autofree gchar *tx = g_strdup_printf("%d%%", bm ? bm->pct : 100);
         gtk_label_set_text(GTK_LABEL(g_qs->bright_pct), tx);
     }
     if (GTK_IS_LABEL(g_qs->bright_sub)) {
         gtk_label_set_text(GTK_LABEL(g_qs->bright_sub), bm ? bm->name : _("Display"));
-        gtk_widget_set_visible(g_qs->bright_sub, bm != NULL);
+        gtk_widget_set_visible(g_qs->bright_sub, FALSE);
     }
 }
 
@@ -5899,9 +6425,6 @@ static void on_qs_bright_more(GtkButton *b, QuickSettings *q) {
     if (!q || !q->tray || !q->bright_slot) return;
     SystrayWidget *t = q->tray;
     bright_scan_monitors(t);
-
-    gint mh = gtk_widget_get_allocated_height(q->main);
-    if (mh > 200) gtk_widget_set_size_request(q->bright_slot, -1, MAX(280, mh - 64));
 
     GList *kids = gtk_container_get_children(GTK_CONTAINER(q->bright_slot));
     for (GList *l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
@@ -5942,7 +6465,7 @@ static void on_qs_bright_more(GtkButton *b, QuickSettings *q) {
     gtk_container_add(GTK_CONTAINER(sc), box);
     gtk_box_pack_start(GTK_BOX(q->bright_slot), sc, TRUE, TRUE, 0);
     gtk_widget_show_all(q->bright_slot);
-    gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "bright");
+    qs_show_page(q, "bright");
 }
 
 static void qs_open(SystrayWidget *t, GtkToggleButton *anchor) {
@@ -5956,9 +6479,6 @@ static void qs_open(SystrayWidget *t, GtkToggleButton *anchor) {
     gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "main");
     gtk_widget_show_all(q->stack);
     if (g_ap) {
-        /* Same footer as the volume flyout: Shell Sound Settings… / Mixer… */
-        gtk_widget_set_no_show_all(g_ap->foot, FALSE); gtk_widget_show_all(g_ap->foot);
-        gtk_widget_set_no_show_all(g_ap->foot_sep, FALSE); gtk_widget_show(g_ap->foot_sep);
         g_free(g_ap->apps_sig); g_ap->apps_sig = NULL;
         ap_sync_device_names(g_ap);
         ap_rebuild_players(g_ap);
@@ -8377,6 +8897,27 @@ static gint compare_bt_devices(gconstpointer a, gconstpointer b) {
 /* -------------------------------------------------------------------------
  * Main refresh: read everything from BlueZ, update icon/tooltip and flyout
  * ------------------------------------------------------------------------- */
+static void bt_set_row_expanded(GtkWidget *row, gboolean expand) {
+    GtkWidget *exp = g_object_get_data(G_OBJECT(row), "bt-exp-box");
+    if (GTK_IS_WIDGET(exp)) gtk_widget_set_visible(exp, expand);
+}
+
+static void on_bt_row_activated(GtkListBox *box, GtkListBoxRow *row, SystrayWidget *tray) {
+    const gchar *path = g_object_get_data(G_OBJECT(row), "bt-path");
+    if (!path) return;
+    gboolean was_exp = (tray->bt_expanded_path && g_strcmp0(tray->bt_expanded_path, path) == 0);
+    g_free(tray->bt_expanded_path);
+    tray->bt_expanded_path = was_exp ? NULL : g_strdup(path);
+
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(box));
+    for (GList *l = rows; l != NULL; l = l->next) {
+        GtkWidget *r = GTK_WIDGET(l->data);
+        const gchar *rp = g_object_get_data(G_OBJECT(r), "bt-path");
+        bt_set_row_expanded(r, tray->bt_expanded_path && g_strcmp0(rp, tray->bt_expanded_path) == 0);
+    }
+    g_list_free(rows);
+}
+
 static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res, gpointer user_data) {
     SystrayWidget *tray = (SystrayWidget *)user_data;
     GError *err = NULL;
@@ -8531,6 +9072,15 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
     g_free(tip);
     g_string_free(conn_names, TRUE);
 
+    tray->updating_bt_ui = TRUE;
+    if (GTK_IS_SWITCH(tray->bt_power_sw)) {
+        gtk_widget_set_sensitive(tray->bt_power_sw, adapter_found);
+        gtk_switch_set_active(GTK_SWITCH(tray->bt_power_sw), adapter_found && powered);
+    }
+    tray->updating_bt_ui = FALSE;
+    if (g_qs && g_qs->tray == tray)
+        qs_sync_bt_tile(g_qs, tray->bt_adapter_path != NULL, adapter_found && powered);
+
     if (!bt_ui_on_screen(tray)) {
         g_list_free_full(devices, free_bt_dev_info);
         g_list_free_full(adapters, free_bt_adapter_info);
@@ -8598,7 +9148,11 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 : _("No active Bluetooth hardware adapter found."));
             gtk_widget_set_margin_top(empty_lbl, 24);
             gtk_widget_set_margin_bottom(empty_lbl, 24);
-            gtk_box_pack_start(GTK_BOX(tray->bt_list_box), empty_lbl, FALSE, FALSE, 0);
+            GtkWidget *erow = gtk_list_box_row_new();
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(erow), FALSE);
+            gtk_container_add(GTK_CONTAINER(erow), empty_lbl);
+            gtk_container_add(GTK_CONTAINER(tray->bt_list_box), erow);
+            gtk_widget_show_all(erow);
         } else {
             devices = g_list_sort(devices, compare_bt_devices);
             gint shown = 0;
@@ -8609,17 +9163,18 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
 
                 const gchar *busy = tray->bt_busy ? g_hash_table_lookup(tray->bt_busy, d->path) : NULL;
 
+                GtkWidget *lrow = gtk_list_box_row_new();
                 GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-                gtk_widget_set_margin_start(row, 4);
-                gtk_widget_set_margin_end(row, 4);
-                gtk_widget_set_margin_top(row, 4);
-                gtk_widget_set_margin_bottom(row, 4);
+                gtk_widget_set_margin_start(row, 6);
+                gtk_widget_set_margin_end(row, 6);
+                gtk_widget_set_margin_top(row, 6);
+                gtk_widget_set_margin_bottom(row, 6);
 
                 GtkWidget *ico = gtk_image_new_from_icon_name(d->icon, GTK_ICON_SIZE_LARGE_TOOLBAR);
                 gtk_widget_set_valign(ico, GTK_ALIGN_START);
                 gtk_box_pack_start(GTK_BOX(row), ico, FALSE, FALSE, 0);
 
-                GtkWidget *text_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+                GtkWidget *text_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
                 GtkWidget *name_lbl = gtk_label_new(NULL);
                 gchar *esc_name = g_markup_escape_text(d->name, -1);
                 gchar *name_markup = d->connected
@@ -8650,6 +9205,9 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 gtk_box_pack_start(GTK_BOX(text_vbox), sub_lbl, FALSE, FALSE, 0);
                 g_free(sub_str);
 
+                GtkWidget *exp_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+                gtk_widget_set_no_show_all(exp_box, TRUE);
+
                 /* Music / Calls mode for connected audio devices */
                 if (d->connected && !busy && g_str_has_prefix(d->icon, "audio-")) {
                     GtkWidget *mode_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
@@ -8665,16 +9223,15 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                     gtk_button_set_relief(GTK_BUTTON(calls_btn), GTK_RELIEF_NONE);
                     gtk_box_pack_start(GTK_BOX(mode_box), music_btn, FALSE, FALSE, 0);
                     gtk_box_pack_start(GTK_BOX(mode_box), calls_btn, FALSE, FALSE, 0);
-                    gtk_box_pack_start(GTK_BOX(text_vbox), mode_box, FALSE, FALSE, 0);
+                    gtk_widget_show_all(mode_box);
+                    gtk_box_pack_start(GTK_BOX(exp_box), mode_box, FALSE, FALSE, 0);
                 }
-
-                gtk_box_pack_start(GTK_BOX(row), text_vbox, TRUE, TRUE, 0);
 
                 /* Controls sit on their own line under the name and status, so the
                    device name keeps the full width of the row. */
                 GtkWidget *act_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
                 gtk_widget_set_halign(act_box, GTK_ALIGN_START);
-                gtk_widget_set_margin_top(act_box, 4);
+                gtk_widget_set_margin_top(act_box, 2);
 
                 if (d->paired && !busy) {
                     GtkWidget *trust_cb = gtk_check_button_new_with_label(_("Trust"));
@@ -8708,9 +9265,18 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                     gtk_box_pack_start(GTK_BOX(act_box), rem_btn, FALSE, FALSE, 0);
                 }
 
-                gtk_box_pack_start(GTK_BOX(text_vbox), act_box, FALSE, FALSE, 0);
+                gtk_widget_show_all(act_box);
+                gtk_box_pack_start(GTK_BOX(exp_box), act_box, FALSE, FALSE, 0);
+                gtk_box_pack_start(GTK_BOX(text_vbox), exp_box, FALSE, FALSE, 0);
+                gtk_box_pack_start(GTK_BOX(row), text_vbox, TRUE, TRUE, 0);
+                gtk_container_add(GTK_CONTAINER(lrow), row);
 
-                gtk_box_pack_start(GTK_BOX(tray->bt_list_box), row, FALSE, FALSE, 0);
+                g_object_set_data_full(G_OBJECT(lrow), "bt-path", g_strdup(d->path), g_free);
+                g_object_set_data(G_OBJECT(lrow), "bt-exp-box", exp_box);
+
+                gtk_container_add(GTK_CONTAINER(tray->bt_list_box), lrow);
+                gtk_widget_show_all(lrow);
+                bt_set_row_expanded(lrow, tray->bt_expanded_path && g_strcmp0(tray->bt_expanded_path, d->path) == 0);
                 shown++;
             }
             if (shown == 0) {
@@ -8720,10 +9286,14 @@ static void on_bt_managed_objects_ready(GObject *source, GAsyncResult *asyn_res,
                 gtk_label_set_justify(GTK_LABEL(none_lbl), GTK_JUSTIFY_CENTER);
                 gtk_widget_set_margin_top(none_lbl, 20);
                 gtk_widget_set_margin_bottom(none_lbl, 20);
-                gtk_box_pack_start(GTK_BOX(tray->bt_list_box), none_lbl, FALSE, FALSE, 0);
+                GtkWidget *nrow = gtk_list_box_row_new();
+                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(nrow), FALSE);
+                gtk_container_add(GTK_CONTAINER(nrow), none_lbl);
+                gtk_container_add(GTK_CONTAINER(tray->bt_list_box), nrow);
+                gtk_widget_show_all(nrow);
             }
         }
-        gtk_widget_show_all(tray->bt_list_box);
+        gtk_widget_show(tray->bt_list_box);
     }
 
     g_list_free_full(devices, free_bt_dev_info);
@@ -9365,6 +9935,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     g_systray = tray;
     tray->shell = shell;
     tray->session_bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+    qs_css();
 
     /* Own the legacy tray selection right away: apps that start during the panel's own startup
        look for it exactly once and never retry, so it must exist before the heavy widget building. */
@@ -9393,8 +9964,10 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     tray->overflow_popup = shell_create_popup_window(tray->chevron_btn, -1, -1, FALSE);
     g_object_set_data(G_OBJECT(tray->overflow_popup), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(tray->overflow_popup), 4);
     GtkWidget *ov_frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_container_set_border_width(GTK_CONTAINER(ov_frame), 10);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ov_frame), "qs-card");
+    gtk_style_context_add_class(gtk_widget_get_style_context(ov_frame), "qs-compact");
 
     tray->overflow_grid = gtk_grid_new();
     gtk_grid_set_row_spacing(GTK_GRID(tray->overflow_grid), 6);
@@ -9426,24 +9999,80 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     setup_tray_item_dnd(tray->net_item);
     g_signal_connect(tray->net_item->button, "button-press-event", G_CALLBACK(on_builtin_btn_press), tray->net_item);
 
-    tray->net_popup = shell_create_popup_window(tray->net_item->button, 310, 320, FALSE);
+    tray->net_popup = shell_create_popup_window(tray->net_item->button, 400, -1, FALSE);
+    gtk_widget_set_size_request(tray->net_popup, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(tray->net_popup), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
     g_object_set_data(G_OBJECT(tray->net_popup), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(tray->net_popup), 4);
     GtkWidget *net_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_container_set_border_width(GTK_CONTAINER(net_vbox), 12);
-    tray->net_status_lbl = gtk_label_new(NULL);
-    gtk_label_set_xalign(GTK_LABEL(tray->net_status_lbl), 0.0);
-    gtk_box_pack_start(GTK_BOX(net_vbox), tray->net_status_lbl, FALSE, FALSE, 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(net_vbox), "qs-card");
+
+    GtkWidget *net_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    tray->net_wired_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *wired_lbl = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(wired_lbl), _("<b>Wired</b>"));
+    tray->net_wired_sw = gtk_switch_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(tray->net_wired_sw), "ult-compact-sw");
+    gtk_widget_set_valign(tray->net_wired_sw, GTK_ALIGN_CENTER);
+    g_signal_connect(tray->net_wired_sw, "state-set", G_CALLBACK(on_net_wired_state_set), tray);
+    gtk_box_pack_start(GTK_BOX(tray->net_wired_box), wired_lbl, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(tray->net_wired_box), tray->net_wired_sw, FALSE, FALSE, 0);
+    gtk_widget_show_all(tray->net_wired_box);
+    gtk_widget_set_no_show_all(tray->net_wired_box, TRUE);
+    gtk_widget_hide(tray->net_wired_box);
+    gtk_box_pack_start(GTK_BOX(net_hdr), tray->net_wired_box, FALSE, FALSE, 0);
+
+    tray->net_wifi_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *wifi_lbl = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(wifi_lbl), _("<b>Wi-Fi</b>"));
+    tray->net_wifi_sw = gtk_switch_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(tray->net_wifi_sw), "ult-compact-sw");
+    gtk_widget_set_valign(tray->net_wifi_sw, GTK_ALIGN_CENTER);
+    g_signal_connect(tray->net_wifi_sw, "state-set", G_CALLBACK(on_net_wifi_state_set), tray);
+    gtk_box_pack_start(GTK_BOX(tray->net_wifi_box), wifi_lbl, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(tray->net_wifi_box), tray->net_wifi_sw, FALSE, FALSE, 0);
+    gtk_widget_show_all(tray->net_wifi_box);
+    gtk_widget_set_no_show_all(tray->net_wifi_box, TRUE);
+    gtk_widget_hide(tray->net_wifi_box);
+    gtk_box_pack_end(GTK_BOX(net_hdr), tray->net_wifi_box, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(net_vbox), net_hdr, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(net_vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
 
     GtkWidget *net_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(net_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(net_scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(net_scroll), 120);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(net_scroll), 360);
     tray->wifi_list_box = gtk_list_box_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(tray->wifi_list_box), "ult-net-list");
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(tray->wifi_list_box), GTK_SELECTION_NONE);
     g_signal_connect(tray->wifi_list_box, "row-activated", G_CALLBACK(on_wifi_row_activated), tray);
     gtk_container_add(GTK_CONTAINER(net_scroll), tray->wifi_list_box);
     gtk_box_pack_start(GTK_BOX(net_vbox), net_scroll, TRUE, TRUE, 0);
 
-    GtkWidget *net_cfg_btn = gtk_button_new_with_label(_("Network Connections & Settings..."));
+    GtkWidget *net_foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *net_cfg_btn = gtk_button_new_with_label(_("More network settings"));
+    gtk_button_set_relief(GTK_BUTTON(net_cfg_btn), GTK_RELIEF_NONE);
     g_signal_connect(net_cfg_btn, "clicked", G_CALLBACK(on_net_settings_clicked), tray);
-    gtk_box_pack_start(GTK_BOX(net_vbox), net_cfg_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(net_foot), net_cfg_btn, FALSE, FALSE, 0);
+
+    tray->net_scan_btn = gtk_button_new_with_label(_("Scan Wi-Fi"));
+    gtk_button_set_image(GTK_BUTTON(tray->net_scan_btn),
+                         gtk_image_new_from_icon_name("view-refresh-symbolic", GTK_ICON_SIZE_MENU));
+    gtk_button_set_always_show_image(GTK_BUTTON(tray->net_scan_btn), TRUE);
+    gtk_button_set_relief(GTK_BUTTON(tray->net_scan_btn), GTK_RELIEF_NONE);
+    gtk_widget_show(tray->net_scan_btn);
+    gtk_widget_set_no_show_all(tray->net_scan_btn, TRUE);
+    gtk_widget_hide(tray->net_scan_btn);
+    g_signal_connect(tray->net_scan_btn, "clicked", G_CALLBACK(on_net_scan_clicked), tray);
+    gtk_box_pack_end(GTK_BOX(net_foot), tray->net_scan_btn, FALSE, FALSE, 0);
+
+    gtk_box_pack_start(GTK_BOX(net_vbox), net_foot, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(tray->net_popup), net_vbox);
     g_signal_connect(tray->net_item->button, "toggled", G_CALLBACK(on_net_toggled), tray);
 
@@ -9572,10 +10201,17 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     setup_tray_item_dnd(tray->bat_item);
     g_signal_connect(tray->bat_item->button, "button-press-event", G_CALLBACK(on_builtin_btn_press), tray->bat_item);
 
-    tray->bat_popup = shell_create_popup_window(tray->bat_item->button, 300, -1, FALSE);
+    tray->bat_popup = shell_create_popup_window(tray->bat_item->button, 400, -1, FALSE);
+    gtk_widget_set_size_request(tray->bat_popup, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(tray->bat_popup), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
     g_object_set_data(G_OBJECT(tray->bat_popup), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(tray->bat_popup), 4);
     GtkWidget *bat_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_container_set_border_width(GTK_CONTAINER(bat_vbox), 12);
+    gtk_style_context_add_class(gtk_widget_get_style_context(bat_vbox), "qs-card");
     tray->bat_status_lbl = gtk_label_new(_("<b>Battery &amp; Power</b>"));
     gtk_label_set_use_markup(GTK_LABEL(tray->bat_status_lbl), TRUE);
     gtk_label_set_xalign(GTK_LABEL(tray->bat_status_lbl), 0.0);
@@ -9612,14 +10248,16 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     tray->pwr_backlight = pwr_find_backlight();
     bright_scan_monitors(tray);
     if (tray->bright_mons && tray->bright_mons->len > 0) {
-        GtkWidget *br_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-        gtk_box_pack_start(GTK_BOX(br_row),
-            gtk_image_new_from_icon_name("display-brightness-symbolic", GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
+        /* Quick Settings shares this one's adjustment and follows the active
+           display; the popup itself lists every display below. */
         tray->pwr_bright_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 1, 100, 1);
+        g_object_ref_sink(tray->pwr_bright_scale);
         gtk_scale_set_draw_value(GTK_SCALE(tray->pwr_bright_scale), FALSE);
         g_signal_connect(tray->pwr_bright_scale, "value-changed", G_CALLBACK(on_pwr_brightness_changed), tray);
-        gtk_box_pack_start(GTK_BOX(br_row), tray->pwr_bright_scale, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(bat_vbox), br_row, FALSE, FALSE, 0);
+
+        tray->pwr_bright_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+        gtk_box_pack_start(GTK_BOX(bat_vbox), tray->pwr_bright_box, FALSE, FALSE, 0);
+        pwr_build_bright_rows(tray);
         pwr_sync_brightness_slider(tray);
     }
 
@@ -9648,10 +10286,17 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     setup_tray_item_dnd(tray->clip_item);
     g_signal_connect(tray->clip_item->button, "button-press-event", G_CALLBACK(on_builtin_btn_press), tray->clip_item);
 
-    tray->clip_popup = shell_create_popup_window(tray->clip_item->button, 310, 340, FALSE);
+    tray->clip_popup = shell_create_popup_window(tray->clip_item->button, 400, -1, FALSE);
+    gtk_widget_set_size_request(tray->clip_popup, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(tray->clip_popup), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
     g_object_set_data(G_OBJECT(tray->clip_popup), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(tray->clip_popup), 4);
     GtkWidget *clip_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_container_set_border_width(GTK_CONTAINER(clip_vbox), 12);
+    gtk_style_context_add_class(gtk_widget_get_style_context(clip_vbox), "qs-card");
 
     GtkWidget *clip_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *clip_title = gtk_label_new(_("<b>📋 Clipboard History</b>"));
@@ -9668,6 +10313,9 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     GtkWidget *clip_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(clip_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(clip_scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(clip_scroll), 120);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(clip_scroll), 360);
     gtk_widget_set_vexpand(clip_scroll, TRUE);
     tray->clip_list_box = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(tray->clip_list_box), GTK_SELECTION_NONE);
@@ -9709,14 +10357,18 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     setup_tray_item_dnd(tray->rem_item);
     g_signal_connect(tray->rem_item->button, "button-press-event", G_CALLBACK(on_builtin_btn_press), tray->rem_item);
 
-    tray->rem_popup = shell_create_popup_window(tray->rem_item->button, 340, 280, FALSE);
+    tray->rem_popup = shell_create_popup_window(tray->rem_item->button, 400, -1, FALSE);
+    gtk_widget_set_size_request(tray->rem_popup, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(tray->rem_popup), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
     g_object_set_data(G_OBJECT(tray->rem_popup), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(tray->rem_popup), 4);
 
     GtkWidget *rem_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_set_margin_start(rem_vbox, 14);
-    gtk_widget_set_margin_end(rem_vbox, 14);
-    gtk_widget_set_margin_top(rem_vbox, 12);
-    gtk_widget_set_margin_bottom(rem_vbox, 12);
+    gtk_style_context_add_class(gtk_widget_get_style_context(rem_vbox), "qs-card");
 
     GtkWidget *rem_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     tray->rem_status_lbl = gtk_label_new(NULL);
@@ -9731,6 +10383,9 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     GtkWidget *rem_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(rem_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(rem_scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(rem_scroll), 100);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(rem_scroll), 360);
     gtk_widget_set_vexpand(rem_scroll, TRUE);
     tray->rem_list_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_container_add(GTK_CONTAINER(rem_scroll), tray->rem_list_box);
@@ -9760,14 +10415,18 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_container_add(GTK_CONTAINER(tray->bt_item->button), tray->bt_item->image);
     setup_tray_item_dnd(tray->bt_item);
     g_signal_connect(tray->bt_item->button, "button-press-event", G_CALLBACK(on_builtin_btn_press), tray->bt_item);
-    tray->bt_popup = shell_create_popup_window(tray->bt_item->button, 340, 360, FALSE);
+    tray->bt_popup = shell_create_popup_window(tray->bt_item->button, 400, -1, FALSE);
+    gtk_widget_set_size_request(tray->bt_popup, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(tray->bt_popup), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
     g_object_set_data(G_OBJECT(tray->bt_popup), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(tray->bt_popup), 4);
 
     GtkWidget *bt_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_set_margin_start(bt_vbox, 14);
-    gtk_widget_set_margin_end(bt_vbox, 14);
-    gtk_widget_set_margin_top(bt_vbox, 12);
-    gtk_widget_set_margin_bottom(bt_vbox, 12);
+    gtk_style_context_add_class(gtk_widget_get_style_context(bt_vbox), "qs-card");
 
     GtkWidget *bt_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     tray->bt_status_lbl = gtk_label_new(NULL);
@@ -9815,8 +10474,14 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     GtkWidget *bt_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(bt_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(bt_scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(bt_scroll), 120);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(bt_scroll), 360);
     gtk_widget_set_vexpand(bt_scroll, TRUE);
-    tray->bt_list_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    tray->bt_list_box = gtk_list_box_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(tray->bt_list_box), "ult-net-list");
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(tray->bt_list_box), GTK_SELECTION_NONE);
+    g_signal_connect(tray->bt_list_box, "row-activated", G_CALLBACK(on_bt_row_activated), tray);
     gtk_container_add(GTK_CONTAINER(bt_scroll), tray->bt_list_box);
     gtk_box_pack_start(GTK_BOX(bt_vbox), bt_scroll, TRUE, TRUE, 0);
 
@@ -9824,8 +10489,33 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     g_signal_connect(tray->bt_item->button, "toggled", G_CALLBACK(on_bt_toggled), tray);
     refresh_bluetooth_ui(tray);   /* sets up the pairing agent + live updates, and the initial icon */
 
+    /* Built-in Screenshot Tool (visible when Quick Settings is off) */
+    {
+        gchar *shooter = g_find_program_in_path("xfce4-screenshooter");
+        tray->shot_available = (shooter != NULL);
+        g_free(shooter);
+    }
+    tray->shot_item = g_new0(TrayItem, 1);
+    tray->shot_item->tray = tray;
+    tray->shot_item->id = g_strdup("builtin:screenshot");
+    tray->shot_item->display_name = g_strdup(_("Screenshot"));
+    tray->shot_item->is_builtin = TRUE;
+    tray->shot_item->is_hidden = load_hidden_state_for_id(tray, "builtin:screenshot", FALSE);
+    tray->shot_item->button = gtk_button_new();
+    gtk_button_set_relief(GTK_BUTTON(tray->shot_item->button), GTK_RELIEF_NONE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(tray->shot_item->button), "ultimate-module-btn");
+    gtk_widget_set_tooltip_text(tray->shot_item->button, _("Screenshot"));
+    tray->shot_item->image = gtk_image_new_from_icon_name("camera-photo-symbolic", GTK_ICON_SIZE_MENU);
+    gtk_widget_set_halign(tray->shot_item->image, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(tray->shot_item->image, GTK_ALIGN_CENTER);
+    gtk_container_add(GTK_CONTAINER(tray->shot_item->button), tray->shot_item->image);
+    setup_tray_item_dnd(tray->shot_item);
+    g_signal_connect(tray->shot_item->button, "button-press-event", G_CALLBACK(on_builtin_btn_press), tray->shot_item);
+    g_signal_connect(tray->shot_item->button, "clicked", G_CALLBACK(on_tray_shot_clicked), tray);
+
     tray->all_items = g_list_append(tray->all_items, tray->bt_item);
     tray->all_items = g_list_append(tray->all_items, tray->clip_item);
+    tray->all_items = g_list_append(tray->all_items, tray->shot_item);
     tray->all_items = g_list_append(tray->all_items, tray->net_item);
     tray->all_items = g_list_append(tray->all_items, tray->vol_item);
     tray->all_items = g_list_append(tray->all_items, tray->mic_item);

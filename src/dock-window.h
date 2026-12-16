@@ -10,4 +10,8 @@ void dock_window_apply_settings(UltimateShell *shell);
 void dock_window_shutdown(void);
 gint dock_window_shelf_extent(UltimateShell *shell);
 
+/* Dock arrangement: three sections split by the dock's two spacers. */
+void dock_layout_capture(UltimateShell *shell, gchar **out_left, gchar **out_center, gchar **out_right);
+void dock_layout_apply(UltimateShell *shell, const gchar *left, const gchar *center, const gchar *right);
+
 #endif

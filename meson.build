@@ -1,5 +1,5 @@
 project('xfce4-ultimate-shell', 'c',
-  version: '0.5.0',
+  version: '0.6.0',
   license: 'GPL-2.0-or-later',
   default_options: ['c_std=gnu11', 'warning_level=2']
 )
@@ -21,13 +21,16 @@ wnck_dep      = dependency('libwnck-3.0')
 x11_dep       = dependency('x11')
 dbusmenu_dep  = dependency('dbusmenu-gtk3-0.4')
 xtst_dep      = dependency('xtst')
+gmodule_dep   = dependency('gmodule-2.0')
 
 panel_libdir  = panel_dep.get_variable(pkgconfig: 'libdir')
 plugin_dir    = panel_libdir / 'xfce4' / 'panel' / 'plugins'
+add_project_arguments('-DPANEL_PLUGIN_LIBDIR="@0@"'.format(plugin_dir), language: 'c')
 desktop_dir   = get_option('prefix') / get_option('datadir') / 'xfce4' / 'panel' / 'plugins'
 
 sources = [
   'src/shell-plugin.c',
+  'src/plugin-host.c',
   'src/start-menu.c',
   'src/clock-widget.c',
   'src/dock-window.c',
@@ -52,7 +55,7 @@ shared_module('ultimateshell',
   sources,
   dependencies: [gtk_dep, glib_dep, gio_unix_dep,
     panel_dep, ui_dep, util_dep, xfconf_dep,
-    wnck_dep, x11_dep, xtst_dep, dbusmenu_dep
+    wnck_dep, x11_dep, xtst_dep, dbusmenu_dep, gmodule_dep
   ],
   install: true,
   install_dir: plugin_dir

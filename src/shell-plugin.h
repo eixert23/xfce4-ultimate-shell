@@ -26,6 +26,24 @@ typedef enum {
 } ShellColorMode;
 
 /* The one palette everything in the shell is drawn with */
+/* The three panels the shell offers. One is active at a time, decided by the
+   layout mode, but each keeps its own arrangement so switching does not lose
+   what you set up. */
+typedef enum {
+    SHELL_ARR_WIN = 0,     /* bottom panel, Windows layouts */
+    SHELL_ARR_MAC,         /* top bar, macOS                */
+    SHELL_ARR_GNOME,       /* top bar, GNOME                */
+    SHELL_ARR_COUNT
+} ShellArrangement;
+
+/* Sections of the panel a built-in widget can be placed in. */
+typedef enum {
+    SHELL_SEC_LEFT = 0,
+    SHELL_SEC_CENTER,
+    SHELL_SEC_RIGHT,
+    SHELL_SEC_COUNT
+} ShellSection;
+
 typedef struct {
     GdkRGBA bg, fg, accent, accent_fg, hover, border;
     gboolean dark;
@@ -70,7 +88,8 @@ typedef enum {
 typedef enum {
     CLOCK_FMT_TIME_TOP  = 0,
     CLOCK_FMT_DATE_TOP  = 1,
-    CLOCK_FMT_TIME_ONLY = 2
+    CLOCK_FMT_TIME_ONLY = 2,
+    CLOCK_FMT_TIME_ONLY_PURE = 3
 } ClockFormatMode;
 
 typedef enum {
@@ -121,7 +140,7 @@ typedef struct {
     /* Per-Mode Panel Row Size Persistence */
     gint                   win_panel_size;
     gint                   mac_panel_size;
-    gint                   panel_length;      /* XFCE panel length in percent (10..100) */
+    gint                   panel_length[SHELL_ARR_COUNT];      /* XFCE panel length in percent (10..100) */
     gboolean               applying_layout_size;
     gint64                 size_guard_until;   /* ignore panel size reports until then (startup, layout switch) */
 
@@ -150,6 +169,10 @@ typedef struct {
     gint                   tb_icon_padding;
     gboolean               tb_show_inactive_ind;
     gint                   dock_ind_style;      /* DockIndicatorStyle */
+    gboolean               dock_ind_urgent_pulse;
+    gchar                 *dock_ind_color;
+    gchar                 *dock_ind_inactive_color;
+    gchar                 *dock_ind_urgent_color;
     gboolean               ind_urgent_pulse;    /* orange pulse on apps that need attention */
     gchar                 *ind_color;           /* active,   "" = follow the accent colour */
     gchar                 *ind_inactive_color;  /* inactive, "" = same as active */
@@ -197,6 +220,7 @@ typedef struct {
 
     /* Shared Start Menu Visual & Footer Options */
     gint                   start_opacity;
+    gint                   card_opacity;
     gboolean               start_hover_effect;
     gboolean               start_generic_names;
     gboolean               start_show_recommended;   /* Recent & Recommended section (off by default) */
@@ -224,6 +248,7 @@ typedef struct {
     gboolean               tray_enable_clipboard;
     gboolean              tray_enable_removable;
     gboolean              tray_enable_bluetooth;
+    gboolean              tray_enable_screenshot;
     gint                   tray_icon_size;
     gint                   tray_icon_spacing;
     gboolean               audio_key_shortcuts;
@@ -257,13 +282,23 @@ typedef struct {
     gboolean               dock_full_width;   /* bottom: full width; left/right: full height */
     gint                   dock_style;        /* 0 = macOS dock, 1 = Ubuntu dock (left, full height, no zoom) */
     gint                  dock_full_width_layout;
+    gboolean               gm_show_icon;
+    gint                   gm_icon_size;
+    gboolean               gm_show_name;
+    gint                   gm_name_weight;     /* 0 regular, 1 medium, 2 bold */
+    gint                   gm_name_max;
+    gchar                 *dock_slots[SHELL_SEC_COUNT];   /* dock arrangement, per style */
+    GHashTable            *hosted;      /* module name -> hosted native plugin widget */
     gboolean               dock_show_trash;
+    gboolean               dock_show_launchpad;
     gint                   dock_border_w;
     gint                   dock_radius_val;
     gint                   dock_pad_h;
     gint                   dock_pad_v;
     gint                   dock_zoom_scale;
     gboolean               dock_icon_shadow;
+    gint      dock_ubu_mode;            /* Ubuntu dock: 0 strip, 1 macOS-style, 2 panel */
+    gboolean  dock_use_panel_widgets;   /* panel mode: offer the panel's items too */
     gint                   dock_Icon_shadow_pad;
     gint                   prefs_w;
     gint                   prefs_h;
@@ -283,7 +318,8 @@ typedef struct {
     gchar                 *custom_fg;
     gchar                 *custom_accent;
     gchar                 *ui_font;            /* "" = system font */
-    gint                   ui_radius;          /* -1 = theme default */
+    gint                   ui_radius;          /* -1 = theme default (popups & Start Menu) */
+    gint                   ui_btn_radius;      /* -1 = theme default (panel buttons) */
     gint                   ui_border_w;        /* -1 = theme default */
     gchar                 *ui_border_color;    /* "" = theme default */
     gchar                 *ui_hover_color;     /* "" = theme default */
@@ -291,6 +327,13 @@ typedef struct {
     gboolean               ui_panel_frameless; /* make xfce4-panel's own background + edge line invisible */
     gboolean               ui_panel_shadow;    /* shell-drawn shadow under the panel */
     gboolean               wm_fill_maximized;  /* maximized terminals fill the screen (no character-size steps) */
+    gboolean               win_panel_expand[SHELL_ARR_COUNT];   /* panel auto-expands when full */
+    gint                   win_panel_pos;      /* 0 = Bottom (default), 1 = Top */
+    gboolean               win_panel_defloat_max[SHELL_ARR_COUNT]; /* dock to edge + 100% length when a window is maximized */
+    gboolean               win_panel_max_active;  /* runtime: maximized window on active workspace */
+    guint                  win_panel_defloat_idle; /* coalesced idle source for Wnck defloat updates */
+    gint                   win_panel_edge_dist[SHELL_ARR_COUNT];/* panel edge margin (0–64 px) */
+    gint                   win_panel_radius[SHELL_ARR_COUNT];   /* panel corner radius (0–24 px) */
     gchar                 *specific_theme_name;
 
     GtkCssProvider        *dynamic_css;
@@ -307,6 +350,7 @@ typedef struct {
     GtkWidget *mac_top_Controls_box;
     GtkWidget *windowck_widget;
     GtkWidget *global_menu_widget;
+    gboolean   gm_standby;   /* AM was unticked: own D-Bus registrar before GM is ticked */
     GtkWidget *taskbar_box;
     GtkWidget *systray_widget;
     GtkWidget             *net_speed_widget;
@@ -330,6 +374,15 @@ typedef struct {
     gboolean   ws_hide_single;
     /* Workspace View (Windows 11 Task View style button + overview) */
     GtkWidget *workspace_view_btn;
+
+    /* ---- Panel section model (0.6) --------------------------------------
+       Which built-in widget sits in which section of the panel, and in what
+       order. Captured from the live tree the first time, so it reproduces the
+       hardcoded layouts exactly, then edited by the user from then on.
+       Windows layouts only for now: macOS/GNOME keep their own placement,
+       because several widgets move into the dock there. */
+    gchar     *layout_slots[SHELL_ARR_COUNT][SHELL_SEC_COUNT];  /* ";"-separated slot ids */
+    gboolean   layout_model;                    /* place from the model     */
     gboolean   ws_view_enabled;
     gboolean   ws_view_hover;
     gint       ws_view_delay_ms;
@@ -354,6 +407,26 @@ void shell_apply_theme(UltimateShell *shell);
 void shell_set_dark_mode(UltimateShell *shell, gboolean dark);   /* Quick Settings: Light <-> Dark colours */
 void shell_apply_appearance_css(UltimateShell *shell);
 void shell_palette_get(UltimateShell *shell, ShellPalette *out);
+/* Panel section model (see shell-plugin.c) */
+ShellArrangement shell_arrangement   (UltimateShell *shell);
+void     shell_layout_capture        (UltimateShell *shell);
+void     shell_layout_store          (UltimateShell *shell);
+void     shell_layout_reset_to_preset(UltimateShell *shell);
+gchar  **shell_layout_saved_names    (UltimateShell *shell);   /* g_strfreev() */
+gboolean shell_layout_save_named     (UltimateShell *shell, const gchar *name);
+gboolean shell_layout_load_named     (UltimateShell *shell, const gchar *name);
+gboolean shell_layout_delete_named   (UltimateShell *shell, const gchar *name);
+void     shell_layout_apply_model    (UltimateShell *shell);
+/* A dock treated as a panel can carry panel items; these say which, and
+   whether it is doing so now, so the dock can resolve them to widgets. */
+gboolean    shell_dock_panel_slot        (const gchar *id);
+gboolean    shell_dock_hosts_panel_widgets(UltimateShell *shell);
+GtkWidget  *shell_dock_panel_widget      (UltimateShell *shell, const gchar *id);
+gboolean    shell_dock_claims            (UltimateShell *shell, const gchar *id);
+
+gboolean shell_layout_model_is_empty (UltimateShell *shell);
+gboolean shell_slot_is_placed        (UltimateShell *shell, const gchar *id);
+
 GtkWidget *shell_create_popup_window(GtkWidget *toggle_btn, gint width, gint height, gboolean resizable);
 void shell_toggle_popup_window(GtkToggleButton *btn, GtkWidget *popup_win);
 void shell_reposition_popup_window(GtkToggleButton *btn, GtkWidget *popup_win);
@@ -374,5 +447,6 @@ void shell_launch_app_info(GAppInfo *app);
 /* Colour for running-app indicators on both the taskbar and the dock */
 void shell_indicator_rgba(UltimateShell *shell, GdkRGBA *out);
 void shell_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent);
+void shell_dock_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent);
 
 #endif

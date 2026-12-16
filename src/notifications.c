@@ -793,10 +793,18 @@ GtkWidget *notifications_widget_new(void) {
     GtkWidget *overlay = shell_create_badged_icon(icon, &nc->badge_label);
     gtk_container_add(GTK_CONTAINER(nc->bell_btn), overlay);
 
-    nc->popup_win = shell_create_popup_window(nc->bell_btn, 360, 440, FALSE);
+    nc->popup_win = shell_create_popup_window(nc->bell_btn, 400, -1, FALSE);
+    gtk_widget_set_size_request(nc->popup_win, 400, -1);
+    {
+        GdkGeometry geom = { .min_width = 400, .max_width = 400, .min_height = 1, .max_height = 500 };
+        gtk_window_set_geometry_hints(GTK_WINDOW(nc->popup_win), NULL, &geom,
+                                      GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE);
+    }
+    g_object_set_data(G_OBJECT(nc->popup_win), "center-on-button", GINT_TO_POINTER(1));
+    gtk_container_set_border_width(GTK_CONTAINER(nc->popup_win), 4);
 
     GtkWidget *pop_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_container_set_border_width(GTK_CONTAINER(pop_vbox), 12);
+    gtk_style_context_add_class(gtk_widget_get_style_context(pop_vbox), "qs-card");
 
     GtkWidget *top_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *hdr = gtk_label_new(NULL);
@@ -821,6 +829,9 @@ GtkWidget *notifications_widget_new(void) {
 
     GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll), 120);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 380);
     GtkWidget *list_vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     nc->empty_lbl = gtk_label_new(_("No notifications"));
     gtk_widget_set_opacity(nc->empty_lbl, 0.6);

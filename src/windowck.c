@@ -38,7 +38,8 @@ static WindowckWidget *g_wck_instance = NULL;
 
 static gboolean is_top_bar_mode(UltimateShell *shell) {
     if (!shell) return FALSE;
-    return (shell->mode == LAYOUT_MACOS && !shell->gnome_style);   /* GNOME keeps the buttons on the windows */
+    if (shell->layout_model) return shell_slot_is_placed(shell, "winck");
+    return (shell->mode == LAYOUT_MACOS && !shell->gnome_style);
 }
 
 typedef struct {
@@ -655,6 +656,7 @@ static void refresh_windowck_ui(WindowckWidget *wck) {
         gtk_widget_show_all(wck->btn_min);
         gtk_widget_show_all(wck->btn_max);
         gtk_widget_show_all(wck->btn_close);
+        gtk_widget_set_opacity(wck->controls_box, 1.0);
 
         /* Grey out what the window manager says this window can't do — e.g. a
            modal dialog (VLC Preferences) has no _NET_WM_ACTION_MINIMIZE. */
@@ -664,7 +666,17 @@ static void refresh_windowck_ui(WindowckWidget *wck) {
                                                         WNCK_WINDOW_ACTION_MAXIMIZE)) != 0);
         gtk_widget_set_sensitive(wck->btn_close, (acts & WNCK_WINDOW_ACTION_CLOSE) != 0);
     } else {
-        gtk_widget_hide(wck->controls_box);
+        /* Keep the buttons visible but dimmed/disabled when no maximized window is active
+           so panel items never shift sideways (avoids click displacement). */
+        gtk_widget_show(wck->root_box);
+        gtk_widget_show(wck->controls_box);
+        gtk_widget_show_all(wck->btn_min);
+        gtk_widget_show_all(wck->btn_max);
+        gtk_widget_show_all(wck->btn_close);
+        gtk_widget_set_opacity(wck->controls_box, 0.40);
+        gtk_widget_set_sensitive(wck->btn_min, FALSE);
+        gtk_widget_set_sensitive(wck->btn_max, FALSE);
+        gtk_widget_set_sensitive(wck->btn_close, FALSE);
     }
 }
 
