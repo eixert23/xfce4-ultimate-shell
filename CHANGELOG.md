@@ -79,6 +79,8 @@
 - Workspace indicator: left-click always switches workspaces, and switching layouts no longer
   overwrites the other layout's setting.
 - A queued panel-shadow redraw can no longer run after the plugin is unloaded.
+- Builds on xfce4-panel 4.20, which no longer installs `xfce-panel-plugin-provider.h`:
+  where the header is missing, the bundled copy in `src/compat/` is used instead.
 
 ### Known gaps
 - Panels cannot yet be placed on the left or right of the screen.

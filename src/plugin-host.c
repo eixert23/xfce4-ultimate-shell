@@ -13,7 +13,11 @@
 #include <gtk/gtk.h>
 #include <gmodule.h>
 #include <libxfce4panel/libxfce4panel.h>
+#ifdef ULTIMATE_VENDORED_PROVIDER_H
+#include "compat/xfce-panel-plugin-provider.h"   /* 4.20 keeps it private */
+#else
 #include <libxfce4panel/xfce-panel-plugin-provider.h>
+#endif
 
 #include "plugin-host.h"
 

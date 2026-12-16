@@ -23,6 +23,15 @@ dbusmenu_dep  = dependency('dbusmenu-gtk3-0.4')
 xtst_dep      = dependency('xtst')
 gmodule_dep   = dependency('gmodule-2.0')
 
+# xfce4-panel 4.20 stopped installing xfce-panel-plugin-provider.h (it was always
+# meant to be private). The interface is still there and still works, so where the
+# header is missing we build against our own copy of it.
+cc = meson.get_compiler('c')
+if not cc.has_header('libxfce4panel/xfce-panel-plugin-provider.h', dependencies: panel_dep)
+  add_project_arguments('-DULTIMATE_VENDORED_PROVIDER_H', language: 'c')
+  message('libxfce4panel/xfce-panel-plugin-provider.h not installed - using the bundled copy')
+endif
+
 panel_libdir  = panel_dep.get_variable(pkgconfig: 'libdir')
 plugin_dir    = panel_libdir / 'xfce4' / 'panel' / 'plugins'
 add_project_arguments('-DPANEL_PLUGIN_LIBDIR="@0@"'.format(plugin_dir), language: 'c')
