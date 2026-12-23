@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.1 — 2026-12-23
+
+**New**
+- Blur behind popups, menus and start menus. Turn it on in General ▸ Popups & Menus.
+- Blur behind the panel and dock. Turn it on in the Panel page.
+- Launchpad and App Grid now fill the whole screen, on your blurred wallpaper.
+- Launchpad can show all apps from A to Z, without categories.
+- The Ubuntu dock can sit a little away from the screen edge.
+- Packages for Fedora 44 and 45.
+
+**Better**
+- Maximized windows leave a small gap next to a floating panel or dock.
+- The dock no longer covers the page dots in Launchpad and App Grid.
+- The network speed no longer pushes its neighbours around.
+- You can resize the Arrangement lists in the settings by dragging.
+- A shorter README, with new pictures.
+
+**Fixed**
+- The brightness of an external monitor is now kept after a restart.
+- Workspace View shows your wallpaper exactly as it is on the desktop.
+- Shadows no longer stay behind when the panel or dock moves.
+- Strawberry and VLC no longer show in the sound popup when they are not installed.
+- The Sound settings are back, under Items.
+
+**Good to know**
+- Launchpad and App Grid no longer use the popup opacity setting.
+- New installs start with the popup blur on and Launchpad categories hidden. If you are
+  updating, your settings stay as they are.
+
 ## 0.6.0 — 2026-12-16
 
 ### Shell layouts

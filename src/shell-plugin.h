@@ -69,7 +69,8 @@ typedef enum {
 typedef enum {
     START_CAT_DISPLAY_ICON_LABEL = 0,
     START_CAT_DISPLAY_ICON_ONLY  = 1,
-    START_CAT_DISPLAY_LABEL_ONLY = 2
+    START_CAT_DISPLAY_LABEL_ONLY = 2,
+    START_CAT_DISPLAY_HIDDEN     = 3    /* Launchpad only: no category row, one A-Z run of pages */
 } StartCatDisplayMode;
 
 typedef enum {
@@ -221,6 +222,10 @@ typedef struct {
     /* Shared Start Menu Visual & Footer Options */
     gint                   start_opacity;
     gint                   card_opacity;
+    gboolean               popup_blur;               /* blur what is behind popups and menus */
+    gboolean               bar_blur;                 /* the same behind the panel and the dock */
+    gint                   bar_prev_panel, bar_prev_dock, bar_prev_dock_u;
+    gint                   blur_prev_pop, blur_prev_card;   /* opacities from before it was ticked, 0 = none */
     gboolean               start_hover_effect;
     gboolean               start_generic_names;
     gboolean               start_show_recommended;   /* Recent & Recommended section (off by default) */
@@ -420,6 +425,11 @@ void     shell_layout_apply_model    (UltimateShell *shell);
 /* A dock treated as a panel can carry panel items; these say which, and
    whether it is doing so now, so the dock can resolve them to widgets. */
 gboolean    shell_dock_panel_slot        (const gchar *id);
+/* Gap between the dock and the screen edge as it applies now */
+gint        shell_dock_edge_gap          (UltimateShell *shell);
+/* A maximized window keeps the same gap from a floating dock or panel as that has
+   from the screen edge, up to this many pixels: the space is taken twice. */
+#define SHELL_WINDOW_GAP_MAX 10
 gboolean    shell_dock_hosts_panel_widgets(UltimateShell *shell);
 GtkWidget  *shell_dock_panel_widget      (UltimateShell *shell, const gchar *id);
 gboolean    shell_dock_claims            (UltimateShell *shell, const gchar *id);

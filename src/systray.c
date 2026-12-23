@@ -136,6 +136,8 @@ struct _SystrayWidget {
     GtkWidget       *pwr_bright_box;     /* one row per detected display */
     GPtrArray       *bright_mons;
     gchar           *bright_active_id;
+    guint            bright_restore_timer;
+    gboolean         bright_restore_again;  /* login: one more pass after this one */
     TrayItem        *clip_item;
     TrayItem        *shot_item;
     gboolean         shot_available;
@@ -311,12 +313,17 @@ static void on_sni_getall_done(GObject *src, GAsyncResult *res, gpointer user_da
 static void bt_scan_stop(SystrayWidget *t);
 static void bt_rfkill_shutdown(SystrayWidget *t);
 
+static void on_bright_displays_changed(GdkScreen *screen, gpointer user_data);
+
 static void on_systray_root_destroy(GtkWidget *w, gpointer user_data) {
     SystrayWidget *tray = (SystrayWidget *)user_data;
     bt_scan_stop(tray);
     bt_rfkill_shutdown(tray);
     if (tray && tray->hw_timer_id) { g_source_remove(tray->hw_timer_id); tray->hw_timer_id = 0; }
     if (tray && tray->xembed_watch_id) { g_source_remove(tray->xembed_watch_id); tray->xembed_watch_id = 0; }
+    if (tray && tray->bright_restore_timer) { g_source_remove(tray->bright_restore_timer); tray->bright_restore_timer = 0; }
+    if (tray && gdk_screen_get_default())
+        g_signal_handlers_disconnect_by_func(gdk_screen_get_default(), on_bright_displays_changed, tray);
     if (tray && tray->pending_docks) { g_list_free(tray->pending_docks); tray->pending_docks = NULL; }
 }
 
@@ -801,21 +808,59 @@ static gboolean is_token_in_semicolon_list(const gchar *csv, const gchar *tok) {
     return found;
 }
 
+/* The installed application behind a player id, or NULL. The MPRIS name is often
+   the desktop id ("vlc"), but not always: a Flatpak VLC is org.videolan.VLC. */
+static GDesktopAppInfo *mpris_find_app(const gchar *id) {
+    if (!id || !id[0]) return NULL;
+    g_autofree gchar *desk = g_strdup_printf("%s.desktop", id);
+    GDesktopAppInfo *info = g_desktop_app_info_new(desk);
+    if (info) return info;
+    g_autofree gchar *low = g_ascii_strdown(desk, -1);
+    if ((info = g_desktop_app_info_new(low)) != NULL) return info;
+
+    const gchar *last = strrchr(id, '.');
+    g_autofree gchar *want = g_ascii_strdown(last ? last + 1 : id, -1);
+    if (!want[0]) return NULL;
+    gchar ***groups = g_desktop_app_info_search(want);
+    for (gint g = 0; groups && groups[g]; g++) {
+        for (gint i = 0; !info && groups[g][i]; i++) {
+            /* the id's own last part must be the player's name, not merely mention it */
+            g_autofree gchar *base = g_ascii_strdown(groups[g][i], -1);
+            if (g_str_has_suffix(base, ".desktop")) base[strlen(base) - strlen(".desktop")] = '\0';
+            const gchar *dot = strrchr(base, '.');
+            g_autofree gchar *pre = g_strdup_printf("%s_", want);   /* snap: vlc_vlc */
+            if (g_strcmp0(dot ? dot + 1 : base, want) == 0 || g_str_has_prefix(base, pre) ||
+                (dot && g_strcmp0(dot + 1, "client") == 0 && strstr(base, want)))   /* com.spotify.Client */
+                info = g_desktop_app_info_new(groups[g][i]);
+        }
+        g_strfreev(groups[g]);
+    }
+    g_free(groups);
+    return info;
+}
+
+static gboolean mpris_player_installed(const gchar *id) {
+    GDesktopAppInfo *info = mpris_find_app(id);
+    if (info) { g_object_unref(info); return TRUE; }
+    g_autofree gchar *path = g_find_program_in_path(id);
+    return path != NULL;
+}
+
 static GtkWidget *create_offline_persistent_mpris_item(SystrayWidget *tray, const gchar *short_name) {
-    if (!short_name || !short_name[0]) return NULL;
+    if (!short_name || !short_name[0] || !mpris_player_installed(short_name)) return NULL;
 
     gchar *identity = NULL;
     gchar *icon_name = NULL;
-    gchar *desktop_id = g_strdup_printf("%s.desktop", short_name);
-    GDesktopAppInfo *app_info = g_desktop_app_info_new(desktop_id);
+    gchar *launch_id = NULL;
+    GDesktopAppInfo *app_info = mpris_find_app(short_name);
 
     if (app_info) {
+        launch_id = g_strdup(g_app_info_get_id(G_APP_INFO(app_info)));
         identity = g_strdup(g_app_info_get_display_name(G_APP_INFO(app_info)));
         GIcon *gicon = g_app_info_get_icon(G_APP_INFO(app_info));
         if (gicon) icon_name = g_icon_to_string(gicon);
         g_object_unref(app_info);
     }
-    g_free(desktop_id);
 
     if (!identity) {
         if (g_ascii_strcasecmp(short_name, "vlc") == 0) identity = g_strdup("VLC media player");
@@ -874,7 +919,8 @@ static GtkWidget *create_offline_persistent_mpris_item(SystrayWidget *tray, cons
     gtk_container_add(GTK_CONTAINER(item), hbox);
 
     g_object_set_data(G_OBJECT(item), "mpris-running", GINT_TO_POINTER(0));
-    g_object_set_data_full(G_OBJECT(item), "mpris-launch", g_strdup(short_name), g_free);
+    g_object_set_data_full(G_OBJECT(item), "mpris-launch",
+                           launch_id ? launch_id : g_strdup(short_name), g_free);
     g_object_set_data(G_OBJECT(item), "btn-prev", btn_prev);
     g_object_set_data(G_OBJECT(item), "btn-play", btn_play);
     g_object_set_data(G_OBJECT(item), "btn-next", btn_next);
@@ -2429,9 +2475,9 @@ static gchar *bright_xfconf_key(const gchar *id) {
     return g_string_free(s, FALSE);
 }
 
-static void bright_apply_to_monitor(SystrayWidget *tray, BrightnessMonitor *bm, gdouble pct);
-
-static void bright_scan_monitors(SystrayWidget *tray) {
+/* Only lists the displays; bright_restore() is what sends saved values to them.
+   probe = FALSE reads the server's current state without re-probing outputs. */
+static void bright_scan_monitors(SystrayWidget *tray, gboolean probe) {
     if (!tray) return;
     if (!tray->bright_mons)
         tray->bright_mons = g_ptr_array_new_with_free_func(bright_mon_free);
@@ -2452,7 +2498,8 @@ static void bright_scan_monitors(SystrayWidget *tray) {
     }
 
     gchar *out = NULL;
-    if (g_spawn_command_line_sync("xrandr --query --verbose", &out, NULL, NULL, NULL) && out) {
+    if (g_spawn_command_line_sync(probe ? "xrandr --query --verbose"
+                                        : "xrandr --current --verbose", &out, NULL, NULL, NULL) && out) {
         gchar **lines = g_strsplit(out, "\n", -1);
         BrightnessMonitor *cur_m = NULL;
         for (gint i = 0; lines[i]; i++) {
@@ -2500,10 +2547,7 @@ static void bright_scan_monitors(SystrayWidget *tray) {
             if (bm->is_backlight) continue;
             g_autofree gchar *key = bright_xfconf_key(bm->id);
             gint saved = xfconf_channel_get_int(tray->shell->channel, key, -1);
-            if (saved >= 10 && saved <= 100) {
-                bm->pct = saved;
-                bright_apply_to_monitor(tray, bm, (gdouble)saved);
-            }
+            if (saved >= 10 && saved <= 100) bm->pct = saved;
         }
     }
 
@@ -2531,8 +2575,58 @@ static BrightnessMonitor *bright_get_active(SystrayWidget *tray) {
     return g_ptr_array_index(tray->bright_mons, 0);
 }
 
+/* Send the saved brightness to every external display, whatever xrandr reports:
+   after a mode set the server can still list the old value while the screen is
+   back at full brightness. A value 1% off goes first so that a driver which
+   ignores a repeated value still updates. Nothing is written to xfconf. The
+   built-in backlight is restored by the system, and 100% needs no dimming (and
+   sending it would drop a colour profile's gamma). */
+static void bright_restore(SystrayWidget *tray) {
+    if (!tray->shell || !tray->shell->channel || !tray->bright_mons) return;
+    for (guint i = 0; i < tray->bright_mons->len; i++) {
+        BrightnessMonitor *bm = g_ptr_array_index(tray->bright_mons, i);
+        if (bm->is_backlight) continue;
+        g_autofree gchar *key = bright_xfconf_key(bm->id);
+        gint saved = xfconf_channel_get_int(tray->shell->channel, key, -1);
+        if (saved < 10 || saved >= 100) continue;
+        g_autofree gchar *out = g_shell_quote(bm->id);
+        g_autofree gchar *script = g_strdup_printf(
+            "xrandr --output %s --brightness 0.%02d; xrandr --output %s --brightness 0.%02d",
+            out, saved < 99 ? saved + 1 : saved - 1, out, saved);
+        gchar *argv[] = { (gchar *)"/bin/sh", (gchar *)"-c", script, NULL };
+        g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+    }
+}
+
+static void bright_schedule_restore(SystrayWidget *tray, guint seconds);
+
+static gboolean bright_restore_cb(gpointer user_data) {
+    SystrayWidget *tray = user_data;
+    tray->bright_restore_timer = 0;
+    bright_scan_monitors(tray, FALSE);
+    bright_restore(tray);
+    if (tray->bright_restore_again) {
+        tray->bright_restore_again = FALSE;
+        bright_schedule_restore(tray, 4);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void bright_schedule_restore(SystrayWidget *tray, guint seconds) {
+    if (tray->bright_restore_timer) g_source_remove(tray->bright_restore_timer);
+    tray->bright_restore_timer = g_timeout_add_seconds(seconds, bright_restore_cb, tray);
+}
+
+/* A mode set or a newly connected display starts at full brightness */
+static void on_bright_displays_changed(GdkScreen *screen, gpointer user_data) {
+    (void)screen;
+    bright_schedule_restore(user_data, 2);
+}
+
 static void bright_apply_to_monitor(SystrayWidget *tray, BrightnessMonitor *bm, gdouble pct) {
     if (!tray || !bm) return;
+    /* the user is moving a slider: hold a pending restore until they are done */
+    if (tray->bright_restore_timer) bright_schedule_restore(tray, 2);
     bm->pct = (gint)CLAMP(pct + 0.5, bm->is_backlight ? 1 : 10, 100);
     if (tray->shell && tray->shell->channel) {
         g_autofree gchar *key = bright_xfconf_key(bm->id);
@@ -2592,7 +2686,7 @@ static void on_pwr_row_brightness_changed(GtkRange *range, SystrayWidget *tray) 
    so a display plugged in since last time shows up. */
 static void pwr_build_bright_rows(SystrayWidget *tray) {
     if (!GTK_IS_CONTAINER(tray->pwr_bright_box)) return;
-    bright_scan_monitors(tray);
+    bright_scan_monitors(tray, TRUE);
 
     GList *old_rows = gtk_container_get_children(GTK_CONTAINER(tray->pwr_bright_box));
     for (GList *l = old_rows; l != NULL; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
@@ -4103,6 +4197,10 @@ static void on_pa_clear_known_clicked(GtkButton *btn, GtkWidget *lb) {
     if (!sh) return;
     g_free(sh->audio_known_players);
     sh->audio_known_players = g_strdup("");
+    /* Persistent goes too: with the row gone there would be no tick left to clear.
+       Ignored stays, so a hidden player does not come back. */
+    g_free(sh->audio_persistent_players);
+    sh->audio_persistent_players = g_strdup("");
     save_audio_props_to_xfconf(sh);
     GList *old = gtk_container_get_children(GTK_CONTAINER(lb));
     for (GList *l = old; l != NULL; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
@@ -4265,7 +4363,7 @@ void systray_open_audio_properties_dialog(UltimateShell *shell) {
     }
 
     GtkWidget *dlg = gtk_dialog_new_with_buttons(
-        "PulseAudio Panel Plugin", NULL, 0,
+        _("Sound"), NULL, 0,
         "_Close", GTK_RESPONSE_CLOSE, NULL);
     gtk_window_set_type_hint(GTK_WINDOW(dlg), GDK_WINDOW_TYPE_HINT_NORMAL);
     gtk_window_set_keep_above(GTK_WINDOW(dlg), FALSE);
@@ -5063,12 +5161,9 @@ static GtkWidget *ap_build_card(AudioPopup *ap, ApPlayer *p) {
 
 static void on_ap_open_offline(GtkButton *b, gpointer d) {
     const gchar *id = g_object_get_data(G_OBJECT(b), "player-id");
-    gchar *desk = g_strdup_printf("%s.desktop", id);
-    GDesktopAppInfo *info = g_desktop_app_info_new(desk);
-    if (!info) { gchar *low = g_ascii_strdown(desk, -1); info = g_desktop_app_info_new(low); g_free(low); }
+    GDesktopAppInfo *info = mpris_find_app(id);
     if (info) { g_app_info_launch(G_APP_INFO(info), NULL, NULL, NULL); g_object_unref(info); }
     else { gchar *argv[] = { (gchar *)id, NULL }; g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL); }
-    g_free(desk);
     if (g_ap && g_ap->tray->vol_item) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g_ap->tray->vol_item->button), FALSE);
 }
 
@@ -5170,7 +5265,7 @@ static void ap_rebuild_players(AudioPopup *ap) {
             if (!id[0] || is_token_in_semicolon_list(sh->audio_ignored_players, id)) continue;
             gboolean run = FALSE;
             for (GList *r = running_ids; r; r = r->next) if (g_ascii_strcasecmp(r->data, id) == 0) run = TRUE;
-            if (run) continue;
+            if (run || !mpris_player_installed(id)) continue;
             GtkWidget *card = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
             gtk_style_context_add_class(gtk_widget_get_style_context(card), "ap-card");
             GtkWidget *ic = gtk_image_new_from_icon_name(id, GTK_ICON_SIZE_DIALOG);
@@ -6424,7 +6519,7 @@ static void on_qs_bright_more(GtkButton *b, QuickSettings *q) {
     (void)b;
     if (!q || !q->tray || !q->bright_slot) return;
     SystrayWidget *t = q->tray;
-    bright_scan_monitors(t);
+    bright_scan_monitors(t, TRUE);
 
     GList *kids = gtk_container_get_children(GTK_CONTAINER(q->bright_slot));
     for (GList *l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
@@ -10246,7 +10341,13 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     /* Screen brightness (internal backlight + external xrandr displays) */
     tray->pwr_backlight = pwr_find_backlight();
-    bright_scan_monitors(tray);
+    bright_scan_monitors(tray, TRUE);
+    /* now, then about 2 s and 6 s in: xfsettingsd may set the displays up after us */
+    bright_restore(tray);
+    tray->bright_restore_again = TRUE;
+    bright_schedule_restore(tray, 2);
+    g_signal_connect(gdk_screen_get_default(), "monitors-changed", G_CALLBACK(on_bright_displays_changed), tray);
+    g_signal_connect(gdk_screen_get_default(), "size-changed", G_CALLBACK(on_bright_displays_changed), tray);
     if (tray->bright_mons && tray->bright_mons->len > 0) {
         /* Quick Settings shares this one's adjustment and follows the active
            display; the popup itself lists every display below. */

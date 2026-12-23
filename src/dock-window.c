@@ -3,6 +3,8 @@
 #include "dock-window.h"
 #include "taskbar.h"
 #include "start-menu.h"
+#include "popup-blur.h"
+#include "workspace-view.h"
 #include <gdk/gdk.h>
 #include <gdk/gdkx.h>
 #include <X11/Xlib.h>
@@ -21,6 +23,10 @@ static guint g_dock_slide_anim_id = 0;
 static gboolean g_dock_should_hide = FALSE;
 static gint64 g_dock_hide_deadline_us = 0;
 static gdouble g_dock_hide_progress = 0.0;
+/* Blur behind the dock: the wallpaper, or - sliding in over a window - the screen as it was then */
+static gboolean         g_dock_over_window = FALSE;
+static cairo_surface_t *g_dock_snap = NULL;
+static gint             g_dock_snap_shrink = 8;
 static gboolean g_dock_hovered = FALSE;
 static gdouble g_dock_zoom_progress = 0.0;
 static gdouble g_dock_cursor_x = 0.0;
@@ -49,7 +55,7 @@ static gint get_plank_shelf_thickness(UltimateShell *shell);
 /* Distance from the screen edge to the visible shelf's inner edge (popups open past this line) */
 gint dock_window_shelf_extent(UltimateShell *shell) {
     if (!shell) return 0;
-    return get_plank_shelf_thickness(shell) + (shell->dock_full_width ? 0 : CLAMP(shell->dock_edge_dist, 0, 64));
+    return get_plank_shelf_thickness(shell) + shell_dock_edge_gap(shell);
 }
 
 static gint get_plank_shelf_thickness(UltimateShell *shell) {
@@ -203,6 +209,7 @@ static GdkRectangle g_dshadow_shelf;      /* shelf rect inside the shadow window
 static gint         g_dshadow_rad = 0;
 static GdkRectangle g_dshadow_clear;      /* part of the ring covered by grown icons */
 static UltimateShell *g_dshadow_shell = NULL;
+static gdouble       g_dshadow_fade = 1.0;  /* 1 at rest, towards 0 as the dock slides away */
 
 static Window g_dshadow_sibling = None;    /* the dock's frame, a child of the root like the popup */
 
@@ -260,7 +267,7 @@ static gboolean on_dshadow_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
     gdouble oy = 2.0;                                    /* light from above: shadow sits a bit lower */
     for (gint k = DOCK_SHADOW_M; k >= 1; k--) {          /* soft edge from rings of fading alpha */
         gdouble t = (gdouble)k / DOCK_SHADOW_M;
-        gdouble a = 0.028 * pow(1.0 - t, 1.8);       /* lighter, closer to xfwm4's own */
+        gdouble a = 0.028 * pow(1.0 - t, 1.8) * g_dshadow_fade;   /* lighter, closer to xfwm4's own */
         dshadow_rrect(cr, r.x - k, r.y - k + oy, r.width + 2 * k, r.height + 2 * k, g_dshadow_rad + k);
         cairo_set_source_rgba(cr, 0, 0, 0, a);
         cairo_fill(cr);
@@ -288,11 +295,14 @@ static void dock_shadow_hide(void) {
 }
 static void on_dock_unmap(GtkWidget *w, gpointer d) { dock_shadow_hide(); }
 
-/* sx..sh: shelf rect in dock-window coordinates
+/* sx..sh: shelf rect in dock-window coordinates, at rest
+   dx, dy, fade: how far the slide has carried the shelf, and what is left of the shadow
    icon_over: grown-icon area to keep clear (dock-window coordinates), or NULL */
 static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble sx, gdouble sy, gdouble sw,
-                               gdouble sh, gint rad, const GdkRectangle *icon_over) {
+                               gdouble sh, gint rad, const GdkRectangle *icon_over,
+                               gdouble dx, gdouble dy, gdouble fade) {
     GdkScreen *scr = gdk_screen_get_default();
+    if (fade < 0.02) { dock_shadow_hide(); return; }     /* nothing left to see */
     if (!shell->ui_panel_frameless || !shell->dock_icon_shadow || !scr || !gdk_screen_is_composited(scr)
         || shell->mode != LAYOUT_MACOS || sw < 8 || sh < 8) { dock_shadow_hide(); return; }
     g_dshadow_shell = shell;
@@ -315,7 +325,7 @@ static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble 
     }
     gint M = DOCK_SHADOW_M;
     gint W = (gint)sw + 2 * M, H = (gint)sh + 2 * M;
-    gint X = ox + (gint)sx - M, Y = oy + (gint)sy - M;
+    gint X = ox + (gint)floor(sx + dx) - M, Y = oy + (gint)floor(sy + dy) - M;
     GdkRectangle shelf = { M, M, (gint)sw, (gint)sh };
     GdkRectangle clear = { 0, 0, 0, 0 };
     if (icon_over && icon_over->width > 0) {                 /* same origin shift as the shelf */
@@ -325,11 +335,12 @@ static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble 
         clear.height = icon_over->height;
     }
     gboolean changed = shelf.width != g_dshadow_shelf.width || shelf.height != g_dshadow_shelf.height
-                       || rad != g_dshadow_rad
+                       || rad != g_dshadow_rad || fabs(fade - g_dshadow_fade) > 0.001
                        || clear.x != g_dshadow_clear.x || clear.y != g_dshadow_clear.y
                        || clear.width != g_dshadow_clear.width || clear.height != g_dshadow_clear.height;
     g_dshadow_shelf = shelf;
     g_dshadow_rad = rad;
+    g_dshadow_fade = fade;
     g_dshadow_clear = clear;
     gint cx, cy, cw, ch;
     gtk_window_get_position(GTK_WINDOW(g_dshadow), &cx, &cy);
@@ -434,7 +445,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     }
 
     gboolean vert      = (shell->dock_pos == DOCK_POS_LEFT || shell->dock_pos == DOCK_POS_RIGHT);
-    gint slide_dist    = get_plank_shelf_thickness(shell) + CLAMP(shell->dock_edge_dist, 0, 64) + 12;
+    gint slide_dist    = get_plank_shelf_thickness(shell) + shell_dock_edge_gap(shell) + 12;
     gdouble t_s        = CLAMP(g_dock_hide_progress, 0.0, 1.0);
     gdouble eased_hide = t_s * t_s * (3.0 - 2.0 * t_s);
     gdouble slide_px   = slide_dist * eased_hide;
@@ -615,8 +626,36 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
             icon_over.height = y2 - icon_over.y;
         }
     }
-    dock_shadow_update(shell, widget, sx, sy, sw, sh, rad, icon_over.width > 0 ? &icon_over : NULL);
+    /* the shelf is drawn through the slide's translation; the shadow is another
+       window, so it has to be moved by the same amount. It is gone by half-way,
+       before the shelf is cut off at the edge of the dock's own window. */
+    dock_shadow_update(shell, widget, sx, sy, sw, sh, rad, icon_over.width > 0 ? &icon_over : NULL,
+                       shell->dock_pos == DOCK_POS_LEFT ? -slide_px : shell->dock_pos == DOCK_POS_RIGHT ? slide_px : 0.0,
+                       vert ? 0.0 : slide_px, 1.0 - MIN(1.0, 2.0 * eased_hide));
     gdouble half_bw = bw / 2.0;
+    if (shell->bar_blur) {
+        GtkWidget *top = gtk_widget_get_toplevel(widget);
+        gint wx = 0, wy = 0;
+        gtk_widget_translate_coordinates(widget, top, 0, 0, &wx, &wy);
+        /* the picture stays with the screen while the shelf slides */
+        const gdouble ox = win_x + wx + (shell->dock_pos == DOCK_POS_LEFT ? -slide_px :
+                                         shell->dock_pos == DOCK_POS_RIGHT ? slide_px : 0.0);
+        const gdouble oy = win_y + wy + (vert ? 0.0 : slide_px);
+        GdkRectangle mon;
+        cairo_surface_t *wall;
+        if (!gdk_screen_is_composited(gtk_widget_get_screen(widget))) {
+            alpha = 1.0;
+        } else if (g_dock_snap) {
+            const gdouble k = (gdouble)g_dock_snap_shrink / gtk_widget_get_scale_factor(widget);
+            draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
+            popup_blur_paint(cr, g_dock_snap, ox, oy, k, k);
+        } else if ((wall = workspace_view_bar_wallpaper(&mon)) != NULL) {
+            draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
+            popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
+                             (gdouble)mon.width / cairo_image_surface_get_width(wall),
+                             (gdouble)mon.height / cairo_image_surface_get_height(wall));
+        }
+    }
     draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
     cairo_set_source_rgba(cr, bg_col.red, bg_col.green, bg_col.blue, alpha);
     cairo_fill_preserve(cr);
@@ -1112,7 +1151,8 @@ static void update_dock_x11_struts(UltimateShell *shell) {
     gint root_h = scr ? gdk_screen_get_height(scr) : (geom.y + geom.height);
 
     gint shelf_thick = get_plank_shelf_thickness(shell);
-    gint edge_px = shell->dock_full_width ? 0 : CLAMP(shell->dock_edge_dist, 0, 64);
+    gint edge_px = shell_dock_edge_gap(shell);
+    edge_px += MIN(edge_px, SHELL_WINDOW_GAP_MAX);       /* below the dock, and again above it */
 
     unsigned long strut[12] = { 0 };
     if (shell->dock_pos == DOCK_POS_LEFT) {
@@ -1285,7 +1325,7 @@ void dock_window_reposition(UltimateShell *shell) {
     gdk_monitor_get_geometry(monitor, &geom);
 
     gint buf_thick = get_plank_buffer_thickness(shell);
-    gint edge_px   = shell->dock_full_width ? 0 : CLAMP(shell->dock_edge_dist, 0, 64);
+    gint edge_px   = shell_dock_edge_gap(shell);
     gboolean vert_full = shell->dock_full_width && shell->dock_pos != DOCK_POS_BOTTOM;
     /* full height: from under the top bar to the bottom of the screen */
     GdkRectangle wa = geom;
@@ -1519,6 +1559,10 @@ static gboolean dock_slide_anim_tick(gpointer user_data) {
 
 static void start_dock_slide_animation(UltimateShell *shell, gboolean hide_now) {
     if (g_dock_should_hide != hide_now) {
+        if (!hide_now && g_dock_hide_progress > 0.9) {       /* out of sight: not in its own picture */
+            g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
+            if (shell->bar_blur && g_dock_over_window) g_dock_snap = popup_blur_capture(&g_dock_snap_shrink);
+        }
         g_dock_should_hide = hide_now;
         if (hide_now) {
             g_dock_hovered = FALSE;
@@ -1634,6 +1678,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     }
 
     if (shell->dock_autohide == DOCK_HIDE_NEVER) {
+        g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
         g_dock_hide_deadline_us = 0;
         if (g_dock_should_hide || g_dock_hide_progress > 0.0) {
             start_dock_slide_animation(shell, FALSE);
@@ -1720,6 +1765,12 @@ static gboolean dock_autohide_tick(gpointer user_data) {
                 }
             }
         }
+    }
+
+    g_dock_over_window = window_overlaps_dock;
+    if (g_dock_snap && !window_overlaps_dock) {              /* the window went away under it */
+        g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
+        gtk_widget_queue_draw(shell->dock_window);
     }
 
     if (shell->dock_autohide == DOCK_HIDE_ALWAYS) {
@@ -2010,6 +2061,7 @@ void dock_window_init(UltimateShell *shell) {
 
 /* Stop all dock timers (called when the plugin is freed). */
 void dock_window_shutdown(void) {
+    g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
     if (g_dshadow) { gtk_widget_destroy(g_dshadow); g_dshadow = NULL; }
     if (g_dock_label_win) { gtk_widget_destroy(g_dock_label_win); g_dock_label_win = NULL; g_dock_label_lbl = NULL; }
     if (g_dock_poll_id)       { g_source_remove(g_dock_poll_id);       g_dock_poll_id = 0; }

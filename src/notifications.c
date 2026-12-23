@@ -707,7 +707,7 @@ static void handle_notif_method_call(
         g_dbus_method_invocation_return_value(invocation, g_variant_new("(^as)", caps));
     } else if (g_strcmp0(method_name, "GetServerInformation") == 0) {
         g_dbus_method_invocation_return_value(
-            invocation, g_variant_new("(ssss)", "UltimateShellNotify", _("Ultimate Shell"), "0.6.0", "1.2"));
+            invocation, g_variant_new("(ssss)", "UltimateShellNotify", _("Ultimate Shell"), "0.6.1", "1.2"));
     } else if (g_strcmp0(method_name, "CloseNotification") == 0) {
         guint32 id = 0;
         g_variant_get(params, "(u)", &id);

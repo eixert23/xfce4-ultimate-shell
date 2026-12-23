@@ -2,6 +2,7 @@
 #include "shell-plugin.h"
 void shell_save_layout_and_theme(UltimateShell *shell);
 #include "start-menu.h"
+#include "workspace-view.h"
 #include "taskbar.h"
 #include "dock-window.h"
 #include <gio/gio.h>
@@ -70,6 +71,8 @@ typedef struct {
     GArray        *fs_cat_first_page;
     GArray        *fs_page_cat_idx;
     gint           fs_total_pages;
+    GtkBorder      fs_pad;            /* from the screen edges to the content: panel, dock, gap */
+    gint           fs_built_w, fs_built_h;                 /* content size the pages were made for */
     gint           fs_current_page;
     guint32        fs_last_scroll_time;
 
@@ -1806,38 +1809,32 @@ static void fs_rounded_rect(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdoubl
 }
 
 static gboolean on_draw_fs_dots(GtkWidget *widget, cairo_t *cr, StartMenuUI *ui) {
-    if (!ui || ui->fs_total_pages <= 0) return FALSE;
+    if (!ui || ui->fs_total_pages <= 1) return FALSE;          /* one page: nothing to point at */
     gint h = gtk_widget_get_allocated_height(widget);
     gint win_start = 0, vis = 0;
     gdouble xs[FS_DOTS_MAX];
-    gdouble total = fs_dots_layout(ui, widget, &win_start, &vis, xs);
-
-    /* soft rounded track behind the dots */
-    gdouble th = FS_DOT * 3.0;
-    fs_rounded_rect(cr, xs[0] - FS_DOT * 1.4, (h - th) / 2.0, total + FS_DOT * 2.8, th);
-    cairo_set_source_rgba(cr, 0.12, 0.12, 0.14, 0.55);
-    cairo_fill(cr);
+    fs_dots_layout(ui, widget, &win_start, &vis, xs);
 
     ShellPalette pl;
     shell_palette_get(ui->shell, &pl);
-    GdkRGBA ac = pl.accent;
+    GdkRGBA ac = pl.accent;                                    /* plain dots, straight on the sheet */
 
     gdouble cy = h / 2.0;
     for (gint i = 0; i < vis && i < FS_DOTS_MAX; i++) {
         gboolean on = (win_start + i == ui->fs_current_page);
         /* pages beyond the visible window fade at the ends */
-        gdouble a = 0.45;
-        if ((win_start > 0 && i == 0) || (win_start + vis < ui->fs_total_pages && i == vis - 1)) a = 0.22;
+        gdouble a = 0.50;
+        if ((win_start > 0 && i == 0) || (win_start + vis < ui->fs_total_pages && i == vis - 1)) a = 0.25;
         fs_rounded_rect(cr, xs[i], cy - FS_DOT / 2.0, g_fs_dot_w[i], FS_DOT);
         if (on) cairo_set_source_rgba(cr, ac.red, ac.green, ac.blue, 1.0);
-        else    cairo_set_source_rgba(cr, 0.92, 0.92, 0.94, a);
+        else    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, a);
         cairo_fill(cr);
     }
     return FALSE;
 }
 
 static gboolean on_press_fs_dots(GtkWidget *widget, GdkEventButton *event, StartMenuUI *ui) {
-    if (!ui || ui->fs_total_pages <= 0 || event->button != 1) return FALSE;
+    if (!ui || ui->fs_total_pages <= 1 || event->button != 1) return FALSE;
     gint win_start = 0, vis = 0;
     gdouble xs[FS_DOTS_MAX];
     fs_dots_layout(ui, widget, &win_start, &vis, xs);
@@ -1847,7 +1844,7 @@ static gboolean on_press_fs_dots(GtkWidget *widget, GdkEventButton *event, Start
             return TRUE;
         }
     }
-    return FALSE;
+    return TRUE;                     /* a near miss must not count as a click on the background */
 }
 
 static void on_search_entry_stop_search(GtkSearchEntry *entry, StartMenuUI *ui) {
@@ -2846,6 +2843,35 @@ static gboolean should_place_search_top(UltimateShell *shell, gboolean style_def
     return (shell->start_style_search_pos[st] == START_SEARCH_POS_TOP);
 }
 
+/* The sheet itself covers the whole monitor, behind the panel and the dock. xfwm4 would push
+   a window out from under their struts, except for the part that _GTK_FRAME_EXTENTS calls
+   its margin: so the strips behind the bars are declared as that. */
+static void fs_sheet_apply_extents(StartMenuUI *ui) {
+    GdkWindow *gw = ui->popup_win ? gtk_widget_get_window(ui->popup_win) : NULL;
+    if (!gw) return;
+    if (!sm_style_fullscreen(ui->shell)) { gdk_window_set_shadow_width(gw, 0, 0, 0, 0); return; }
+    const GtkBorder *p = &ui->fs_pad;
+    gdk_window_set_shadow_width(gw, MAX(64, p->left + 16), MAX(64, p->right + 16),
+                                MAX(64, p->top + 16), MAX(64, p->bottom + 16));
+}
+static void on_fs_sheet_realize(GtkWidget *w, StartMenuUI *ui) { (void)w; fs_sheet_apply_extents(ui); }
+
+/* The wallpaper, blurred; GNOME's dark gray when there is no wallpaper to be had. */
+static gboolean on_fs_sheet_draw(GtkWidget *w, cairo_t *cr, StartMenuUI *ui) {
+    if (!ui || !sm_style_fullscreen(ui->shell)) return FALSE;
+    cairo_surface_t *wall = workspace_view_blurred_wallpaper(gtk_widget_get_allocated_width(w),
+                                                             gtk_widget_get_allocated_height(w),
+                                                             gtk_widget_get_scale_factor(w));
+    cairo_save(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    if (wall) cairo_set_source_surface(cr, wall, 0, 0);
+    else      cairo_set_source_rgb(cr, 0.133, 0.133, 0.149);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    return FALSE;
+}
+static void on_fs_sheet_unmap(GtkWidget *w, gpointer d) { (void)w; (void)d; workspace_view_blur_drop(); }
+
 static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_rect) {
     GdkDisplay *display = gdk_display_get_default();
     GdkMonitor *monitor = NULL;
@@ -2893,15 +2919,22 @@ static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_
         }
     }
 
+    const gint fs_gap = 6;
+    GtkBorder clear = { 0, 0, 0, 0 };                /* more room, for a dock that hides */
     if (ui->shell && ui->shell->mode == LAYOUT_MACOS &&
-        GTK_IS_WIDGET(ui->shell->dock_window) && gtk_widget_get_visible(ui->shell->dock_window) &&
-        ui->shell->dock_autohide == DOCK_HIDE_NEVER) {
+        GTK_IS_WIDGET(ui->shell->dock_window) && gtk_widget_get_visible(ui->shell->dock_window)) {
         gint base_icon = CLAMP(ui->shell->dock_icon_size, 24, 64);
         gint pad_v     = CLAMP(ui->shell->dock_pad_v, 0, 24);
-        gint edge_px   = ui->shell->dock_full_width   /* full width / full height (Ubuntu): flush with the edge */
-                       ? 0 : CLAMP(ui->shell->dock_edge_dist, 0, 64);
+        gint edge_px   = shell_dock_edge_gap(ui->shell);
         gint d_reserve = base_icon + (pad_v * 2) + 12 + edge_px;
-        if (ui->shell->dock_pos == DOCK_POS_BOTTOM) {
+        if (ui->shell->dock_autohide != DOCK_HIDE_NEVER) {
+            /* It slides in over the sheet: the content (which has a 16 px border
+               already) stops 8 px short of it. */
+            const gint16 pad = (gint16)MAX(0, d_reserve + 8 - fs_gap - 16);
+            if (ui->shell->dock_pos == DOCK_POS_BOTTOM)    clear.bottom = pad;
+            else if (ui->shell->dock_pos == DOCK_POS_LEFT) clear.left   = pad;
+            else                                           clear.right  = pad;
+        } else if (ui->shell->dock_pos == DOCK_POS_BOTTOM) {
             bottom_edge = MIN(bottom_edge, geom.y + geom.height - d_reserve);
         } else if (ui->shell->dock_pos == DOCK_POS_LEFT) {
             left_edge = MAX(left_edge, geom.x + d_reserve);
@@ -2910,11 +2943,19 @@ static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_
         }
     }
 
-    const gint fs_gap = 6;
-    out_rect->x      = left_edge + fs_gap;
-    out_rect->y      = top_edge + fs_gap;
-    out_rect->width  = MAX(400, (right_edge - left_edge) - (fs_gap * 2));
-    out_rect->height = MAX(320, (bottom_edge - top_edge) - (fs_gap * 2));
+    ui->fs_pad.left   = (gint16)MAX(0, left_edge - geom.x + fs_gap + clear.left);
+    ui->fs_pad.right  = (gint16)MAX(0, geom.x + geom.width - right_edge + fs_gap + clear.right);
+    ui->fs_pad.top    = (gint16)MAX(0, top_edge - geom.y + fs_gap);
+    ui->fs_pad.bottom = (gint16)MAX(0, geom.y + geom.height - bottom_edge + fs_gap + clear.bottom);
+    fs_sheet_apply_extents(ui);
+    if (GTK_IS_WIDGET(ui->root_container) && sm_style_fullscreen(ui->shell)) {
+        gtk_widget_set_margin_top(ui->root_container, ui->fs_pad.top);
+        gtk_widget_set_margin_start(ui->root_container, ui->fs_pad.left);
+        gtk_widget_set_margin_end(ui->root_container, ui->fs_pad.right);
+        gtk_widget_set_margin_bottom(ui->root_container, ui->fs_pad.bottom);
+    }
+
+    *out_rect = geom;
 
     if (GTK_IS_WIDGET(ui->popup_win)) {
         g_object_set_data(G_OBJECT(ui->popup_win), "fs-x", GINT_TO_POINTER(out_rect->x));
@@ -2922,6 +2963,16 @@ static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_
         g_object_set_data(G_OBJECT(ui->popup_win), "fs-w", GINT_TO_POINTER(out_rect->width));
         g_object_set_data(G_OBJECT(ui->popup_win), "fs-h", GINT_TO_POINTER(out_rect->height));
     }
+}
+
+/* The pages are made for one content size; the dock's settings or the screen can
+   change it while the menu is closed. */
+static gboolean fs_layout_stale(StartMenuUI *ui) {
+    if (!ui || !sm_style_fullscreen(ui->shell)) return FALSE;
+    GdkRectangle r;
+    compute_fullscreen_menu_workarea(ui, &r);
+    return r.width - ui->fs_pad.left - ui->fs_pad.right != ui->fs_built_w ||
+           r.height - ui->fs_pad.top - ui->fs_pad.bottom != ui->fs_built_h;
 }
 
 static void build_fullscreen_paged_deck(StartMenuUI *ui, GtkWidget *cat_box, const GdkRectangle *fs_rect,
@@ -2935,6 +2986,7 @@ static void build_fullscreen_paged_deck(StartMenuUI *ui, GtkWidget *cat_box, con
     gint rows_set     = all_only ? shell->start_gnome_rows : shell->start_style_fs_rows;
     gint fs_rows      = (rows_set > 0) ? CLAMP(rows_set, 2, 6) : (all_only ? 3 : 4);
     StartCatDisplayMode cat_mode = shell->start_style_cat_mode[st];
+    const gboolean one_run = all_only || cat_mode == START_CAT_DISPLAY_HIDDEN;   /* no categories: A-Z */
 
     gint avail_grid_h = MAX(220, fs_rect->height - 190 - reserve_h);
     gint max_row_h    = (avail_grid_h / fs_rows) - 12;
@@ -2972,7 +3024,7 @@ static void build_fullscreen_paged_deck(StartMenuUI *ui, GtkWidget *cat_box, con
 
     for (guint c = 0; c < G_N_ELEMENTS(g_category_specs); c++) {
         const CategorySpec *spec = &g_category_specs[c];
-        if (all_only && g_strcmp0(spec->filter, _("All")) != 0) continue;   /* GNOME: one A–Z run of pages */
+        if (one_run && g_strcmp0(spec->filter, _("All")) != 0) continue;
         GList *cat_apps = NULL;
 
         for (GList *l = valid_apps; l != NULL; l = l->next) {
@@ -4075,7 +4127,7 @@ static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
         cairo_paint(cr);
         cairo_restore(cr);
     } else {
-        cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, 0.10);
+        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.10);      /* the sheet is always dark */
         cairo_paint(cr);
     }
     if (hover) { cairo_set_source_rgba(cr, p.accent.red, p.accent.green, p.accent.blue, 0.25); cairo_paint(cr); }
@@ -4113,7 +4165,7 @@ static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
     cairo_arc(cr, r + 1, r + 1, r, G_PI, 3 * G_PI / 2);
     cairo_close_path(cr);
     if (active || hover) cairo_set_source_rgba(cr, p.accent.red, p.accent.green, p.accent.blue, 1.0);
-    else cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, 0.25);
+    else cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.25);
     cairo_set_line_width(cr, (active || hover) ? 2.5 : 1.0);
     cairo_stroke(cr);
     return FALSE;
@@ -4374,6 +4426,17 @@ void start_menu_rebuild_style(UltimateShell *shell) {
     }
     if (is_gnome) gtk_style_context_add_class(gtk_widget_get_style_context(ui->popup_win), "gnome-app-grid");
     else gtk_style_context_remove_class(gtk_widget_get_style_context(ui->popup_win), "gnome-app-grid");
+    {
+        const gboolean sheet = sm_style_fullscreen(shell);
+        GtkStyleContext *sc = gtk_widget_get_style_context(ui->popup_win);
+        if (sheet) gtk_style_context_add_class(sc, "fs-sheet");
+        else       gtk_style_context_remove_class(sc, "fs-sheet");
+        if (sheet) gtk_style_context_add_class(sc, "fs-on-wall");
+        else       gtk_style_context_remove_class(sc, "fs-on-wall");
+        gtk_widget_set_app_paintable(ui->popup_win, sheet);          /* on_fs_sheet_draw paints it */
+        gtk_window_set_keep_above(GTK_WINDOW(ui->popup_win), !sheet); /* the panel and dock stay on top of it */
+        if (!sheet) fs_sheet_apply_extents(ui);
+    }
     g_object_set_data(G_OBJECT(ui->popup_win), "close-class", sm_style_fullscreen(shell) ? (gpointer)"fs-grid-outro" : NULL);
     if (is_gnome) gtk_window_stick(GTK_WINDOW(ui->popup_win));      /* stays up while switching workspaces */
     else gtk_window_unstick(GTK_WINDOW(ui->popup_win));
@@ -4387,9 +4450,23 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_widget_set_size_request(ui->popup_win, fs_rect.width, fs_rect.height);
         gtk_window_resize(GTK_WINDOW(ui->popup_win), fs_rect.width, fs_rect.height);
         gtk_container_set_border_width(GTK_CONTAINER(ui->root_container), 16);
+        /* from here on, the room the content really has */
+        fs_rect.width  -= ui->fs_pad.left + ui->fs_pad.right;
+        fs_rect.height -= ui->fs_pad.top + ui->fs_pad.bottom;
+        ui->fs_built_w = fs_rect.width;
+        ui->fs_built_h = fs_rect.height;
+        const gboolean hide_cats = is_gnome || cat_mode == START_CAT_DISPLAY_HIDDEN;
 
         gboolean search_top = is_gnome ? TRUE : should_place_search_top(shell, TRUE);
         if (is_gnome) gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type to search"));
+
+        {   /* the hint text goes by a named colour, which only a provider on the entry itself can change */
+            GtkCssProvider *hint = gtk_css_provider_new();
+            gtk_css_provider_load_from_data(hint, "@define-color placeholder_text_color rgba(255, 255, 255, 0.65);", -1, NULL);
+            gtk_style_context_add_provider(gtk_widget_get_style_context(ui->search_entry), GTK_STYLE_PROVIDER(hint),
+                                           GTK_STYLE_PROVIDER_PRIORITY_USER + 131);
+            g_object_unref(hint);
+        }
 
         GtkWidget *search_center_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_widget_set_size_request(ui->search_entry, 420, 34);
@@ -4444,6 +4521,8 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_button_set_relief(GTK_BUTTON(next_page_btn), GTK_RELIEF_NONE);
         gtk_widget_set_valign(prev_page_btn, GTK_ALIGN_CENTER);
         gtk_widget_set_valign(next_page_btn, GTK_ALIGN_CENTER);
+        gtk_widget_set_size_request(prev_page_btn, 48, 96);    /* a click just beside them would close the menu */
+        gtk_widget_set_size_request(next_page_btn, 48, 96);
         gtk_style_context_add_class(gtk_widget_get_style_context(prev_page_btn), "ultimate-module-btn");
         gtk_style_context_add_class(gtk_widget_get_style_context(next_page_btn), "ultimate-module-btn");
         g_signal_connect(prev_page_btn, "clicked", G_CALLBACK(on_fs_prev_page_clicked), ui);
@@ -4462,6 +4541,12 @@ void start_menu_rebuild_style(UltimateShell *shell) {
             gtk_box_pack_end(GTK_BOX(deck_nav_hbox), ui->gnome_peek_next, FALSE, FALSE, 0);
             gnome_update_peeks(ui);
         }
+        if (!is_gnome && ui->fs_total_pages <= 1) {   /* nowhere to go: keep their room, not the arrows */
+            gtk_widget_set_opacity(prev_page_btn, 0.0);
+            gtk_widget_set_opacity(next_page_btn, 0.0);
+            gtk_widget_set_sensitive(prev_page_btn, FALSE);
+            gtk_widget_set_sensitive(next_page_btn, FALSE);
+        }
         gtk_container_add(GTK_CONTAINER(deck_eb), deck_nav_hbox);
 
         GtkWidget *search_scroll = gtk_scrolled_window_new(NULL, NULL);
@@ -4479,8 +4564,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         populate_win11_grid(ui, ui->flow_box, FALSE);
         gtk_container_add(GTK_CONTAINER(search_scroll), ui->flow_box);
 
-        ui->fs_mode_stack = gtk_stack_new();
-        gtk_style_context_add_class(gtk_widget_get_style_context(ui->fs_mode_stack), "qs-card");
+        ui->fs_mode_stack = gtk_stack_new();      /* no card: the icons sit on the menu itself */
         gtk_stack_add_named(GTK_STACK(ui->fs_mode_stack), deck_eb, "deck");
         gtk_stack_add_named(GTK_STACK(ui->fs_mode_stack), search_scroll, "search");
 
@@ -4517,9 +4601,10 @@ void start_menu_rebuild_style(UltimateShell *shell) {
             gtk_box_pack_start(GTK_BOX(ui->root_container), ui->gnome_overview_scroll, FALSE, FALSE, 6);
             gnome_overview_refresh(ui);
         }
-        /* GNOME has no category bar: kept (the page logic uses its buttons) but never shown */
+        /* GNOME, and Launchpad with categories hidden: kept (the page logic uses its
+           buttons) but never shown */
         gtk_box_pack_start(GTK_BOX(ui->root_container), cat_outer_bar, FALSE, FALSE, 0);
-        if (is_gnome) gtk_widget_set_no_show_all(cat_outer_bar, TRUE);
+        if (hide_cats) gtk_widget_set_no_show_all(cat_outer_bar, TRUE);
         ui->rec_widget = is_gnome ? NULL : build_recommended_section(ui, 4);
         if (ui->rec_widget) {
             gtk_widget_set_halign(ui->rec_widget, GTK_ALIGN_CENTER);
@@ -5010,7 +5095,20 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         if (!gcss) {
             gcss = gtk_css_provider_new();
             gtk_css_provider_load_from_data(gcss,
-                ".gnome-app-grid decoration, .fullscreen-launchpad decoration { border: none; box-shadow: none; }", -1, NULL);
+                ".gnome-app-grid decoration, .fullscreen-launchpad decoration { border: none; box-shadow: none; }"
+                /* the sheet is dark under any theme, so what sits on it is light */
+                ".fs-sheet, .fs-sheet label, .fs-sheet image, .fs-sheet button, .fs-sheet button label, .fs-sheet button image,"
+                " .fs-sheet button:hover label, .fs-sheet button:hover image { color: #ffffff; }"
+                ".fs-on-wall label { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }"
+                ".fs-sheet separator { background-color: rgba(255, 255, 255, 0.16); background-image: none; }"
+                ".fs-sheet entry { color: #ffffff; caret-color: #ffffff; background-color: rgba(255, 255, 255, 0.15);"
+                "  background-image: none; border: 1px solid rgba(255, 255, 255, 0.20); box-shadow: none; text-shadow: none; }"
+                ".fs-sheet entry:focus { border-color: @theme_selected_bg_color; }"
+                ".fs-sheet button:not(.flat) { background-color: rgba(255, 255, 255, 0.13); background-image: none;"
+                "  border-color: rgba(255, 255, 255, 0.10); box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }"
+                ".fs-sheet button:not(.flat):hover, .fs-sheet button.flat:hover { background-color: rgba(255, 255, 255, 0.26); background-image: none; }"
+                ".fs-sheet button.suggested-action:not(:hover) { background-color: rgba(255, 255, 255, 0.20); background-image: none; }",
+                -1, NULL);
             gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(gcss),
                                                       GTK_STYLE_PROVIDER_PRIORITY_USER + 130);
         }
@@ -5551,7 +5649,7 @@ static void on_start_btn_toggled(GtkToggleButton *btn, StartMenuUI *ui) {
         }
         return;
     }
-    if (gtk_toggle_button_get_active(btn) && (ui->rebuild_pending || !ui->cached_apps)) {
+    if (gtk_toggle_button_get_active(btn) && (ui->rebuild_pending || !ui->cached_apps || fs_layout_stale(ui))) {
         ui->rebuild_pending = FALSE;
         start_menu_rebuild_style(ui->shell);       /* apps installed or pins changed while it was open */
     }
@@ -5694,7 +5792,7 @@ void start_menu_open_from_dock(UltimateShell *shell, GtkWidget *anchor_btn) {
             gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g_start_ui->btn), FALSE);
         }
     } else {
-        if (g_start_ui->rebuild_pending || !g_start_ui->cached_apps) {
+        if (g_start_ui->rebuild_pending || !g_start_ui->cached_apps || fs_layout_stale(g_start_ui)) {
             g_start_ui->rebuild_pending = FALSE;
             start_menu_rebuild_style(shell);
         }
@@ -5902,6 +6000,12 @@ GtkWidget *start_menu_button_new(UltimateShell *shell) {
     gtk_widget_add_events(ui->popup_win, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_KEY_PRESS_MASK | GDK_KEY_RELEASE_MASK);
     g_signal_connect(ui->popup_win, "scroll-event", G_CALLBACK(on_fs_deck_scroll), ui);
     g_signal_connect(ui->popup_win, "key-press-event", G_CALLBACK(on_start_popup_key_press), ui);
+
+    /* the full-screen sheets: what they are painted with, and a click on it closes them */
+    g_signal_connect(ui->popup_win, "realize", G_CALLBACK(on_fs_sheet_realize), ui);
+    g_signal_connect(ui->popup_win, "draw", G_CALLBACK(on_fs_sheet_draw), ui);
+    g_signal_connect(ui->popup_win, "unmap", G_CALLBACK(on_fs_sheet_unmap), NULL);
+    g_signal_connect(ui->popup_win, "button-press-event", G_CALLBACK(on_fs_background_button_press), ui);
 
     start_menu_rebuild_style(shell);
     start_menu_update_button_appearance(shell);

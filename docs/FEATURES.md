@@ -1,0 +1,102 @@
+# All features
+
+- **macOS style** — top bar with the Apple-style system menu, a global menu
+  (the app's menus in the top bar, with keyboard shortcuts), window buttons and a
+  magnifying **dock** with Launchpad.
+- **Windows style** — taskbar with Start menu, live window thumbnails, system tray
+  and clock, in several panel layouts (classic, centered Windows 11, …).
+- **GNOME style** — top bar with the workspace pill and the focused app's name, the clock
+  in the centre and Quick Settings on the right, with a macOS or Ubuntu-style dock.
+
+| Quick Settings, Windows style | Calendar and notifications |
+|---|---|
+| ![Quick Settings in the Windows layout](windows-quick-settings.png) | ![Calendar and notifications](calendar.png) |
+
+## Layouts & panel
+
+- macOS, Windows and GNOME layouts with one switch; four Windows panel layouts (Start +
+  taskbar left or centered, workspaces left/right)
+- Arrange each panel yourself: every item placed left, centre or right, in any order
+- Save your whole setup as a shell and switch between saved shells
+- Per-panel position, length, edge distance and corner radius; the panel can float and
+  dock to the edge at full length when a window is maximized
+- Workspace indicator (GNOME-style pills, dots or numbers; click, scroll, right-click menu)
+- Animations (Off / Subtle / Full, adjustable speed) and a desktop-compositing switch
+
+## Appearance
+
+- One colour system for the whole shell: *Follow GTK theme*, *Light*, *Dark* or *Custom*
+  (background, text and accent with transparency) - panel, dock, popups, menus, search
+  fields and the settings window all follow it
+- Shell themes: save, apply, import and export your look (colours, font, shapes,
+  indicators, GTK / icon / title-bar themes); built-in macOS and Windows 11 themes
+- Frameless panel with its own soft shadow; panel and dock opacity
+- Blur behind popups, menus and start menus, and behind the panel and dock (each optional,
+  needs desktop compositing)
+
+## Dock (macOS and GNOME)
+
+- Two styles, each with its own settings: the macOS dock (magnification, hover name
+  labels) and the Ubuntu dock (hover tiles, window previews). Both can sit at the
+  bottom, left or right
+- The Ubuntu dock has three looks: the full-length strip, a floating shelf like the
+  macOS dock, or a panel. As a panel at the bottom it can also carry panel items —
+  clock, system tray, workspace indicator, show desktop, notifications, network speed
+- Arrange the dock yourself: Launchpad, docked apps, workspace view button and trash in
+  any order, in three sections
+- Auto-hide modes
+- Badges and progress bars sent by apps (e.g. unread mail, Firefox downloads)
+- Drop a file on an icon to open it with that app
+- Launchpad: a full-screen app grid on your blurred wallpaper, A–Z or by category
+
+## Taskbar (Windows)
+
+- Grouped apps, pinning, live window thumbnails on hover
+- Indicator styles (Windows 11 / 10 / Plasma) with their own colours; app badges and
+  progress bars; drop files on an icon to open them
+- Full right-click menus: windows list, app actions (e.g. *New Private Window*),
+  run as administrator, edit launcher, minimize/restore all, move to workspace, force quit
+
+## Start menu
+
+Seven styles: Default, Windows 7, Windows 10 Tiles, Windows 11, Whisker
+(list or icons), Launchpad and GNOME App Grid (with a workspaces overview)
+- The Super (Windows) key opens and closes it
+- Search by name, description, keywords and program; Enter opens the top result
+- Built-in calculator (`12*7` → 84) and "Search the web"
+- "New" badge and *Recently added* for newly installed apps; optional *Recent &
+  Recommended* (most used apps, recent files)
+- Favorites with drag-to-reorder (Windows 11 style), resizable by dragging the edges
+
+## Top bar (macOS)
+
+- Global menu for GTK, GtkApplication and Qt apps, with shortcuts shown; menus that
+  don't fit move into a » menu
+- *About This Computer*, *Force Quit*, *Recent Items*; window buttons on the left or right,
+  with every window's title-bar buttons following
+
+## System tray
+
+- Quick Settings (Windows 11 style): Sound, Network, Bluetooth and Power in one button and
+  one panel, with toggles (Wi-Fi, Bluetooth, Airplane, Do Not Disturb, Dark mode, Night
+  light, Caffeine), sliders and the player
+- Sound popup: output/input sliders and device choice, now-playing cards with album art,
+  seek bar and controls, per-app volume
+- Microphone-in-use indicator, Bluetooth (pairing, audio profiles), removable drives,
+  battery/power profiles/brightness, network, clipboard history
+- Overflow menu with drag-to-rearrange; StatusNotifier and XEmbed icons
+
+## Native XFCE plugins
+
+Host any xfce4-panel plugin inside the shell (CPU graph,
+Applications Menu, Clipman, Weather, Whisker Menu, …), with its own configuration dialog,
+icon size and padding; add more than one instance of a plugin that allows it
+
+## Clock & calendar
+
+Windows 7 / 10 / 11 and GNOME-macOS flyouts (the GNOME one shows
+your notifications); many date formats, week numbers, follows time-zone changes
+
+## Notifications
+
+Full notification server with history, grouping and Do Not Disturb

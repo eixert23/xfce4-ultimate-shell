@@ -1,6 +1,8 @@
 #include <math.h>
 #include <gmodule.h>
 #include <gio/gdesktopappinfo.h>
+#include <gdk/gdkx.h>
+#include <X11/Xatom.h>
 #include <libintl.h>
 #include "i18n.h"
 #include "shell-plugin.h"
@@ -16,6 +18,7 @@
 #include "win-fill.h"
 #include "workspace-indicator.h"
 #include "workspace-view.h"
+#include "popup-blur.h"
 #include "net-speed.h"
 #include "notifications.h"
 #include "app-title.h"
@@ -66,6 +69,10 @@ static gchar *rgba_to_hex(const GdkRGBA *rgba) {
         CLAMP((int)(rgba->blue * 255.0 + 0.5), 0, 255));
 }
 
+
+#define BLUR_POPUP_OPACITY 70      /* with the blur on: see-through enough to show it, */
+#define BLUR_CARD_OPACITY  40      /* solid enough to read on */
+#define BLUR_BAR_OPACITY   70      /* panel and dock */
 
 /* =========================================================================
  * The palette: one set of colours for the whole shell
@@ -177,6 +184,9 @@ void shell_apply_theme(UltimateShell *shell) {
     gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
     gdouble pop_a = CLAMP(shell->start_opacity > 0 ? shell->start_opacity : 95, 20, 100) / 100.0;
     gdouble card_a = CLAMP(shell->card_opacity > 0 ? shell->card_opacity : 85, 20, 100) / 100.0;
+    if (shell->bar_blur && !gdk_screen_is_composited(gdk_screen_get_default())) bar_a = 1.0;
+    /* nothing to see through to: solid, rather than the gray that blending with black gives */
+    if (shell->popup_blur && !gdk_screen_is_composited(gdk_screen_get_default())) pop_a = card_a = 1.0;
     /* Same reason as rgba_css(): these go straight into alpha() in the CSS. */
     gchar bar_as[G_ASCII_DTOSTR_BUF_SIZE], pop_as[G_ASCII_DTOSTR_BUF_SIZE], card_as[G_ASCII_DTOSTR_BUF_SIZE];
     g_ascii_formatd(bar_as, sizeof bar_as, "%.2f", bar_a);
@@ -506,13 +516,15 @@ static void dock_settings_load(UltimateShell *shell) {
 
     /* The Ubuntu dock's mode owns its expansion: the strip is always full
        length, the shelf never is, and the panel is whatever was ticked.
-       Neither floating look keeps a gap from the edge - that is the macOS
-       dock's trait, not this one. */
+       The gap from the edge follows from that (shell_dock_edge_gap). */
     if (shell->dock_style == 1) {
         const gint m = CLAMP(shell->dock_ubu_mode, 0, 2);
         if (m == 0)      shell->dock_full_width = TRUE;
         else if (m == 1) shell->dock_full_width = FALSE;
-        shell->dock_edge_dist = 0;
+        /* never inherit the macOS dock's gap: this one starts flush */
+        if (shell->channel == NULL ||
+            !xfconf_channel_has_property(shell->channel, dock_key(shell, "dock_edge_dist")))
+            shell->dock_edge_dist = 0;
     }
 
     /* First time this style is used, give it the look it is named after. */
@@ -682,6 +694,9 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/desktop_label", shell->desktop_label ? shell->desktop_label : "Finder");
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/start_opacity", shell->start_opacity);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/card_opacity", shell->card_opacity);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/popup_blur", shell->popup_blur);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/blur_prev_pop", shell->blur_prev_pop);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/blur_prev_card", shell->blur_prev_card);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", shell->start_hover_effect);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", shell->start_generic_names);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_recommended", shell->start_show_recommended);
@@ -768,6 +783,10 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/audio_max_vol", shell->audio_max_vol);
 
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/panel_opacity", shell->panel_opacity);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/bar_blur", shell->bar_blur);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/bar_prev_panel", shell->bar_prev_panel);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/bar_prev_dock", shell->bar_prev_dock);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/bar_prev_dock_u", shell->bar_prev_dock_u);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_style", shell->dock_style);
     dock_settings_save(shell);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gm_show_icon", shell->gm_show_icon);
@@ -935,8 +954,19 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->start_btn_label = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/start_btn_label", "Start") : g_strdup("Start");
     shell->start_btn_icon = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/start_btn_icon", "") : g_strdup("");
     shell->desktop_label = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/desktop_label", "Finder") : g_strdup("Finder");
-    shell->start_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_opacity", 95) : 95;
-    shell->card_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/card_opacity", 85) : 85;
+    {
+        /* A new install starts with the blur, and see-through enough to show it. Whoever
+           already has settings keeps the look they have. */
+        const gboolean fresh = shell->channel &&
+            !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/start_style");
+        const gint d_pop = fresh ? BLUR_POPUP_OPACITY : 95, d_card = fresh ? BLUR_CARD_OPACITY : 85;
+        shell->start_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_opacity", d_pop) : d_pop;
+        shell->card_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/card_opacity", d_card) : d_card;
+        shell->popup_blur = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/popup_blur", fresh) : FALSE;
+        shell->blur_prev_pop  = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/blur_prev_pop", fresh ? 95 : 0) : 0;
+        shell->blur_prev_card = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/blur_prev_card", fresh ? 85 : 0) : 0;
+        popup_blur_set_enabled(shell->popup_blur);
+    }
     shell->start_hover_effect = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", TRUE) : TRUE;
     shell->start_generic_names = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", FALSE) : FALSE;
     shell->start_show_recommended = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_recommended", FALSE) : FALSE;
@@ -985,7 +1015,14 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
         gint def_gc = (i == START_STYLE_GNOME) ? 8 : 6;
         shell->start_style_grid_cols[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_gc) : def_gc;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_cat_mode_%d", i);
-        shell->start_style_cat_mode[i] = shell->channel ? (StartCatDisplayMode)xfconf_channel_get_int(shell->channel, key, START_CAT_DISPLAY_ICON_LABEL) : START_CAT_DISPLAY_ICON_LABEL;
+        /* Launchpad starts without categories, but only on a new install: whoever
+           already has settings keeps the row they know. */
+        const gint def_cm = (i == START_STYLE_FULLSCREEN && shell->channel &&
+                             !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/start_style"))
+                            ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_ICON_LABEL;
+        const gint cm = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_cm) : def_cm;
+        shell->start_style_cat_mode[i] = (StartCatDisplayMode)CLAMP(cm, 0,
+            i == START_STYLE_FULLSCREEN ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_LABEL_ONLY);
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_search_pos_%d", i);
         shell->start_style_search_pos[i] = shell->channel ? (StartSearchPosMode)xfconf_channel_get_int(shell->channel, key, START_SEARCH_POS_DEFAULT) : START_SEARCH_POS_DEFAULT;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_show_desc_%d", i);
@@ -1064,10 +1101,10 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->audio_mpris_keys    = US_B("audio_mpris_keys", TRUE);
     shell->audio_mpris_all     = US_B("audio_mpris_all", FALSE);
     shell->audio_mpris_focus   = US_B("audio_mpris_focus", FALSE);
-    shell->audio_known_players      = US_S("audio_known_players", "strawberry;vlc");
+    shell->audio_known_players      = US_S("audio_known_players", "");
     shell->audio_ignored_players    = US_S("audio_ignored_players", "");
-    /* Persistent is now an explicit list (empty = none). First run: the two defaults. */
-    shell->audio_persistent_players = US_S("audio_persistent_players", "strawberry;vlc");
+    /* Persistent is an explicit list the user ticks (empty = none, also on first run) */
+    shell->audio_persistent_players = US_S("audio_persistent_players", "");
 #undef US_B
 #undef US_I
 #undef US_S
@@ -1086,6 +1123,10 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
             shell->panel_opacity = shell->dock_opacity;
     }
     shell->panel_opacity = CLAMP(shell->panel_opacity, 10, 100);
+    shell->bar_blur = shell->channel && xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/bar_blur", FALSE);
+    shell->bar_prev_panel  = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/bar_prev_panel", 0) : 0;
+    shell->bar_prev_dock   = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/bar_prev_dock", 0) : 0;
+    shell->bar_prev_dock_u = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/bar_prev_dock_u", 0) : 0;
     shell->gm_show_icon   = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gm_show_icon", TRUE) : TRUE;
     shell->gm_icon_size   = shell->channel ? xfconf_channel_get_int (shell->channel, "/plugins/ultimateshell/gm_icon_size", 16) : 16;
     shell->gm_show_name   = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gm_show_name", TRUE) : TRUE;
@@ -2183,6 +2224,13 @@ gboolean shell_dock_panel_slot(const gchar *id) {
     return FALSE;
 }
 
+/* Full length means docked to the edge, so the gap belongs to a floating dock
+   only. The stored number is kept for when it floats again. */
+gint shell_dock_edge_gap(UltimateShell *shell) {
+    if (shell == NULL || shell->dock_full_width) return 0;
+    return CLAMP(shell->dock_edge_dist, 0, 64);
+}
+
 gboolean shell_dock_hosts_panel_widgets(UltimateShell *shell) {
     return shell != NULL && shell->mode == LAYOUT_MACOS && shell->dock_style == 1
         && CLAMP(shell->dock_ubu_mode, 0, 2) == 2 && shell->dock_use_panel_widgets;
@@ -3020,6 +3068,22 @@ typedef struct {
 
 static StartTabUI *g_start_tab_ui = NULL;
 
+/* "Hidden" is offered for Launchpad only, and leaves the category options nothing to act on */
+static void sync_cat_mode_combo(StartTabUI *ui, UltimateShell *shell, gint st) {
+    if (!GTK_IS_COMBO_BOX_TEXT(ui->combo_cat_mode)) return;
+    GtkComboBox *c = GTK_COMBO_BOX(ui->combo_cat_mode);
+    const gint have = gtk_tree_model_iter_n_children(gtk_combo_box_get_model(c), NULL);
+    if (st == START_STYLE_FULLSCREEN && have == 3)
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), _("Hidden"));
+    else if (st != START_STYLE_FULLSCREEN && have == 4)
+        gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(c), 3);
+    gtk_combo_box_set_active(c, (gint)shell->start_style_cat_mode[st]);
+    const gboolean on = shell->start_style_cat_mode[st] != START_CAT_DISPLAY_HIDDEN;
+    GtkWidget *opts[] = { ui->spin_cat_icon, ui->spin_cat_pt, ui->combo_cat_weight, ui->spin_cat_spacing, ui->chk_hover_cat };
+    for (guint i = 0; i < G_N_ELEMENTS(opts); i++)
+        if (GTK_IS_WIDGET(opts[i])) gtk_widget_set_sensitive(opts[i], on);
+}
+
 static void sync_start_tab_controls(StartTabUI *ui) {
     if (!ui || !ui->shell) return;
     ui->syncing = TRUE;
@@ -3044,8 +3108,7 @@ static void sync_start_tab_controls(StartTabUI *ui) {
     if (GTK_IS_TOGGLE_BUTTON(ui->chk_show_desc))
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->chk_show_desc), shell->start_style_show_desc[st]);
 
-    if (GTK_IS_COMBO_BOX(ui->combo_cat_mode))
-        gtk_combo_box_set_active(GTK_COMBO_BOX(ui->combo_cat_mode), (gint)shell->start_style_cat_mode[st]);
+    sync_cat_mode_combo(ui, shell, st);
     if (GTK_IS_SPIN_BUTTON(ui->spin_cat_icon))
         gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_cat_icon), shell->start_style_cat_icon[st]);
     if (GTK_IS_SPIN_BUTTON(ui->spin_cat_pt))
@@ -3098,7 +3161,7 @@ static const gchar *start_style_blurb(gint st) {
         "Two columns like Windows 7: apps and categories left, places and power right.",
         "Centred like Windows 11: pinned apps grid, All apps list and Recommended.",
         "Like Whisker Menu: categories down the side, their apps next to them.",
-        "Full screen like macOS: pages of app icons with category pills.",
+        "Full screen like macOS: pages of app icons, with a category row if you want one.",
         "Like Windows 10: A–Z list on the left, resizable pinned tiles on the right.",
         "Full screen like GNOME: workspace overview on top, pages of apps below.",
     };
@@ -3193,7 +3256,14 @@ static void on_start_show_desc_toggled(GtkToggleButton *btn, UltimateShell *shel
 static void on_start_cat_mode_changed(GtkComboBox *combo, UltimateShell *shell) {
     if (g_start_tab_ui && g_start_tab_ui->syncing) return;
     gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_cat_mode[st] = (StartCatDisplayMode)gtk_combo_box_get_active(combo);
+    const gint picked = gtk_combo_box_get_active(combo);
+    if (picked < 0) return;
+    shell->start_style_cat_mode[st] = (StartCatDisplayMode)picked;
+    if (g_start_tab_ui) {
+        g_start_tab_ui->syncing = TRUE;
+        sync_cat_mode_combo(g_start_tab_ui, shell, st);
+        g_start_tab_ui->syncing = FALSE;
+    }
     start_menu_rebuild_style(shell);
     save_settings_to_xfconf(shell);
 }
@@ -5002,6 +5072,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         gint win_rad  = defloat ? 0 : CLAMP(shell->win_panel_radius[pa], 0, 24);
         if (win_edge > 0) {
             gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
+            if (shell->bar_blur && !gdk_screen_is_composited(gdk_screen_get_default())) bar_a = 1.0;
             gchar bar_as[G_ASCII_DTOSTR_BUF_SIZE];
             g_ascii_formatd(bar_as, sizeof bar_as, "%.2f", bar_a);
             g_string_append_printf(css,
@@ -5314,6 +5385,16 @@ static GtkWidget *add_palette_row(GtkWidget *box, const gchar *label, gchar **fi
     gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
     return row;
 }
+/* the spin button of the settings row added last */
+static GtkWidget *last_row_spin(GtkWidget *vbox) {
+    GtkWidget *sp = NULL;
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(vbox)), *end = g_list_last(rows);
+    GList *kids = (end && GTK_IS_CONTAINER(end->data)) ? gtk_container_get_children(GTK_CONTAINER(end->data)) : NULL;
+    for (GList *l = kids; l && !sp; l = l->next) if (GTK_IS_SPIN_BUTTON(l->data)) sp = l->data;
+    g_list_free(kids);
+    g_list_free(rows);
+    return sp;
+}
 static void on_bar_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
     shell->panel_opacity = gtk_spin_button_get_value_as_int(s);
     appearance_changed(shell);
@@ -5325,6 +5406,115 @@ static void on_popup_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
 static void on_card_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
     shell->card_opacity = gtk_spin_button_get_value_as_int(s);
     appearance_changed(shell);
+}
+
+/* The blur only shows through a background that lets it: ticking the box lowers the two
+   opacities if needed, clearing it puts back what they were. */
+static void on_popup_blur_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    GtkSpinButton *pop = g_object_get_data(G_OBJECT(b), "spin-pop"), *card = g_object_get_data(G_OBJECT(b), "spin-card");
+    shell->popup_blur = gtk_toggle_button_get_active(b);
+    gint np = shell->start_opacity, nc = shell->card_opacity;
+    if (shell->popup_blur) {
+        shell->blur_prev_pop  = np;
+        shell->blur_prev_card = nc;
+        np = MIN(np, BLUR_POPUP_OPACITY);
+        nc = MIN(nc, BLUR_CARD_OPACITY);
+    } else {
+        if (shell->blur_prev_pop > 0)  np = shell->blur_prev_pop;
+        if (shell->blur_prev_card > 0) nc = shell->blur_prev_card;
+        shell->blur_prev_pop = shell->blur_prev_card = 0;
+    }
+    if (GTK_IS_SPIN_BUTTON(pop))  gtk_spin_button_set_value(pop, np);
+    if (GTK_IS_SPIN_BUTTON(card)) gtk_spin_button_set_value(card, nc);
+    popup_blur_set_enabled(shell->popup_blur);
+    appearance_changed(shell);
+}
+
+/* ---- the same for the panel and the dock; each dock style has its own opacity ---- */
+static gint blur_swap_opacity(gint now, gint *prev, gboolean on, gint most) {
+    if (on) { *prev = now; return MIN(now, most); }
+    const gint back = *prev > 0 ? *prev : now;
+    *prev = 0;
+    return back;
+}
+static void on_bar_blur_toggled(GtkToggleButton *b, UltimateShell *shell) {
+    GtkSpinButton *sp = g_object_get_data(G_OBJECT(b), "spin-panel");
+    const gboolean on = gtk_toggle_button_get_active(b);
+    shell->bar_blur = on;
+    const gint np = blur_swap_opacity(shell->panel_opacity, &shell->bar_prev_panel, on, BLUR_BAR_OPACITY);
+
+    gint *prev[2] = { &shell->bar_prev_dock, &shell->bar_prev_dock_u };
+    for (gint st = 0; st < 2; st++) {
+        if (st == shell->dock_style) {
+            shell->dock_opacity = blur_swap_opacity(shell->dock_opacity, prev[st], on, BLUR_BAR_OPACITY);
+        } else if (shell->channel) {                       /* the style not in use lives in the settings only */
+            const gchar *key = st ? "/plugins/ultimateshell/dock_opacity_u" : "/plugins/ultimateshell/dock_opacity";
+            const gint now = xfconf_channel_get_int(shell->channel, key, 100);
+            xfconf_channel_set_int(shell->channel, key, blur_swap_opacity(now, prev[st], on, BLUR_BAR_OPACITY));
+        }
+    }
+    if (GTK_IS_SPIN_BUTTON(sp)) gtk_spin_button_set_value(sp, np);
+    shell->panel_opacity = np;
+    appearance_changed(shell);
+    workspace_view_bar_invalidate();
+    GtkWidget *top = gtk_widget_get_toplevel(shell->root_box);
+    if (GTK_IS_WIDGET(top)) gtk_widget_queue_draw(top);
+    if (GTK_IS_WIDGET(shell->dock_window)) gtk_widget_queue_draw(shell->dock_window);
+    dock_pages_rebuild_later(shell);
+}
+
+/* Under the panel's own background. The window is xfce4-panel's, but the plugin runs inside it. */
+static gboolean on_panel_blur_draw(GtkWidget *top, cairo_t *cr, GtkWidget *root) {
+    UltimateShell *shell = g_object_get_data(G_OBJECT(root), "ultimate-shell");
+    if (!shell || !shell->bar_blur || !gtk_widget_get_window(top) || !gtk_widget_get_mapped(root) ||
+        !gdk_screen_is_composited(gtk_widget_get_screen(top))) return FALSE;
+    GdkRectangle mon;
+    cairo_surface_t *wall = workspace_view_bar_wallpaper(&mon);
+    if (!wall) return FALSE;
+
+    /* a floating panel paints its colour on our box, inside its margin; else on the window */
+    const gint pa = (gint)shell_arrangement(shell);
+    const gboolean defloat = (shell->win_panel_defloat_max[pa] && shell->win_panel_max_active);
+    GtkWidget *body = (!defloat && shell->win_panel_edge_dist[pa] > 0) ? root : top;
+    GtkStyleContext *sc = gtk_widget_get_style_context(body);
+    const GtkStateFlags st = gtk_style_context_get_state(sc);
+    gint x = 0, y = 0, w = gtk_widget_get_allocated_width(body), h = gtk_widget_get_allocated_height(body), radius = 0;
+    if (body == root) {
+        GtkBorder m;
+        if (!gtk_widget_translate_coordinates(root, top, 0, 0, &x, &y)) return FALSE;
+        gtk_style_context_get_margin(sc, st, &m);
+        x += m.left; y += m.top; w -= m.left + m.right; h -= m.top + m.bottom;
+    }
+    if (w < 2 || h < 2) return FALSE;
+    gtk_style_context_get(sc, st, GTK_STYLE_PROPERTY_BORDER_RADIUS, &radius, NULL);
+    const gdouble r = CLAMP(radius, 0, MIN(w, h) / 2);
+    gint ox = 0, oy = 0;
+    gdk_window_get_origin(gtk_widget_get_window(top), &ox, &oy);
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -G_PI / 2, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, G_PI / 2);
+    cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
+    cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
+    cairo_close_path(cr);
+    popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
+                     (gdouble)mon.width / cairo_image_surface_get_width(wall),
+                     (gdouble)mon.height / cairo_image_surface_get_height(wall));
+    return FALSE;
+}
+static gboolean on_panel_blur_moved(GtkWidget *top, GdkEventConfigure *ev, GtkWidget *root) {
+    (void)ev;
+    UltimateShell *shell = g_object_get_data(G_OBJECT(root), "ultimate-shell");
+    if (shell && shell->bar_blur) gtk_widget_queue_draw(top);
+    return FALSE;
+}
+static void on_root_box_map_blur(GtkWidget *root, UltimateShell *shell) {
+    GtkWidget *top = gtk_widget_get_toplevel(root);
+    if (!GTK_IS_WINDOW(top) || g_object_get_data(G_OBJECT(root), "blur-top") == top) return;
+    g_object_set_data(G_OBJECT(root), "ultimate-shell", shell);
+    g_object_set_data(G_OBJECT(root), "blur-top", top);
+    g_signal_connect_object(top, "draw", G_CALLBACK(on_panel_blur_draw), root, 0);
+    g_signal_connect_object(top, "configure-event", G_CALLBACK(on_panel_blur_moved), root, 0);
+    if (shell->bar_blur) workspace_view_bar_invalidate();
 }
 
 static void on_ui_font_set(GtkFontButton *b, UltimateShell *shell) {
@@ -5439,6 +5629,12 @@ static void pshadow_make_clickthrough(GtkWidget *w) {
 static void on_pshadow_realize(GtkWidget *w, gpointer d) { pshadow_make_clickthrough(w); }
 static void on_pshadow_map(GtkWidget *w, gpointer d)     { pshadow_make_clickthrough(w); }
 
+/* When the panel docks or floats, its bar is repainted at once but XFCE resizes the
+   window some 30-50 ms later, and the shadow is placed from the window. Until the
+   window has the height it is heading for, no shadow: better than one adrift. */
+static gint  g_pshadow_wait_h = 0;           /* 0: not waiting */
+static guint g_pshadow_wait_id = 0;
+
 static gboolean shell_compositing_active(void);
 static void panel_shadow_update(UltimateShell *shell) {
     gboolean want = shell && shell->ui_panel_shadow && shell->ui_panel_frameless && shell_compositing_active()
@@ -5451,6 +5647,10 @@ static void panel_shadow_update(UltimateShell *shell) {
     gint px, py;
     gdk_window_get_origin(pw, &px, &py);
     gint pwid = gdk_window_get_width(pw), phei = gdk_window_get_height(pw);
+    if (g_pshadow_wait_h > 0) {
+        if (ABS(phei - g_pshadow_wait_h) > 2) { if (g_pshadow) gtk_widget_hide(g_pshadow); return; }
+        g_pshadow_wait_h = 0;
+    }
     g_pshadow_down = (shell->mode == LAYOUT_MACOS || shell->win_panel_pos == 1);
     /* start where the panel's visible background ends (inside the border-width gap) */
     gint gap = 0;
@@ -5474,8 +5674,105 @@ static void panel_shadow_update(UltimateShell *shell) {
     gtk_widget_queue_draw(g_pshadow);
 }
 
+/* ---- Gap between a floating panel and maximized windows ----
+   xfce4-panel reserves its own height and nothing more, so the extra pixels are
+   reserved by an invisible 1 px dock window. The WM takes the larger of the two,
+   and the panel - with everything anchored to it - is left alone. */
+static GtkWidget *g_pgap_win = NULL;
+static gulong     g_pgap_strut[12];
+static gint       g_pgap_x = -1, g_pgap_y = -1;
+
+static void panel_gap_update(UltimateShell *shell) {
+    GdkDisplay *dpy = gdk_display_get_default();
+    if (!shell || !GDK_IS_X11_DISPLAY(dpy)) return;
+    const gint pa     = (gint)shell_arrangement(shell);
+    const gint edge   = CLAMP(shell->win_panel_edge_dist[pa], 0, 64);
+    /* a panel that docks for maximized windows has no gap by then to match */
+    gboolean want = edge > 0 && !shell->win_panel_defloat_max[pa] &&
+                    shell->root_box && gtk_widget_get_mapped(shell->root_box);
+    if (want && shell->channel &&
+        (xfconf_channel_get_uint(shell->channel, "/panels/panel-1/autohide-behavior", 0) != 0 ||
+         xfconf_channel_get_uint(shell->channel, "/panels/panel-0/autohide-behavior", 0) != 0))
+        want = FALSE;                                /* it reserves nothing itself */
+    if (!want) { g_clear_pointer(&g_pgap_win, gtk_widget_destroy); return; }
+
+    GtkWidget *top = gtk_widget_get_toplevel(shell->root_box);
+    GdkWindow *pw  = top ? gtk_widget_get_window(top) : NULL;
+    GdkMonitor *mon = pw ? gdk_display_get_monitor_at_window(dpy, pw) : NULL;
+    if (!mon) return;
+    GdkRectangle geom;
+    gdk_monitor_get_geometry(mon, &geom);
+    const gboolean is_mac = (shell->mode == LAYOUT_MACOS);
+    const gboolean on_top = is_mac || shell->win_panel_pos == 1;
+    const gint size  = (is_mac ? CLAMP(shell->mac_panel_size, 22, 48) : CLAMP(shell->win_panel_size, 32, 64))
+                       + edge + MIN(edge, SHELL_WINDOW_GAP_MAX);
+    const gint scale = gdk_monitor_get_scale_factor(mon);
+
+    gulong strut[12] = { 0 };                        /* in device pixels, from the edge of the whole screen */
+    if (on_top) {
+        strut[2] = (gulong)((geom.y + size) * scale);
+        strut[8] = (gulong)(geom.x * scale);
+        strut[9] = (gulong)((geom.x + geom.width) * scale - 1);
+    } else {
+        const gint root_h = gdk_window_get_height(gdk_screen_get_root_window(gdk_screen_get_default()));
+        strut[3]  = (gulong)((root_h - (geom.y + geom.height) + size) * scale);
+        strut[10] = (gulong)(geom.x * scale);
+        strut[11] = (gulong)((geom.x + geom.width) * scale - 1);
+    }
+    const gint x = geom.x, y = on_top ? geom.y : geom.y + geom.height - 1;
+    if (g_pgap_win && memcmp(strut, g_pgap_strut, sizeof strut) == 0 && x == g_pgap_x && y == g_pgap_y) return;
+
+    if (!g_pgap_win) {
+        g_pgap_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        GtkWindow *w = GTK_WINDOW(g_pgap_win);
+        GdkVisual *v = gdk_screen_get_rgba_visual(gdk_screen_get_default());
+        if (v) gtk_widget_set_visual(g_pgap_win, v);
+        gtk_window_set_title(w, "ultimate-shell-gap");
+        gtk_window_set_type_hint(w, GDK_WINDOW_TYPE_HINT_DOCK);
+        gtk_window_set_decorated(w, FALSE);
+        gtk_window_set_accept_focus(w, FALSE);
+        gtk_window_set_skip_taskbar_hint(w, TRUE);
+        gtk_window_set_skip_pager_hint(w, TRUE);
+        gtk_window_stick(w);
+        gtk_window_set_default_size(w, 1, 1);
+        gtk_window_set_resizable(w, FALSE);
+        gtk_widget_set_opacity(g_pgap_win, 0.0);
+        g_signal_connect(g_pgap_win, "map", G_CALLBACK(on_pshadow_map), NULL);   /* clicks pass through */
+        gtk_widget_realize(g_pgap_win);
+    }
+    Display *xd = GDK_DISPLAY_XDISPLAY(dpy);
+    Window xid = GDK_WINDOW_XID(gtk_widget_get_window(g_pgap_win));
+    gdk_x11_display_error_trap_push(dpy);
+    XChangeProperty(xd, xid, XInternAtom(xd, "_NET_WM_STRUT", False), XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)strut, 4);
+    XChangeProperty(xd, xid, XInternAtom(xd, "_NET_WM_STRUT_PARTIAL", False), XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)strut, 12);
+    gdk_x11_display_error_trap_pop_ignored(dpy);
+    memcpy(g_pgap_strut, strut, sizeof strut);
+    g_pgap_x = x; g_pgap_y = y;
+    gtk_window_move(GTK_WINDOW(g_pgap_win), x, y);
+    gtk_widget_show(g_pgap_win);
+}
+
 static guint g_pshadow_idle = 0;
-static gboolean panel_shadow_idle(gpointer d) { g_pshadow_idle = 0; panel_shadow_update(d); return G_SOURCE_REMOVE; }
+static gboolean panel_shadow_idle(gpointer d) {
+    g_pshadow_idle = 0;
+    panel_shadow_update(d);
+    panel_gap_update(d);
+    return G_SOURCE_REMOVE;
+}
+static gboolean panel_shadow_wait_over(gpointer d) {
+    g_pshadow_wait_id = 0;
+    g_pshadow_wait_h  = 0;                   /* whatever height it settled on */
+    panel_shadow_update(d);
+    return G_SOURCE_REMOVE;
+}
+static void panel_shadow_wait_for(UltimateShell *shell, gint height) {
+    if (g_pshadow) gtk_widget_hide(g_pshadow);
+    g_pshadow_wait_h = height;
+    if (g_pshadow_wait_id) g_source_remove(g_pshadow_wait_id);
+    g_pshadow_wait_id = g_timeout_add(400, panel_shadow_wait_over, shell);
+}
 static void on_root_box_size_allocate(GtkWidget *w, GdkRectangle *a, UltimateShell *shell) {
     if (!g_pshadow_idle) g_pshadow_idle = g_idle_add(panel_shadow_idle, shell);
 }
@@ -5577,6 +5874,11 @@ static void win_panel_update_defloat(UltimateShell *shell) {
     }
     if (want != shell->win_panel_max_active) {
         shell->win_panel_max_active = want;
+        const gint pa   = (gint)shell_arrangement(shell);
+        const gint edge = want ? 0 : CLAMP(shell->win_panel_edge_dist[pa], 0, 64);
+        if (shell->win_panel_edge_dist[pa] > 0)      /* else it keeps its height */
+            panel_shadow_wait_for(shell, edge + (shell->mode == LAYOUT_MACOS
+                ? CLAMP(shell->mac_panel_size, 22, 48) : CLAMP(shell->win_panel_size, 32, 64)));
         sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
         shell_apply_appearance_css(shell);
         if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
@@ -5616,6 +5918,7 @@ static void on_win_panel_defloat_toggled(GtkToggleButton *b, UltimateShell *shel
     shell->win_panel_defloat_max[shell_arrangement(shell)] = gtk_toggle_button_get_active(b);
     save_settings_to_xfconf(shell);
     win_panel_update_defloat(shell);
+    panel_gap_update(shell);
 }
 static void on_win_panel_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
     shell->win_panel_pos = CLAMP(gtk_combo_box_get_active(combo), 0, 1);
@@ -5631,6 +5934,7 @@ static void on_win_panel_edge_dist_spin(GtkSpinButton *s, UltimateShell *shell) 
     save_settings_to_xfconf(shell);
     sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
     shell_apply_theme(shell);
+    panel_gap_update(shell);
 }
 static void on_win_panel_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
     shell->win_panel_radius[shell_arrangement(shell)] = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 24);
@@ -5643,7 +5947,7 @@ static void on_win_panel_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
 static const gchar *const THEME_KEYS[] = {
     "color_mode", "custom_bg", "custom_fg", "custom_accent",
     "ui_", "ind_", "dock_ind_style", "panel_opacity", "dock_opacity", "dock_border", "dock_radius_val", "dock_icon_shadow",
-    "start_opacity", "card_opacity", "tb_show_inactive_ind", NULL
+    "start_opacity", "card_opacity", "popup_blur", "bar_blur", "tb_show_inactive_ind", NULL
 };
 
 static gboolean is_theme_key(const gchar *base) {
@@ -6210,8 +6514,17 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
 
     add_spin_setting_row(vbox, _("Opacity (popups, menus & Start Menu, 20 – 100 %):"), 20, 100, 5,
                          shell->start_opacity > 0 ? shell->start_opacity : 95, G_CALLBACK(on_popup_opacity_spin), shell);
-    add_spin_setting_row(vbox, _("Card opacity (cards & Launchpad/App Grid, 20 – 100 %):"), 20, 100, 5,
+    GtkWidget *sp_pop = last_row_spin(vbox);
+    add_spin_setting_row(vbox, _("Card opacity (cards inside popups & Start Menu, 20 – 100 %):"), 20, 100, 5,
                          shell->card_opacity > 0 ? shell->card_opacity : 85, G_CALLBACK(on_card_opacity_spin), shell);
+    GtkWidget *sp_card = last_row_spin(vbox);
+    GtkWidget *bl = gtk_check_button_new_with_label(_("Blur behind popups and menus"));
+    gtk_widget_set_tooltip_text(bl, _("Needs the window manager's compositor. Lower the opacity to see more of the blur."));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(bl), shell->popup_blur);
+    g_object_set_data(G_OBJECT(bl), "spin-pop", sp_pop);
+    g_object_set_data(G_OBJECT(bl), "spin-card", sp_card);
+    g_signal_connect(bl, "toggled", G_CALLBACK(on_popup_blur_toggled), shell);
+    gtk_box_pack_start(GTK_BOX(vbox), bl, FALSE, FALSE, 0);
     add_spin_setting_row(vbox, _("Corner radius (-1 = theme default, 0 – 24 px):"), -1, 24, 1,
                          shell->ui_radius, G_CALLBACK(on_ui_radius_spin), shell);
     add_spin_setting_row(vbox, _("Border width (-1 = theme default, 0 – 4 px):"), -1, 4, 1,
@@ -6324,7 +6637,7 @@ static void build_dock_page(GtkWidget *vbox_dock, GtkWidget *vbox_apps,
         /* the shelf's own trim: nothing to outline on a full-length bar */
         shelf_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
         gtk_widget_set_margin_start(shelf_box, 18);
-        /* a border outlines a floating shelf; a full-length bar has none */
+        /* border, radius and gap are a floating dock's; a full-length bar has none */
         gtk_widget_set_sensitive(shelf_box, mode == 1 || (mode == 2 && !shell->dock_full_width));
         gtk_box_pack_start(GTK_BOX(vbox_dock), shelf_box, FALSE, FALSE, 0);
 
@@ -6371,6 +6684,9 @@ static void build_dock_page(GtkWidget *vbox_dock, GtkWidget *vbox_apps,
                          shell->dock_border_opacity, G_CALLBACK(on_dock_border_opacity_spin), shell);
     add_spin_setting_row(trim_box, _("Dock Rounded Border Radius (0 – 32 px):"), 0, 32, 2,
                          shell->dock_radius_val, G_CALLBACK(on_dock_radius_spin), shell);
+    if (!mac)
+        add_spin_setting_row(trim_box, _("Edge distance (0 – 64 px):"), 0, 64, 2,
+                             shell->dock_edge_dist, G_CALLBACK(on_dock_edge_dist_spin), shell);
     add_spin_setting_row(vbox_apps, _("Dock Horizontal Icon Padding (0 – 32 px):"), 0, 32, 2,
                          shell->dock_pad_h, G_CALLBACK(on_dock_pad_h_spin), shell);
     add_spin_setting_row(vbox_apps, _("Dock Vertical Icon Padding (0 – 20 px):"), 0, 20, 1,
@@ -6441,6 +6757,14 @@ static void build_panel_appearance(GtkWidget *vbox, UltimateShell *shell) {
 
     add_spin_setting_row(vbox, _("Panel opacity (10 – 100 %):"), 10, 100, 5,
                          CLAMP(shell->panel_opacity, 10, 100), G_CALLBACK(on_bar_opacity_spin), shell);
+    GtkWidget *sp_bar = last_row_spin(vbox);
+    GtkWidget *bbl = gtk_check_button_new_with_label(_("Blur behind panel and dock"));
+    gtk_widget_set_tooltip_text(bbl, _("Blurs the wallpaper, and the window under a dock that slides in. Needs the window manager's compositor. "
+                                       "Lower the panel and dock opacity to see more of it."));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(bbl), shell->bar_blur);
+    g_object_set_data(G_OBJECT(bbl), "spin-panel", sp_bar);
+    g_signal_connect(bbl, "toggled", G_CALLBACK(on_bar_blur_toggled), shell);
+    gtk_box_pack_start(GTK_BOX(vbox), bbl, FALSE, FALSE, 0);
     GtkWidget *fl = gtk_check_button_new_with_label(_("Hide the panel's own frame (removes the edge line, needed for rounded corners)"));
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(fl), shell->ui_panel_frameless);
     g_signal_connect(fl, "toggled", G_CALLBACK(on_panel_frameless_toggled), shell);
@@ -6500,6 +6824,7 @@ typedef struct {
     GtkWidget       *sect[SHELL_SEC_COUNT];     /* column 3 */
     GtkWidget       *sect_wrap[SHELL_SEC_COUNT];
     GtkWidget       *sect_cap[SHELL_SEC_COUNT];
+    GtkWidget       *sect_pane[2];              /* the two draggable dividers between them */
     GtkWidget       *sect_note;
     GtkWidget       *move_box;
     GtkWidget       *stack;                     /* column 4 pages */
@@ -7348,6 +7673,16 @@ static void ssui_rebuild_items(SsUI *ui) {
             gtk_container_add(GTK_CONTAINER(row), lbl);
             g_object_set_data(G_OBJECT(row), "slot-id", (gpointer) slot->id);
             gtk_list_box_insert(GTK_LIST_BOX(ui->items), row, -1);
+            if (g_strcmp0(slot->id, "systray") == 0) {
+                /* volume lives in the tray and has no slot, but it has a page */
+                GtkWidget *srow = gtk_list_box_row_new();
+                GtkWidget *slbl = gtk_label_new(_("Sound"));
+                gtk_label_set_xalign(GTK_LABEL(slbl), 0.0);
+                g_object_set(slbl, "margin", 5, NULL);
+                gtk_container_add(GTK_CONTAINER(srow), slbl);
+                g_object_set_data(G_OBJECT(srow), "page-id", (gpointer) "sound");
+                gtk_list_box_insert(GTK_LIST_BOX(ui->items), srow, -1);
+            }
         }
         if (ui->shell->channel != NULL) {
             gchar **on = xfconf_channel_get_string_list(ui->shell->channel, SS_NATIVE_KEY);
@@ -7499,6 +7834,8 @@ static void ssui_rebuild_sections(SsUI *ui) {
         ssui_show_children(ui->sect_wrap[sec]);
         gtk_widget_set_visible(ui->sect_wrap[sec], show_sections);
     }
+    gtk_widget_set_visible(ui->sect_pane[1], show_sections);
+    gtk_widget_set_visible(ui->sect_pane[0], show_sections);
     ssui_show_children(ui->move_box);
     gtk_widget_set_visible(ui->move_box, show_sections);
     gtk_widget_set_visible(ui->sect_note, panel && blank);
@@ -7739,6 +8076,169 @@ static GtkWidget *ssui_scroll(GtkWidget *child) {
     return sw;
 }
 
+/* ---------------- column 3: the dividers between the three lists ----------------
+   Two nested panes: [0] is Left | rest, [1] is Centre | Right. Each keeps its share
+   of its own height as a fraction, one set for every panel and dock. The key has the
+   prefs_split prefix, so it stays out of saved shells like the window's other sizes. */
+static const gchar *const SSUI_PANE_KEY[2] = {
+    ULT_PROP_ROOT "/prefs_split_sect1", ULT_PROP_ROOT "/prefs_split_sect2"
+};
+
+static void ssui_pane_set_share(GtkWidget *pane, gdouble share) {
+    gtk_paned_set_position(GTK_PANED(pane),
+                           (gint)(gtk_widget_get_allocated_height(pane) * share + 0.5));
+}
+
+static gdouble ssui_pane_equal_share(GtkWidget *pane, gint which) {
+    const gint h = gtk_widget_get_allocated_height(pane);
+    const gint handle = MAX(0, h - gtk_widget_get_allocated_height(gtk_paned_get_child1(GTK_PANED(pane)))
+                                 - gtk_widget_get_allocated_height(gtk_paned_get_child2(GTK_PANED(pane))));
+    if (h <= 0) return which == 0 ? 1.0 / 3.0 : 0.5;
+    return which == 0 ? (h - 2 * handle) / 3.0 / h : (h - handle) / 2.0 / h;
+}
+
+static gboolean ssui_pane_restore(gpointer data) {
+    GtkWidget *pane = data;
+    const gint which = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(pane), "pane-index"));
+    UltimateShell *shell = g_object_get_data(G_OBJECT(pane), "pane-shell");
+    gdouble share = (shell && shell->channel)
+        ? xfconf_channel_get_double(shell->channel, SSUI_PANE_KEY[which], 0.0) : 0.0;
+    if (share <= 0.0 || share >= 1.0) share = ssui_pane_equal_share(pane, which);
+    ssui_pane_set_share(pane, share);
+    g_object_set_data(G_OBJECT(pane), "pane-ready", GINT_TO_POINTER(1));
+    return G_SOURCE_REMOVE;
+}
+
+/* A share needs a height, and there is none until the lists are first shown.
+   After that GtkPaned scales both sides together when the window is resized. */
+static void on_ssui_pane_allocate(GtkWidget *pane, GdkRectangle *a, gpointer data) {
+    (void)data;
+    if (a->height < 60 || g_object_get_data(G_OBJECT(pane), "pane-seen") != NULL) return;
+    g_object_set_data(G_OBJECT(pane), "pane-seen", GINT_TO_POINTER(1));
+    g_idle_add_full(G_PRIORITY_HIGH_IDLE, ssui_pane_restore, g_object_ref(pane), g_object_unref);
+}
+
+static void on_ssui_pane_unmap(GtkWidget *pane, gpointer data) {
+    (void)data;
+    const gint which = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(pane), "pane-index"));
+    UltimateShell *shell = g_object_get_data(G_OBJECT(pane), "pane-shell");
+    const gint h = gtk_widget_get_allocated_height(pane);
+    if (g_object_get_data(G_OBJECT(pane), "pane-moved") == NULL ||
+        shell == NULL || shell->channel == NULL || h < 60) return;
+    xfconf_channel_set_double(shell->channel, SSUI_PANE_KEY[which],
+                              gtk_paned_get_position(GTK_PANED(pane)) / (gdouble) h);
+}
+
+static void ssui_panes_equal(SsUI *ui) {
+    for (gint i = 0; i < 2; i++) {
+        ssui_pane_set_share(ui->sect_pane[i], ssui_pane_equal_share(ui->sect_pane[i], i));
+        /* the outer move changes the inner height: settle it before the inner one */
+        if (i == 0) gtk_container_check_resize(GTK_CONTAINER(gtk_widget_get_toplevel(ui->sect_pane[0])));
+        g_object_set_data(G_OBJECT(ui->sect_pane[i]), "pane-moved", GINT_TO_POINTER(1));
+    }
+}
+
+/* Double-click on a divider: three equal lists again */
+static void on_ssui_pane_pressed(GtkGestureMultiPress *g, gint n, gdouble x, gdouble y, SsUI *ui) {
+    (void)x; (void)y;
+    GtkWidget *pane = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+    const GdkEvent *ev = gtk_gesture_get_last_event(GTK_GESTURE(g),
+        gtk_gesture_single_get_current_sequence(GTK_GESTURE_SINGLE(g)));
+    if (ev == NULL || ((const GdkEventAny *) ev)->window != gtk_paned_get_handle_window(GTK_PANED(pane))) return;
+    g_object_set_data(G_OBJECT(pane), "pane-moved", GINT_TO_POINTER(1));
+    if (n == 2) ssui_panes_equal(ui);
+}
+
+static GtkWidget *ssui_pane_new(SsUI *ui, gint which) {
+    GtkWidget *pane = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
+    gtk_style_context_add_class(gtk_widget_get_style_context(pane), "ult-sect-pane");
+    gtk_widget_set_no_show_all(pane, TRUE);
+    g_object_set_data(G_OBJECT(pane), "pane-index", GINT_TO_POINTER(which));
+    g_object_set_data(G_OBJECT(pane), "pane-shell", ui->shell);
+    g_signal_connect(pane, "size-allocate", G_CALLBACK(on_ssui_pane_allocate), NULL);
+    g_signal_connect(pane, "unmap", G_CALLBACK(on_ssui_pane_unmap), NULL);
+    GtkGesture *g = gtk_gesture_multi_press_new(pane);
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(g), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(g), GTK_PHASE_CAPTURE);
+    g_signal_connect(g, "pressed", G_CALLBACK(on_ssui_pane_pressed), ui);
+    g_object_set_data_full(G_OBJECT(pane), "pane-gesture", g, g_object_unref);
+    return pane;
+}
+
+/* The visible divider is the title row of the list below it: the title on the left,
+   a grip at the right end, the whole row draggable. The row moves with the pointer,
+   so the drag is measured in root coordinates. */
+static gboolean on_ssui_grip_event(GtkWidget *row, GdkEvent *ev, SsUI *ui) {
+    GtkWidget *pane = g_object_get_data(G_OBJECT(row), "grip-pane");
+    if (ev->type == GDK_2BUTTON_PRESS && ev->button.button == GDK_BUTTON_PRIMARY) {
+        g_object_set_data(G_OBJECT(row), "grip-on", NULL);
+        ssui_panes_equal(ui);
+        return TRUE;
+    }
+    if (ev->type == GDK_BUTTON_PRESS && ev->button.button == GDK_BUTTON_PRIMARY) {
+        g_object_set_data(G_OBJECT(row), "grip-on", GINT_TO_POINTER(1));
+        g_object_set_data(G_OBJECT(row), "grip-off",
+            GINT_TO_POINTER((gint) ev->button.y_root - gtk_paned_get_position(GTK_PANED(pane))));
+        return TRUE;
+    }
+    if (ev->type == GDK_MOTION_NOTIFY && g_object_get_data(G_OBJECT(row), "grip-on") != NULL) {
+        gint lo = 0, hi = 0;
+        g_object_get(pane, "min-position", &lo, "max-position", &hi, NULL);
+        const gint want = (gint) ev->motion.y_root -
+                          GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "grip-off"));
+        gtk_paned_set_position(GTK_PANED(pane), CLAMP(want, lo, MAX(lo, hi)));
+        g_object_set_data(G_OBJECT(pane), "pane-moved", GINT_TO_POINTER(1));
+        return TRUE;
+    }
+    if (ev->type == GDK_BUTTON_RELEASE && ev->button.button == GDK_BUTTON_PRIMARY) {
+        g_object_set_data(G_OBJECT(row), "grip-on", NULL);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void on_ssui_grip_realize(GtkWidget *row, gpointer data) {
+    (void)data;
+    GdkCursor *cur = gdk_cursor_new_from_name(gtk_widget_get_display(row), "row-resize");
+    gdk_window_set_cursor(gtk_widget_get_window(row), cur);
+    g_clear_object(&cur);
+}
+
+static gboolean on_ssui_grip_draw(GtkWidget *w, cairo_t *cr, gpointer data) {
+    (void)data;
+    GtkStyleContext *c = gtk_widget_get_style_context(w);
+    GdkRGBA col;
+    gtk_style_context_get_color(c, gtk_style_context_get_state(c), &col);
+    col.alpha *= 0.55;
+    gdk_cairo_set_source_rgba(cr, &col);
+    const gdouble y = gtk_widget_get_allocated_height(w) / 2.0;
+    for (gint i = 0; i < 5; i++) {
+        cairo_arc(cr, 2.0 + i * 5.0, y, 1.25, 0, 2 * G_PI);
+        cairo_fill(cr);
+    }
+    return FALSE;
+}
+
+static GtkWidget *ssui_grip_row(SsUI *ui, GtkWidget *title, GtkWidget *pane) {
+    GtkWidget *row = gtk_event_box_new();
+    GtkWidget *hb  = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *dots = gtk_drawing_area_new();
+    gtk_widget_set_size_request(dots, 24, 6);
+    gtk_widget_set_valign(dots, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(title, GTK_ALIGN_CENTER);
+    g_signal_connect(dots, "draw", G_CALLBACK(on_ssui_grip_draw), NULL);
+    gtk_widget_set_margin_top(hb, 3);
+    gtk_box_pack_start(GTK_BOX(hb), title, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(hb), dots, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(row), hb);
+    gtk_widget_set_tooltip_text(row, _("Drag to resize. Double-click to make the lists equal."));
+    gtk_widget_add_events(row, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_BUTTON1_MOTION_MASK);
+    g_object_set_data(G_OBJECT(row), "grip-pane", pane);
+    g_signal_connect(row, "event", G_CALLBACK(on_ssui_grip_event), ui);
+    g_signal_connect(row, "realize", G_CALLBACK(on_ssui_grip_realize), NULL);
+    return row;
+}
+
 /* Build columns 1-3 and the properties frame. The stack (column 4) is the
    caller's; its pages are added afterwards, so nothing is filled in here. */
 static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_h) {
@@ -7802,6 +8302,8 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
     gtk_label_set_xalign(GTK_LABEL(ui->sect_note), 0.0);
     gtk_style_context_add_class(gtk_widget_get_style_context(ui->sect_note), "dim-label");
     gtk_box_pack_start(GTK_BOX(c3), ui->sect_note, FALSE, FALSE, 0);
+    ui->sect_pane[0] = ssui_pane_new(ui, 0);
+    ui->sect_pane[1] = ssui_pane_new(ui, 1);
     const gchar *sec_titles[SHELL_SEC_COUNT] = { N_("Left"), N_("Centre"), N_("Right") };
     for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
         GtkWidget *cap = gtk_label_new(_(sec_titles[sec]));
@@ -7812,13 +8314,21 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->sect[sec]), GTK_SELECTION_SINGLE);
         g_signal_connect(ui->sect[sec], "row-selected", G_CALLBACK(on_ssui_section_selected), ui);
         GtkWidget *fr = gtk_frame_new(NULL);
-        gtk_container_add(GTK_CONTAINER(fr), ssui_scroll(ui->sect[sec]));
+        GtkWidget *sw = ssui_scroll(ui->sect[sec]);
+        gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 30);   /* one row */
+        gtk_container_add(GTK_CONTAINER(fr), sw);
         ui->sect_wrap[sec] = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
         gtk_widget_set_no_show_all(ui->sect_wrap[sec], TRUE);
-        gtk_box_pack_start(GTK_BOX(ui->sect_wrap[sec]), cap, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(ui->sect_wrap[sec]),
+            sec == SHELL_SEC_LEFT ? cap : ssui_grip_row(ui, cap, ui->sect_pane[sec - 1]), FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(ui->sect_wrap[sec]), fr, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(c3), ui->sect_wrap[sec], TRUE, TRUE, 0);
+        if (sec == SHELL_SEC_RIGHT)
+            gtk_paned_pack2(GTK_PANED(ui->sect_pane[1]), ui->sect_wrap[sec], TRUE, FALSE);
+        else
+            gtk_paned_pack1(GTK_PANED(ui->sect_pane[sec]), ui->sect_wrap[sec], TRUE, FALSE);
     }
+    gtk_paned_pack2(GTK_PANED(ui->sect_pane[0]), ui->sect_pane[1], TRUE, FALSE);
+    gtk_box_pack_start(GTK_BOX(c3), ui->sect_pane[0], TRUE, TRUE, 0);
     ui->move_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_widget_set_no_show_all(ui->move_box, TRUE);
     gtk_widget_set_halign(ui->move_box, GTK_ALIGN_CENTER);
@@ -8003,6 +8513,8 @@ static void settings_ensure_css(void) {
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_data(css,
         ".ult-prop-title { font-weight: bold; }"
+        " paned.ult-sect-pane > separator { min-height: 1px; margin: 0; padding: 0; border: none;"
+        "   background: none; box-shadow: none; }"
         " .ult-move-btn { padding: 0; min-width: 28px; min-height: 28px; }"
         " stacksidebar row { padding: 6px 10px; }", -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css),
@@ -8021,7 +8533,7 @@ static void on_notif_timeout_spin(GtkSpinButton *spin, UltimateShell *shell) {
 }
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
-static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "card_opacity", "panel_opacity", "panel_length", NULL };
+static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "card_opacity", "popup_blur", "blur_prev_", "bar_blur", "bar_prev_", "panel_opacity", "panel_length", NULL };
 static const gchar *const RESET_PANELWIN[] = {
     "panel_length", "win_panel_pos", "win_panel_expand", "win_panel_defloat_max", "win_panel_edge_dist", "win_panel_radius",
     "mac_panel_length", "mac_panel_expand", "mac_panel_defloat_max", "mac_panel_edge_dist", "mac_panel_radius",
@@ -9298,10 +9810,23 @@ static void on_gtk_theme_name_changed(GObject *settings, GParamSpec *ps, Ultimat
     if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
 }
 
+static void on_shell_composited_changed(GdkScreen *scr, UltimateShell *shell) {
+    (void)scr;
+    if (shell->popup_blur || shell->bar_blur) shell_apply_theme(shell);
+    if (shell->bar_blur) workspace_view_bar_invalidate();
+}
+
 static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
+    g_signal_handlers_disconnect_by_func(gdk_screen_get_default(), G_CALLBACK(on_shell_composited_changed), shell);
     if (g_pshadow_idle != 0) {          /* queued with shell as its data: it must not outlive it */
         g_source_remove(g_pshadow_idle);
         g_pshadow_idle = 0;
+    }
+    g_clear_pointer(&g_pgap_win, gtk_widget_destroy);
+    if (g_pshadow_wait_id != 0) {
+        g_source_remove(g_pshadow_wait_id);
+        g_pshadow_wait_id = 0;
+        g_pshadow_wait_h  = 0;
     }
     if (shell->win_panel_defloat_idle) {
         g_source_remove(shell->win_panel_defloat_idle);
@@ -9323,6 +9848,7 @@ static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
                                              G_CALLBACK(on_gtk_theme_name_changed), shell);
     dock_window_shutdown();
     workspace_view_shutdown();
+    popup_blur_shutdown();
     super_key_shutdown();
     windowck_shutdown();
 }
@@ -9392,6 +9918,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     xfce_panel_plugin_menu_insert_item(plugin, GTK_MENU_ITEM(restart_item));
 
     g_signal_connect(plugin, "remote-event", G_CALLBACK(on_plugin_remote_event), shell);
+    g_signal_connect(gdk_screen_get_default(), "composited-changed", G_CALLBACK(on_shell_composited_changed), shell);
     super_key_init(shell);
 
     /* before any widget is built: the start menu, popups and stacks read their animation
@@ -9478,6 +10005,8 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     apply_panel_frame(shell);
     win_fill_apply_settings(shell);
     g_signal_connect(shell->root_box, "size-allocate", G_CALLBACK(on_root_box_size_allocate), shell);
+    g_signal_connect_after(shell->root_box, "map", G_CALLBACK(on_root_box_map_blur), shell);
+    if (gtk_widget_get_mapped(shell->root_box)) on_root_box_map_blur(shell->root_box, shell);
     shell_apply_animation_css(shell);
     plugin_host_set_remove_handler(on_hosted_remove_requested, shell);
     shell_apply_layout(shell, shell->mode);

@@ -2,7 +2,7 @@
 # Build a .deb of Ultimate Shell, stamped for the distro you run this on.
 #   sh packaging/build-deb.sh             -> xfce4-ultimate-shell_0.5.0-1~noble_amd64.deb
 #   sh packaging/build-deb.sh forky       -> xfce4-ultimate-shell_0.5.0-1~forky_amd64.deb
-# Needs the build dependencies from README.md plus:  sudo apt install dpkg-dev
+# Needs the build dependencies from docs/BUILDING.md plus:  sudo apt install dpkg-dev
 #
 # Build it on the distro it is meant for. The panel ABI (4.18 vs 4.20) and the
 # libx11 / libxtst / libwnck sonames differ, so a .deb built on 24.04 must not be
@@ -47,6 +47,8 @@ DOC="$STAGE/usr/share/doc/$PKG"
 install -d "$DOC"
 install -m644 "$SRC/README.md"    "$DOC/README.md"
 install -m644 "$SRC/CHANGELOG.md" "$DOC/CHANGELOG.md"
+install -d "$DOC/docs"
+install -m644 "$SRC"/docs/*.md "$DOC/docs/"
 {
     echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
     echo "Upstream-Name: $PKG"
