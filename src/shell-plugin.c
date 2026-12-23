@@ -5718,6 +5718,11 @@ typedef struct {
     GtkWidget       *move_box;
     GtkWidget       *stack;                     /* column 4 pages */
     GtkWidget       *prop_frame, *prop_title, *prop_where, *layout_bar;
+    GtkWidget       *col4;            /* fades as one piece, see ssui_fade_begin */
+    gboolean         col4_seen;       /* drawn at least once: before that there is nothing to fade */
+    cairo_surface_t *fade_old;        /* what column 4 showed before the click */
+    gint64           fade_start;      /* frame time; 0: the new view was not on screen yet */
+    gdouble          fade_left;       /* 1 = only the old view, 0 = only the new one */
     GtkWidget       *expand_row, *pad_row;
     SsTargetKind     kind;
     ShellArrangement arr;
@@ -5756,9 +5761,58 @@ static void ssui_free(gpointer p) {
     SsUI *ui = p;
     if (!ui) return;
     if (g_ssui == ui) g_ssui = NULL;
+    g_clear_pointer(&ui->fade_old, cairo_surface_destroy);
     g_free(ui->sel_id);
     g_free(ui->sel_native);
     g_free(ui);
+}
+
+/* ---- Column 4 changes as one piece ----
+   It is a title and a placement box above a stack of pages, which come and go on their own. So the
+   old view is kept as a picture that fades out over the new one, already in its final place. */
+static gboolean on_ssui_fade_draw(GtkWidget *w, cairo_t *cr, SsUI *ui) {
+    (void)w;
+    ui->col4_seen = TRUE;
+    if (!ui->fade_old) return FALSE;
+    cairo_save(cr);
+    cairo_set_source_surface(cr, ui->fade_old, 0, 0);
+    cairo_paint_with_alpha(cr, ui->fade_left);
+    cairo_restore(cr);
+    return FALSE;
+}
+static gboolean ssui_fade_tick(GtkWidget *w, GdkFrameClock *clock, gpointer p) {
+    SsUI *ui = p;
+    const gint64 now = gdk_frame_clock_get_frame_time(clock);
+    if (ui->fade_start == 0) ui->fade_start = now;
+    const gint ms = shell_anim_ms(200);
+    const gdouble t = ms > 0 ? (now - ui->fade_start) / (ms * 1000.0) : 1.0;
+    ui->fade_left = t < 1.0 ? pow(1.0 - t, 3) : 0.0;                  /* ease out */
+    if (t >= 1.0) g_clear_pointer(&ui->fade_old, cairo_surface_destroy);
+    gtk_widget_queue_draw(w);
+    return ui->fade_old ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+}
+/* Call before anything in column 4 changes; once per click is enough, more do no harm. */
+static void ssui_fade_begin(SsUI *ui) {
+    GtkWidget *w = ui->col4;
+    if (!ui->col4_seen || !GTK_IS_WIDGET(w) || !gtk_widget_get_mapped(w) || shell_anim_ms(200) <= 0) return;
+    if (ui->fade_old && ui->fade_start == 0) return;                 /* taken a moment ago, same click */
+    const gint cw = gtk_widget_get_allocated_width(w), ch = gtk_widget_get_allocated_height(w);
+    cairo_surface_t *pic = gdk_window_create_similar_surface(gtk_widget_get_window(w), CAIRO_CONTENT_COLOR_ALPHA, cw, ch);
+    cairo_t *cr = cairo_create(pic);
+    GtkWidget *top = gtk_widget_get_toplevel(w);
+    gint x = 0, y = 0;
+    gtk_widget_translate_coordinates(w, top, 0, 0, &x, &y);
+    gtk_render_background(gtk_widget_get_style_context(top), cr, -x, -y,
+                          gtk_widget_get_allocated_width(top), gtk_widget_get_allocated_height(top));
+    gtk_widget_draw(w, cr);                                          /* with a fade still running on it */
+    cairo_destroy(cr);
+    const gboolean running = ui->fade_old != NULL;
+    g_clear_pointer(&ui->fade_old, cairo_surface_destroy);
+    ui->fade_old   = pic;
+    ui->fade_start = 0;
+    ui->fade_left  = 1.0;
+    if (!running) gtk_widget_add_tick_callback(w, ssui_fade_tick, ui, NULL);
+    gtk_widget_queue_draw(w);
 }
 
 /* Which settings page belongs to a built-in. NULL: it has none of its own. */
@@ -5843,6 +5897,7 @@ static void ssui_show_page(SsUI *ui, const gchar *name) {
     if (name == NULL) name = "noprops";
     GtkWidget *page = gtk_stack_get_child_by_name(GTK_STACK(ui->stack), name);
     if (page == NULL) return;
+    ssui_fade_begin(ui);
     gtk_stack_set_visible_child(GTK_STACK(ui->stack), page);
     /* the placement box above already names the item - don't title it twice */
     GtkWidget *hdr = g_object_get_data(G_OBJECT(page), "page-header");
@@ -5940,6 +5995,7 @@ static void ssui_update_props(SsUI *ui) {
 static void ssui_show_native(SsUI *ui, const gchar *module, const gchar *name);
 
 static void ssui_set_selection(SsUI *ui, const gchar *id) {
+    ssui_fade_begin(ui);
     if (ui->sel_id != id) {
         g_free(ui->sel_id);
         ui->sel_id = g_strdup(id);
@@ -6777,6 +6833,7 @@ static void ssui_show_native(SsUI *ui, const gchar *module, const gchar *name) {
 static void on_ssui_native_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
     (void)box;
     if (ui->updating || row == NULL) return;
+    ssui_fade_begin(ui);
     ui->updating = TRUE;
     gtk_list_box_unselect_all(GTK_LIST_BOX(ui->targets));
     if (GTK_IS_LIST_BOX(ui->extras)) gtk_list_box_unselect_all(GTK_LIST_BOX(ui->extras));
@@ -6832,6 +6889,7 @@ static void ssui_fill_natives(SsUI *ui) {
 
 static void on_ssui_target_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
     if (row == NULL || ui->updating) return;
+    ssui_fade_begin(ui);
     ui->updating = TRUE;
     if (GTK_IS_LIST_BOX(ui->natives)) gtk_list_box_unselect_all(GTK_LIST_BOX(ui->natives));
     if (GTK_IS_LIST_BOX(ui->targets) && GTK_LIST_BOX(ui->targets) != box)
@@ -7280,6 +7338,8 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
 
     /* column 4: placement properties above the page stack */
     GtkWidget *c4 = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    ui->col4 = c4;
+    g_signal_connect_after(c4, "draw", G_CALLBACK(on_ssui_fade_draw), ui);
     gtk_widget_set_hexpand(c4, TRUE);
 
     ui->prop_frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
@@ -8122,7 +8182,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     /* Four columns: targets, items, arrangement, then the page stack */
     GtkWidget *root_h = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     GtkWidget *stack = gtk_stack_new();
-    gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+    gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_NONE);   /* ssui_fade_begin does it */
     gtk_stack_set_hhomogeneous(GTK_STACK(stack), FALSE);
     gtk_widget_set_hexpand(stack, TRUE);
     SsUI *ssui = ssui_build(shell, stack, root_h);
