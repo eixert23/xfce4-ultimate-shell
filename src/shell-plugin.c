@@ -5960,8 +5960,16 @@ static void on_ssui_section_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *
     ui->updating = TRUE;
     for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++)
         if (GTK_LIST_BOX(ui->sect[sec]) != box) gtk_list_box_unselect_all(GTK_LIST_BOX(ui->sect[sec]));
+    /* mirror the choice in column 2 */
+    const gchar *id = g_object_get_data(G_OBJECT(row), "slot-id");
+    gtk_list_box_unselect_all(GTK_LIST_BOX(ui->items));
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->items));
+    for (GList *l = rows; l != NULL; l = l->next)
+        if (id != NULL && g_strcmp0(g_object_get_data(G_OBJECT(l->data), "slot-id"), id) == 0)
+            gtk_list_box_select_row(GTK_LIST_BOX(ui->items), GTK_LIST_BOX_ROW(l->data));
+    g_list_free(rows);
     ui->updating = FALSE;
-    ssui_set_selection(ui, g_object_get_data(G_OBJECT(row), "slot-id"));
+    ssui_set_selection(ui, id);
 }
 
 /* Read the three lists back into the model, store, apply. */
@@ -6597,15 +6605,15 @@ static void ssui_rebuild_items(SsUI *ui) {
     } else if (ui->kind == SS_TARGET_NATIVE) {
         note = _("Tick a plugin in the list on the left to offer it in a panel's items.");
     } else if (ui->kind == SS_TARGET_DOCK) {
-        struct { const gchar *lbl; gboolean on; GCallback cb; gboolean fixed; const gchar *page; } parts[] = {
+        struct { const gchar *lbl; gboolean on; GCallback cb; gboolean fixed; const gchar *page, *id; } parts[] = {
             { N_("Launchpad"),             ui->shell->dock_show_launchpad,
-              G_CALLBACK(on_dock_launchpad_toggled), FALSE, "start" },
+              G_CALLBACK(on_dock_launchpad_toggled), FALSE, "start", "dock-launchpad" },
             { N_("Docked Apps"),           TRUE,  NULL, TRUE,
-              (ui->shell->dock_style == 1) ? "dockappsu" : "dockapps" },
+              (ui->shell->dock_style == 1) ? "dockappsu" : "dockapps", "dock-apps" },
             { N_("Workspace View Button"), ui->shell->ws_view_enabled,
-              G_CALLBACK(on_dock_ws_view_toggled), FALSE, "wsview" },
+              G_CALLBACK(on_dock_ws_view_toggled), FALSE, "wsview", "dock-ws-view" },
             { N_("Trash"),                 ui->shell->dock_show_trash,
-              G_CALLBACK(on_dock_trash_toggled), FALSE, "noprops" },
+              G_CALLBACK(on_dock_trash_toggled), FALSE, "noprops", "dock-trash" },
         };
         for (gsize i = 0; i < G_N_ELEMENTS(parts); i++) {
             GtkWidget *chk = NULL;
@@ -6618,6 +6626,7 @@ static void ssui_rebuild_items(SsUI *ui) {
                 g_signal_connect(chk, "toggled", G_CALLBACK(on_ssui_dock_part_toggled), ui);
             }
             g_object_set_data(G_OBJECT(row), "page-id", (gpointer) parts[i].page);
+            g_object_set_data(G_OBJECT(row), "slot-id", (gpointer) parts[i].id);   /* the same item in column 3 */
             gtk_list_box_insert(GTK_LIST_BOX(ui->items), row, -1);
         }
         if (shell_dock_hosts_panel_widgets(ui->shell)) {
@@ -6845,6 +6854,15 @@ static void on_ssui_target_selected(GtkListBox *box, GtkListBoxRow *row, SsUI *u
         GtkListBoxRow *first = gtk_list_box_get_row_at_index(GTK_LIST_BOX(ui->items), 0);
         if (first) gtk_list_box_select_row(GTK_LIST_BOX(ui->items), first);
     }
+}
+
+/* "row-selected" stays silent when the row already is: a click on the dock or panel you are in must
+   still lead back from one of its items to its own page. */
+static void on_ssui_target_clicked(GtkListBox *box, GtkListBoxRow *row, SsUI *ui) {
+    const gchar *page = g_object_get_data(G_OBJECT(row), "target-page");
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "target-kind")) == SS_TARGET_ITEMS) return;   /* has no page */
+    if (ui->sel_id == NULL && g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(ui->stack)), page ? page : "noprops") == 0) return;
+    on_ssui_target_selected(box, row, ui);
 }
 
 static GtkWidget *ssui_target_row_full(const gchar *label, SsTargetKind kind, ShellArrangement arr,
@@ -7160,6 +7178,7 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
     ui->targets = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->targets), GTK_SELECTION_SINGLE);
     g_signal_connect(ui->targets, "row-selected", G_CALLBACK(on_ssui_target_selected), ui);
+    g_signal_connect(ui->targets, "row-activated", G_CALLBACK(on_ssui_target_clicked), ui);
     ssui_fill_targets(ui);
     gtk_box_pack_start(GTK_BOX(c1), ui->targets, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(c1), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
@@ -7179,6 +7198,7 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
     gtk_container_add(GTK_CONTAINER(ui->extras),
         ssui_target_row_full(_("About"), SS_TARGET_ABOUT, SHELL_ARR_WIN, "about", TRUE, TRUE));
     g_signal_connect(ui->extras, "row-selected", G_CALLBACK(on_ssui_target_selected), ui);
+    g_signal_connect(ui->extras, "row-activated", G_CALLBACK(on_ssui_target_clicked), ui);
     gtk_box_pack_start(GTK_BOX(c1), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(c1), ui->extras, FALSE, FALSE, 0);
     GtkWidget *col1 = ssui_column(_("Shell"), c1, 160);
@@ -7188,6 +7208,7 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
     ui->items = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->items), GTK_SELECTION_SINGLE);
     g_signal_connect(ui->items, "row-selected", G_CALLBACK(on_ssui_item_selected), ui);
+    g_signal_connect(ui->items, "row-activated", G_CALLBACK(on_ssui_item_selected), ui);
     ui->items_note = gtk_label_new(NULL);
     gtk_widget_set_no_show_all(ui->items_note, TRUE);
     gtk_label_set_line_wrap(GTK_LABEL(ui->items_note), TRUE);
@@ -7218,6 +7239,7 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
         ui->sect[sec] = gtk_list_box_new();
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->sect[sec]), GTK_SELECTION_SINGLE);
         g_signal_connect(ui->sect[sec], "row-selected", G_CALLBACK(on_ssui_section_selected), ui);
+        g_signal_connect(ui->sect[sec], "row-activated", G_CALLBACK(on_ssui_section_selected), ui);
         GtkWidget *fr = gtk_frame_new(NULL);
         GtkWidget *sw = ssui_scroll(ui->sect[sec]);
         gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 30);   /* one row */
