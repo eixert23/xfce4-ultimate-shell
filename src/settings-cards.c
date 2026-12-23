@@ -1,4 +1,5 @@
 #include "settings-cards.h"
+#include <math.h>
 
 typedef struct {
     gint       *value;
@@ -8,6 +9,7 @@ typedef struct {
     gpointer    data;
     GtkWidget  *readout;         /* slider: "24 px" */
     gchar      *unit;
+    gchar    *(*fmt)(gint value);
     guint       wait_id;
 } ScBind;
 
@@ -32,10 +34,11 @@ static void sc_ensure_css(void) {
         /* a faint tint of the text colour stands out on light and dark themes alike */
         ".sc-card { background-color: alpha(@theme_fg_color, 0.045); background-image: none;"
         "  border: 1px solid alpha(@theme_fg_color, 0.13); border-radius: 9px; }"
-        ".sc-card box, .sc-card .sc-row { background-color: transparent; background-image: none; }"
+        ".sc-card box, .sc-card list, .sc-card list row, .sc-card flowboxchild, .sc-card .sc-row { background-color: transparent; background-image: none; }"
         ".sc-row { padding: 7px 12px; min-height: 30px; border-top: 1px solid alpha(@theme_fg_color, 0.09); }"
         ".sc-row.sc-first { border-top-color: transparent; }"
         ".sc-card scale { padding: 0 11px; }"                   /* the row gives the room above and below */
+        ".sc-card flowboxchild { padding: 0; }"
         ".sc-title { font-weight: bold; }"
         ".sc-hint { font-size: smaller; opacity: 0.72; }"
         ".sc-value { opacity: 0.8; }", -1, NULL);
@@ -108,6 +111,7 @@ GtkWidget *sc_row(GtkWidget *card, const gchar *title, const gchar *hint, GtkWid
     gtk_box_pack_start(GTK_BOX(box), text, TRUE, TRUE, 0);
     if (control) {
         gtk_widget_set_valign(control, GTK_ALIGN_CENTER);
+        g_object_set_data(G_OBJECT(row), "sc-control", control);
         gtk_box_pack_end(GTK_BOX(box), control, FALSE, FALSE, 0);
         if (GTK_IS_SWITCH(control))                       /* the whole row is the target, not just the switch */
             g_signal_connect(row, "button-release-event", G_CALLBACK(on_sc_row_release), control);
@@ -141,12 +145,12 @@ static gboolean sc_slider_settled(gpointer p) {
     return G_SOURCE_REMOVE;
 }
 static void sc_slider_show(ScBind *b, gint v) {
-    gchar *t = g_strdup_printf("%d%s%s", v, b->unit[0] ? " " : "", b->unit);
+    gchar *t = b->fmt ? b->fmt(v) : g_strdup_printf("%d%s%s", v, b->unit[0] ? " " : "", b->unit);
     gtk_label_set_text(GTK_LABEL(b->readout), t);
     g_free(t);
 }
 static void on_sc_slider(GtkRange *r, ScBind *b) {
-    const gint v = (gint)(gtk_range_get_value(r) + 0.5);
+    const gint v = (gint)floor(gtk_range_get_value(r) + 0.5);
     sc_slider_show(b, v);
     if (*b->value == v) return;
     *b->value = v;
@@ -178,7 +182,35 @@ GtkWidget *sc_slider(GtkWidget *card, const gchar *title, const gchar *hint,
     gtk_box_pack_start(GTK_BOX(box), s, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), b->readout, FALSE, FALSE, 0);
     atk_object_set_name(gtk_widget_get_accessible(s), title);
-    return sc_row(card, title, hint, box);
+    GtkWidget *row = sc_row(card, title, hint, box);
+    g_object_set_data(G_OBJECT(row), "sc-bind", b);
+    g_object_set_data(G_OBJECT(row), "sc-scale", s);
+    return row;
+}
+
+void sc_slider_format(GtkWidget *row, gchar *(*fmt)(gint value)) {
+    ScBind *b = g_object_get_data(G_OBJECT(row), "sc-bind");
+    b->fmt = fmt;
+    sc_slider_show(b, (gint)floor(gtk_range_get_value(g_object_get_data(G_OBJECT(row), "sc-scale")) + 0.5));
+}
+
+GtkWidget *sc_wide(GtkWidget *card, GtkWidget *content) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(box), "sc-row");
+    gtk_box_pack_start(GTK_BOX(box), content, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(card), box, FALSE, FALSE, 0);
+    return box;
+}
+
+void sc_note(GtkWidget *page, const gchar *text) {
+    GtkWidget *l = gtk_label_new(text);
+    gtk_label_set_xalign(GTK_LABEL(l), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
+    gtk_label_set_width_chars(GTK_LABEL(l), 12);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 60);
+    gtk_style_context_add_class(gtk_widget_get_style_context(l), "sc-hint");
+    gtk_widget_set_margin_start(l, 4);
+    gtk_box_pack_start(GTK_BOX(page), l, FALSE, FALSE, 0);
 }
 
 static void on_sc_choice(GtkComboBox *c, ScBind *b) {
@@ -194,10 +226,11 @@ GtkWidget *sc_choice(GtkWidget *card, const gchar *title, const gchar *hint,
                      const gchar *const *names, const gint *values,
                      gint *value, ScAfter after, gpointer data) {
     GtkWidget *c = gtk_combo_box_text_new();
-    gint n = 0, at = 0;
+    gint n = 0, at = 0, best = G_MAXINT;
     for (; names[n]; n++) {
         gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), names[n]);
-        if ((values ? values[n] : n) == *value) at = n;
+        const gint d = ABS((values ? values[n] : n) - *value);
+        if (d < best) { best = d; at = n; }          /* an odd value from a file shows as its nearest */
     }
     gtk_combo_box_set_active(GTK_COMBO_BOX(c), at);
     sc_ignore_wheel(c);

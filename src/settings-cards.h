@@ -31,6 +31,11 @@ GtkWidget *sc_color(GtkWidget *card, const gchar *title, const gchar *hint,
                     gchar **field, const gchar *def, const GdkRGBA *shown, gboolean alpha,
                     ScAfter after, gpointer data);
 
+GtkWidget *sc_wide(GtkWidget *card, GtkWidget *content);          /* a row that is all control */
+void       sc_note(GtkWidget *page, const gchar *text);           /* small text under a card */
+/* Words instead of the number: "Theme" for -1. fmt returns a new string. */
+void       sc_slider_format(GtkWidget *row, gchar *(*fmt)(gint value));
+
 /* A wheel turn over a slider or a list must scroll the page, not change the setting. */
 void       sc_ignore_wheel(GtkWidget *w);
 

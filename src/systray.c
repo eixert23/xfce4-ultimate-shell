@@ -5,6 +5,7 @@
 #include <glib-unix.h>
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "i18n.h"
+#include "settings-cards.h"
 #include "systray.h"
 #include "notifications.h"
 #include <gtk/gtkx.h>
@@ -4043,44 +4044,21 @@ static void save_audio_props_to_xfconf(UltimateShell *sh) {
     xfconf_channel_set_string(sh->channel, "/plugins/ultimateshell/audio_persistent_players", sh->audio_persistent_players ? sh->audio_persistent_players : "");
 }
 
-static void on_pa_bool_toggled(GtkToggleButton *btn, UltimateShell *sh) {
-    const gchar *prop = g_object_get_data(G_OBJECT(btn), "pa-prop");
-    gboolean val = gtk_toggle_button_get_active(btn);
-    if (g_strcmp0(prop, "keys") == 0) sh->audio_key_shortcuts = val;
-    else if (g_strcmp0(prop, "rec") == 0) sh->audio_show_rec_ind = val;
-    else if (g_strcmp0(prop, "mpris_keys") == 0) sh->audio_mpris_keys = val;
-    else if (g_strcmp0(prop, "mpris_all") == 0) sh->audio_mpris_all = val;
-    else if (g_strcmp0(prop, "mpris_focus") == 0) sh->audio_mpris_focus = val;
-    save_audio_props_to_xfconf(sh);
-    if (g_systray && g_strcmp0(prop, "keys") == 0) pa_update_key_grabs(g_systray);
-    if (g_systray && g_strcmp0(prop, "rec") == 0) update_network_and_audio(g_systray);
+static void ap_set_max_volume(gint max);
+static void after_pa_save(gpointer p) { save_audio_props_to_xfconf(p); }
+static void after_pa_keys(gpointer p) {
+    save_audio_props_to_xfconf(p);
+    if (g_systray) pa_update_key_grabs(g_systray);
 }
-
-static void on_pa_mpris_switch_notify(GObject *sw, GParamSpec *ps, UltimateShell *sh) {
-    sh->audio_mpris_enabled = gtk_switch_get_active(GTK_SWITCH(sw));
-    save_audio_props_to_xfconf(sh);
+static void after_pa_rec(gpointer p) {
+    save_audio_props_to_xfconf(p);
+    if (g_systray) update_network_and_audio(g_systray);
 }
-
-static void on_pa_step_changed(GtkSpinButton *spin, UltimateShell *sh) {
-    sh->audio_vol_step = gtk_spin_button_get_value_as_int(spin);
-    save_audio_props_to_xfconf(sh);
-}
-
-static void ap_set_max_volume(gint max_volume);
-static void on_pa_max_vol_changed(GtkSpinButton *spin, UltimateShell *sh) {
-    sh->audio_max_vol = CLAMP(gtk_spin_button_get_value_as_int(spin), 100, 200);
-    if (g_systray && g_systray->vol_scale) {
-        gtk_range_set_range(GTK_RANGE(g_systray->vol_scale), 0.0, (gdouble)sh->audio_max_vol);
-    }
-    if (g_systray && g_systray->mic_scale) {
-        gtk_range_set_range(GTK_RANGE(g_systray->mic_scale), 0.0, (gdouble)sh->audio_max_vol);
-    }
+static void after_pa_max(gpointer p) {
+    UltimateShell *sh = p;
+    if (g_systray && g_systray->vol_scale) gtk_range_set_range(GTK_RANGE(g_systray->vol_scale), 0.0, (gdouble)sh->audio_max_vol);
+    if (g_systray && g_systray->mic_scale) gtk_range_set_range(GTK_RANGE(g_systray->mic_scale), 0.0, (gdouble)sh->audio_max_vol);
     ap_set_max_volume(sh->audio_max_vol);
-    save_audio_props_to_xfconf(sh);
-}
-
-static void on_pa_notif_changed(GtkComboBox *combo, UltimateShell *sh) {
-    sh->audio_notif_mode = gtk_combo_box_get_active(combo);
     save_audio_props_to_xfconf(sh);
 }
 
@@ -4157,29 +4135,25 @@ static void populate_known_players_listbox(GtkWidget *lb, UltimateShell *sh) {
 
         GtkWidget *row = gtk_list_box_row_new();
         GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-        gtk_widget_set_margin_start(hbox, 8);
-        gtk_widget_set_margin_end(hbox, 8);
-        gtk_widget_set_margin_top(hbox, 4);
-        gtk_widget_set_margin_bottom(hbox, 4);
+        gtk_style_context_add_class(gtk_widget_get_style_context(hbox), "sc-row");
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
 
         GtkWidget *img = gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
         GtkWidget *lbl = gtk_label_new(disp);
         gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
         g_free(disp_buf);
 
-        GtkWidget *chk_pers = gtk_check_button_new();
+        GtkWidget *chk_pers = gtk_check_button_new_with_label(_("Keep"));
         gboolean is_pers = is_token_in_semicolon_list(sh->audio_persistent_players, p);
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_pers), is_pers);
         g_object_set_data_full(G_OBJECT(chk_pers), "player-id", g_strdup(p), g_free);
         g_signal_connect(chk_pers, "toggled", G_CALLBACK(on_pa_player_persistent_toggled), sh);
-        gtk_widget_set_margin_end(chk_pers, 28);
 
-        GtkWidget *chk_ign = gtk_check_button_new();
+        GtkWidget *chk_ign = gtk_check_button_new_with_label(_("Ignore"));
         gboolean is_ig = is_token_in_semicolon_list(sh->audio_ignored_players, p);
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_ign), is_ig);
         g_object_set_data_full(G_OBJECT(chk_ign), "player-id", g_strdup(p), g_free);
         g_signal_connect(chk_ign, "toggled", G_CALLBACK(on_pa_player_ignored_toggled), sh);
-        gtk_widget_set_margin_end(chk_ign, 12);
 
         gtk_box_pack_start(GTK_BOX(hbox), img, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
@@ -4215,143 +4189,42 @@ static void on_pa_props_dialog_destroyed(GtkWidget *dlg, UltimateShell *shell) {
 }
 
 GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
-    GtkWidget *nb = gtk_notebook_new();
-    gtk_container_set_border_width(GTK_CONTAINER(nb), 10);
+    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    if (shell->audio_vol_step <= 0) shell->audio_vol_step = 5;
+    if (shell->audio_max_vol <= 0)  shell->audio_max_vol = 150;
 
-    /* --- TAB 1: GENERAL --- */
-    GtkWidget *vbox_gen = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_container_set_border_width(GTK_CONTAINER(vbox_gen), 14);
+    GtkWidget *c = sc_card(page, _("Volume"));
+    sc_slider(c, _("Step"), _("For the keys and the mouse wheel"), 1, 25, 1, "%", &shell->audio_vol_step, after_pa_save, shell);
+    sc_slider(c, _("Loudest"), _("Above 100 % the sound can get rough"), 100, 200, 5, "%", &shell->audio_max_vol, after_pa_max, shell);
+    sc_switch(c, _("Volume keys"), _("The shell handles the keys on the keyboard"), &shell->audio_key_shortcuts, after_pa_keys, shell);
+    const gchar *pop[] = { _("Sound and microphone"), _("Sound only"), _("Microphone only"), _("Never"), NULL };
+    sc_choice(c, _("Show changes"), _("A small pop-up with the new volume"), pop, NULL, &shell->audio_notif_mode, after_pa_save, shell);
+    sc_switch(c, _("Always show the microphone icon"), _("Off: only while an app is listening"), &shell->audio_show_rec_ind, after_pa_rec, shell);
 
-    GtkWidget *lbl_beh = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_beh), "<b>Behaviour</b>");
-    gtk_label_set_xalign(GTK_LABEL(lbl_beh), 0.0);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), lbl_beh, FALSE, FALSE, 0);
+    c = sc_card(page, _("Mixer"));
+    GtkWidget *e = gtk_entry_new();
+    gtk_entry_set_width_chars(GTK_ENTRY(e), 14);
+    gtk_entry_set_text(GTK_ENTRY(e), shell->audio_mixer_cmd ? shell->audio_mixer_cmd : "pavucontrol");
+    g_signal_connect(e, "changed", G_CALLBACK(on_pa_mixer_entry_changed), shell);
+    sc_row(c, _("Program"), NULL, e);
+    GtkWidget *run = gtk_button_new_with_label(_("Open"));
+    g_signal_connect(run, "clicked", G_CALLBACK(on_open_pavucontrol), g_systray);
+    sc_row(c, _("Audio mixer"), NULL, run);
 
-    GtkWidget *chk_keys = gtk_check_button_new_with_label(_("Enable keyboard shortcuts for volume control"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_keys), shell->audio_key_shortcuts);
-    g_object_set_data(G_OBJECT(chk_keys), "pa-prop", "keys");
-    g_signal_connect(chk_keys, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), chk_keys, FALSE, FALSE, 0);
-
-    GtkWidget *chk_rec = gtk_check_button_new_with_label(_("Always display the recording indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_rec), shell->audio_show_rec_ind);
-    g_object_set_data(G_OBJECT(chk_rec), "pa-prop", "rec");
-    g_signal_connect(chk_rec, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), chk_rec, FALSE, FALSE, 0);
-
-    GtkWidget *step_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(step_hbox), gtk_label_new(_("Volume step:")), FALSE, FALSE, 0);
-    GtkWidget *step_spin = gtk_spin_button_new_with_range(1, 25, 1);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(step_spin), shell->audio_vol_step > 0 ? shell->audio_vol_step : 5);
-    g_signal_connect(step_spin, "value-changed", G_CALLBACK(on_pa_step_changed), shell);
-    gtk_box_pack_start(GTK_BOX(step_hbox), step_spin, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), step_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *max_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(max_hbox), gtk_label_new(_("Maximum volume:")), FALSE, FALSE, 0);
-    GtkWidget *max_spin = gtk_spin_button_new_with_range(100, 200, 5);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(max_spin), shell->audio_max_vol > 0 ? shell->audio_max_vol : 150);
-    g_signal_connect(max_spin, "value-changed", G_CALLBACK(on_pa_max_vol_changed), shell);
-    gtk_box_pack_start(GTK_BOX(max_hbox), max_spin, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), max_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *notif_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(notif_hbox), gtk_label_new(_("Show volume notifications:")), FALSE, FALSE, 0);
-    GtkWidget *notif_combo = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("All"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("Output Only"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("Input Only"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(notif_combo), _("None"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(notif_combo), shell->audio_notif_mode);
-    g_signal_connect(notif_combo, "changed", G_CALLBACK(on_pa_notif_changed), shell);
-    gtk_box_pack_start(GTK_BOX(notif_hbox), notif_combo, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), notif_hbox, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox_gen), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
-    GtkWidget *lbl_snd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_snd), _("<b>Sound Settings</b>"));
-    gtk_label_set_xalign(GTK_LABEL(lbl_snd), 0.0);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), lbl_snd, FALSE, FALSE, 0);
-
-    GtkWidget *mix_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_pack_start(GTK_BOX(mix_hbox), gtk_label_new(_("Audio Mixer")), FALSE, FALSE, 0);
-    GtkWidget *mix_entry = gtk_entry_new();
-    gtk_entry_set_text(GTK_ENTRY(mix_entry), shell->audio_mixer_cmd ? shell->audio_mixer_cmd : "pavucontrol");
-    g_signal_connect(mix_entry, "changed", G_CALLBACK(on_pa_mixer_entry_changed), shell);
-    gtk_box_pack_start(GTK_BOX(mix_hbox), mix_entry, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), mix_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *run_mix_btn = gtk_button_new_with_label(_("Run Audio Mixer..."));
-    gtk_widget_set_halign(run_mix_btn, GTK_ALIGN_START);
-    g_signal_connect(run_mix_btn, "clicked", G_CALLBACK(on_open_pavucontrol), g_systray);
-    gtk_box_pack_start(GTK_BOX(vbox_gen), run_mix_btn, FALSE, FALSE, 4);
-
-    gtk_notebook_append_page(GTK_NOTEBOOK(nb), vbox_gen, gtk_label_new(_("General")));
-
-    /* --- TAB 2: MEDIA PLAYERS --- */
-    GtkWidget *vbox_mp = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_container_set_border_width(GTK_CONTAINER(vbox_mp), 14);
-
-    GtkWidget *mp_hdr_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *lbl_mp = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_mp), _("<b>Control Playback of Media Players</b>"));
-    gtk_label_set_xalign(GTK_LABEL(lbl_mp), 0.0);
-    GtkWidget *sw_mp = gtk_switch_new();
-    gtk_switch_set_active(GTK_SWITCH(sw_mp), shell->audio_mpris_enabled);
-    g_signal_connect(sw_mp, "notify::active", G_CALLBACK(on_pa_mpris_switch_notify), shell);
-    gtk_box_pack_start(GTK_BOX(mp_hdr_hbox), lbl_mp, TRUE, TRUE, 0);
-    gtk_box_pack_end(GTK_BOX(mp_hdr_hbox), sw_mp, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), mp_hdr_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *chk_mk = gtk_check_button_new_with_label(_("Enable multimedia keys for playback control"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_mk), shell->audio_mpris_keys);
-    g_object_set_data(G_OBJECT(chk_mk), "pa-prop", "mpris_keys");
-    g_signal_connect(chk_mk, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), chk_mk, FALSE, FALSE, 0);
-
-    GtkWidget *chk_ma = gtk_check_button_new_with_label(_("Send multimedia keys to all players"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_ma), shell->audio_mpris_all);
-    g_object_set_data(G_OBJECT(chk_ma), "pa-prop", "mpris_all");
-    g_signal_connect(chk_ma, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), chk_ma, FALSE, FALSE, 0);
-
-    GtkWidget *chk_mf = gtk_check_button_new_with_label(_("Enable experimental window focus support"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_mf), shell->audio_mpris_focus);
-    g_object_set_data(G_OBJECT(chk_mf), "pa-prop", "mpris_focus");
-    g_signal_connect(chk_mf, "toggled", G_CALLBACK(on_pa_bool_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), chk_mf, FALSE, FALSE, 0);
-
-    GtkWidget *lbl_kn = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_kn), _("<b>Known Media Players</b>"));
-    gtk_label_set_xalign(GTK_LABEL(lbl_kn), 0.0);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), lbl_kn, FALSE, FALSE, 4);
-
-    GtkWidget *col_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    gtk_box_pack_start(GTK_BOX(col_hdr), gtk_label_new(_("  Name")), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(col_hdr), gtk_label_new(_("Ignored ")), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(col_hdr), gtk_label_new(_("Persistent  ")), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), col_hdr, FALSE, FALSE, 0);
-
-    GtkWidget *kn_scroll = gtk_scrolled_window_new(NULL, NULL);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(kn_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_widget_set_size_request(kn_scroll, -1, 140);
+    c = sc_card(page, _("Media players"));
+    sc_switch(c, _("Show what is playing"), _("With play and skip buttons, in the sound panel"), &shell->audio_mpris_enabled, after_pa_save, shell);
     GtkWidget *kn_lb = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(kn_lb), GTK_SELECTION_NONE);
     g_object_set_data(G_OBJECT(kn_lb), "shell-ptr", shell);
-    populate_known_players_listbox(kn_lb, shell);
     if (g_known_players_lb) g_object_remove_weak_pointer(G_OBJECT(g_known_players_lb), (gpointer *)&g_known_players_lb);
     g_known_players_lb = kn_lb;
     g_object_add_weak_pointer(G_OBJECT(kn_lb), (gpointer *)&g_known_players_lb);
-    gtk_container_add(GTK_CONTAINER(kn_scroll), kn_lb);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), kn_scroll, TRUE, TRUE, 0);
-
-    GtkWidget *clr_btn = gtk_button_new_with_label(_("Clear Known Items"));
-    gtk_widget_set_halign(clr_btn, GTK_ALIGN_START);
-    g_signal_connect(clr_btn, "clicked", G_CALLBACK(on_pa_clear_known_clicked), kn_lb);
-    gtk_box_pack_start(GTK_BOX(vbox_mp), clr_btn, FALSE, FALSE, 0);
-
-    gtk_notebook_append_page(GTK_NOTEBOOK(nb), vbox_mp, gtk_label_new(_("Media Players")));
-
-    return nb;
+    populate_known_players_listbox(kn_lb, shell);
+    gtk_box_pack_start(GTK_BOX(c), kn_lb, FALSE, FALSE, 0);
+    GtkWidget *clr = gtk_button_new_with_label(_("Clear"));
+    g_signal_connect(clr, "clicked", G_CALLBACK(on_pa_clear_known_clicked), kn_lb);
+    sc_row(c, _("Known players"), _("Keep: stays listed when closed. Ignore: never shown"), clr);
+    return page;
 }
 
 void systray_open_audio_properties_dialog(UltimateShell *shell) {
@@ -4377,8 +4250,11 @@ void systray_open_audio_properties_dialog(UltimateShell *shell) {
     g_signal_connect(dlg, "destroy", G_CALLBACK(on_pa_props_dialog_destroyed), shell);
 
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
-    GtkWidget *nb = systray_build_audio_settings(shell);
-    gtk_box_pack_start(GTK_BOX(content), nb, TRUE, TRUE, 0);
+    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL), *page = systray_build_audio_settings(shell);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    g_object_set(page, "margin", 14, NULL);
+    gtk_container_add(GTK_CONTAINER(scroll), page);
+    gtk_box_pack_start(GTK_BOX(content), scroll, TRUE, TRUE, 0);
 
     gtk_widget_show_all(dlg);
 }
@@ -7943,8 +7819,9 @@ static void init_x11_xembed_tray_manager(SystrayWidget *tray) {
     }
 }
 
-static void on_item_show_toggled(GtkToggleButton *chk, TrayItem *item) {
-    item->is_hidden = !gtk_toggle_button_get_active(chk);
+static void on_item_show_switched(GtkSwitch *sw, GParamSpec *ps, TrayItem *item) {
+    (void)ps;
+    item->is_hidden = !gtk_switch_get_active(sw);
     save_tray_layout_to_xfconf(item->tray);
     relayout_tray_containers(item->tray);
 }
@@ -7986,9 +7863,12 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
         GtkWidget *note = gtk_label_new(_("Sound, Network, Power, Bluetooth and the microphone are in Quick Settings."));
         gtk_label_set_xalign(GTK_LABEL(note), 0.0);
         gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
-        gtk_style_context_add_class(gtk_widget_get_style_context(note), "dim-label");
-        gtk_widget_set_margin_start(note, 6); gtk_widget_set_margin_top(note, 4); gtk_widget_set_margin_bottom(note, 4);
-        gtk_container_add(GTK_CONTAINER(row), note);
+        gtk_style_context_add_class(gtk_widget_get_style_context(note), "sc-hint");
+        GtkWidget *nb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_style_context_add_class(gtk_widget_get_style_context(nb), "sc-row");
+        gtk_style_context_add_class(gtk_widget_get_style_context(nb), "sc-first");
+        gtk_box_pack_start(GTK_BOX(nb), note, TRUE, TRUE, 0);
+        gtk_container_add(GTK_CONTAINER(row), nb);
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
         gtk_container_add(GTK_CONTAINER(tray->settings_list_box), row);
     }
@@ -7996,15 +7876,18 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
         TrayItem *item = (TrayItem *)l->data;
         if (qs_is_member(tray, item)) continue;            /* managed in Quick Settings */
         GtkWidget *row = gtk_list_box_row_new();
-        GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_widget_set_margin_start(hbox, 6);
-        gtk_widget_set_margin_end(hbox, 6);
-        gtk_widget_set_margin_top(hbox, 4);
-        gtk_widget_set_margin_bottom(hbox, 4);
+        GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+        gtk_style_context_add_class(gtk_widget_get_style_context(hbox), "sc-row");
+        GList *above = gtk_container_get_children(GTK_CONTAINER(tray->settings_list_box));
+        if (!above) gtk_style_context_add_class(gtk_widget_get_style_context(hbox), "sc-first");
+        g_list_free(above);
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
 
         /* first line only, shortened with "…" (some apps put a whole help text in their title);
            the full text is the tooltip - it used to make the Settings window very wide */
         const gchar *full = item->display_name ? item->display_name : item->id;
+        if (full && g_str_has_prefix(item->id ? item->id : "", "builtin:"))      /* our own names start with an emoji */
+            while (*full && !g_unichar_isalnum(g_utf8_get_char(full))) full = g_utf8_next_char(full);
         gchar *first = g_strdup(full ? full : "");
         gchar *nl = strchr(first, '\n');
         if (nl) *nl = '\0';
@@ -8015,21 +7898,23 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
         gtk_label_set_width_chars(GTK_LABEL(lbl), 8);
         if (full && (strchr(full, '\n') || g_utf8_strlen(full, -1) > 24)) gtk_widget_set_tooltip_text(lbl, full);
 
-        GtkWidget *show_chk = gtk_check_button_new_with_label(_("Show on Panel"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_chk), !item->is_hidden);
-        if (item->is_xembed)
-            gtk_widget_set_tooltip_text(show_chk, _("Older tray icon: when hidden it waits in its place and ▲ shows it."));
-        g_signal_connect(show_chk, "toggled", G_CALLBACK(on_item_show_toggled), item);
+        GtkWidget *show_sw = gtk_switch_new();
+        gtk_widget_set_valign(show_sw, GTK_ALIGN_CENTER);
+        gtk_switch_set_active(GTK_SWITCH(show_sw), !item->is_hidden);
+        gtk_widget_set_tooltip_text(show_sw, !item->is_xembed ? _("Show on the panel") : _("Older tray icon: when hidden it waits in its place and ▲ shows it."));
+        g_signal_connect(show_sw, "notify::active", G_CALLBACK(on_item_show_switched), item);
 
-        GtkWidget *btn_left  = gtk_button_new_with_label("⬅");
-        GtkWidget *btn_right = gtk_button_new_with_label("➡");
+        GtkWidget *btn_left  = gtk_button_new_from_icon_name("go-previous-symbolic", GTK_ICON_SIZE_BUTTON);
+        gtk_widget_set_tooltip_text(btn_left, _("Move left"));
+        GtkWidget *btn_right = gtk_button_new_from_icon_name("go-next-symbolic", GTK_ICON_SIZE_BUTTON);
+        gtk_widget_set_tooltip_text(btn_right, _("Move right"));
         g_signal_connect(btn_left, "clicked", G_CALLBACK(on_item_move_left_clicked), item);
         g_signal_connect(btn_right, "clicked", G_CALLBACK(on_item_move_right_clicked), item);
 
         gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
         gtk_box_pack_end(GTK_BOX(hbox), btn_right, FALSE, FALSE, 0);
         gtk_box_pack_end(GTK_BOX(hbox), btn_left, FALSE, FALSE, 0);
-        gtk_box_pack_end(GTK_BOX(hbox), show_chk, FALSE, FALSE, 6);
+        gtk_box_pack_end(GTK_BOX(hbox), show_sw, FALSE, FALSE, 6);
 
         gtk_container_add(GTK_CONTAINER(row), hbox);
         gtk_container_add(GTK_CONTAINER(tray->settings_list_box), row);
@@ -8038,23 +7923,13 @@ static void rebuild_settings_list_ui(SystrayWidget *tray) {
 }
 
 void systray_populate_settings_box(UltimateShell *shell, GtkWidget *target_vbox) {
+    (void)shell;
     if (!g_systray) return;
-
-    GtkWidget *hdr = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hdr), _("<b>Arrange &amp; Show/Hide Status Icons:</b>"));
-    gtk_label_set_xalign(GTK_LABEL(hdr), 0.0);
-    gtk_box_pack_start(GTK_BOX(target_vbox), hdr, FALSE, FALSE, 0);
-
-    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_widget_set_size_request(scroll, -1, 380);
-
+    GtkWidget *card = sc_card(target_vbox, _("Order, and which icons show"));
     g_systray->settings_list_box = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(g_systray->settings_list_box), GTK_SELECTION_NONE);
     g_object_add_weak_pointer(G_OBJECT(g_systray->settings_list_box), (gpointer *)&g_systray->settings_list_box);
-    gtk_container_add(GTK_CONTAINER(scroll), g_systray->settings_list_box);
-    gtk_box_pack_start(GTK_BOX(target_vbox), scroll, TRUE, TRUE, 0);
-
+    gtk_box_pack_start(GTK_BOX(card), g_systray->settings_list_box, FALSE, FALSE, 0);
     rebuild_settings_list_ui(g_systray);
 }
 

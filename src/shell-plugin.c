@@ -63,14 +63,6 @@ void shell_set_badge_count(GtkWidget *badge_label, guint count) {
     }
 }
 
-static gchar *rgba_to_hex(const GdkRGBA *rgba) {
-    return g_strdup_printf("#%02X%02X%02X",
-        CLAMP((int)(rgba->red * 255.0 + 0.5), 0, 255),
-        CLAMP((int)(rgba->green * 255.0 + 0.5), 0, 255),
-        CLAMP((int)(rgba->blue * 255.0 + 0.5), 0, 255));
-}
-
-
 #define BLUR_POPUP_OPACITY 70      /* with the blur on: see-through enough to show it, */
 #define BLUR_CARD_OPACITY  40      /* solid enough to read on */
 #define BLUR_BAR_OPACITY   70      /* panel and dock */
@@ -1716,7 +1708,6 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
     g_free(pos_str);
 }
 
-
 /* GTK apps send their menus to the top bar through appmenu-gtk-module, loaded via the
    xsettings "Gtk/Modules" list. Add/remove ONLY our module so other modules the user has
    (e.g. canberra-gtk-module for sounds) are kept. */
@@ -1743,7 +1734,6 @@ static void notify_appmenu_missing_once(void) {
     g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
                   NULL, NULL, NULL, NULL);
 }
-
 
 /* Firefox / Thunderbird (and forks) have their own switch for the global menu:
    widget.gtk.global-menu.enabled. We set it in each profile's user.js inside a marked
@@ -1901,12 +1891,6 @@ static void apply_titlebar_buttons(UltimateShell *shell) {
 
     titlebar_set(xfwm, "/general/button_layout", left ? XFWM_LAYOUT_LEFT : XFWM_LAYOUT_RIGHT);
     titlebar_set(xset, "/Gtk/DecorationLayout",  left ? GTK_LAYOUT_LEFT  : GTK_LAYOUT_RIGHT);
-}
-
-static void on_titlebar_follow_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->titlebar_btn_side = gtk_toggle_button_get_active(b) ? 0 : 3;
-    shell_apply_layout(shell, shell->mode);   /* top-bar buttons follow too */
-    save_settings_to_xfconf(shell);
 }
 
 /* Move a panel widget into box at position pos (-1 = last), keeping it alive. */
@@ -2187,6 +2171,7 @@ static gboolean shell_slot_enabled(UltimateShell *shell, const gchar *id) {
     if (g_strcmp0(id, "ws-indicator") == 0)
         return workspace_indicator_should_show(shell);
     if (g_strcmp0(id, "ws-view")      == 0) return shell->ws_view_enabled;
+    if (g_strcmp0(id, "net-speed") == 0) return shell->net_speed_show;
     if (g_strcmp0(id, "show-desktop") == 0) return shell->show_desktop_enabled;
     if (g_strcmp0(id, "winck")        == 0) return shell->winck_enabled;
     return TRUE;
@@ -2860,38 +2845,6 @@ static gboolean on_deferred_session_logout(gpointer data) {
 }
 
 /* ---- Effects (General page) ---- */
-static void on_compositing_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    if (!xfconf_init(NULL)) return;
-    xfconf_channel_set_bool(xfconf_channel_get("xfwm4"), "/general/use_compositing", gtk_toggle_button_get_active(b));
-}
-static void anim_controls_sensitive(GtkWidget *any, UltimateShell *shell) {
-    GtkWidget *style_row = g_object_get_data(G_OBJECT(any), "style-row");
-    GtkWidget *speed_row = g_object_get_data(G_OBJECT(any), "speed-row");
-    if (style_row) gtk_widget_set_sensitive(style_row, shell->anim_mode != 0);
-    if (speed_row) gtk_widget_set_sensitive(speed_row, shell->anim_mode != 0);
-}
-static void on_anim_enabled_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->anim_mode = gtk_toggle_button_get_active(b) ? shell->anim_style : 0;
-    shell_apply_animation_css(shell);
-    save_settings_to_xfconf(shell);
-    anim_controls_sensitive(GTK_WIDGET(b), shell);
-}
-static void on_anim_style_changed(GtkComboBox *c, UltimateShell *shell) {
-    shell->anim_style = gtk_combo_box_get_active(c) == 1 ? 2 : 1;
-    if (shell->anim_mode != 0) shell->anim_mode = shell->anim_style;
-    shell_apply_animation_css(shell);
-    save_settings_to_xfconf(shell);
-}
-static gchar *on_anim_speed_format(GtkScale *s, gdouble v, gpointer d) {
-    gint p = (gint)v;
-    return g_strdup(p < 85 ? "Fast" : p > 130 ? "Slow" : "Normal");
-}
-static void on_anim_speed_changed(GtkRange *r, UltimateShell *shell) {
-    /* the slider runs fast → slow left to right */
-    shell->anim_speed = CLAMP((gint)gtk_range_get_value(r), 50, 200);
-    shell_apply_animation_css(shell);
-    save_settings_to_xfconf(shell);
-}
 
 static gint shell_layout_combo_index(UltimateShell *shell) {
     if (shell->mode != LAYOUT_MACOS) return 1;
@@ -2912,16 +2865,12 @@ static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *nam
     start_menu_toggle_from_key(shell);
     return TRUE;
 }
-static void on_ws_super_tab_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ws_view_super_tab = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    super_key_apply_settings(shell);
-}
 
 #define ULT_PROP_ROOT "/plugins/ultimateshell"
 static gboolean on_layout_combo_changed_suppressed = FALSE;
 static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar *body, const gchar *ok);
 static void settings_sync_memory_then_restart(UltimateShell *shell);
+static void bar_blur_changed(UltimateShell *shell);
 static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path);
 static gchar *shell_file_for(const gchar *name);
 static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell);
@@ -3018,11 +2967,6 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     g_timeout_add(150, on_deferred_session_logout, NULL);
 }
 
-
-
-
-
-
 /* one line under the style list: what the short name means */
 static const gchar *start_style_blurb(gint st) {
     static const gchar *b[START_STYLE_COUNT] = {
@@ -3036,8 +2980,6 @@ static const gchar *start_style_blurb(gint st) {
     };
     return _(b[CLAMP(st, 0, START_STYLE_COUNT - 1)]);
 }
-
-
 
 static void on_start_btn_label_changed(GtkEditable *ed, UltimateShell *shell) {
     g_free(shell->start_btn_label);
@@ -3053,99 +2995,21 @@ static void on_desktop_label_changed(GtkEditable *ed, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-static void on_clock_date_fmt_changed(GtkComboBox *c, UltimateShell *shell) {
-    shell->clock_date_fmt = CLAMP(gtk_combo_box_get_active(c), 0, 7);
-    GtkWidget *ce = g_object_get_data(G_OBJECT(c), "custom-entry");
-    if (ce) gtk_widget_set_sensitive(ce, shell->clock_date_fmt == 7);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 static void on_clock_date_custom_changed(GtkEditable *e, UltimateShell *shell) {
     g_free(shell->clock_date_custom);
     shell->clock_date_custom = g_strdup(gtk_entry_get_text(GTK_ENTRY(e)));
     if (shell->clock_date_fmt == 7) clock_widget_rebuild_style(shell);
     save_settings_to_xfconf(shell);
 }
-static void on_clock_spacing_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->clock_line_spacing = gtk_spin_button_get_value_as_int(s);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-static void on_clock_bool_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    const gchar *p = g_object_get_data(G_OBJECT(b), "clk-prop");
-    gboolean v = gtk_toggle_button_get_active(b);
-    if (g_strcmp0(p, "day") == 0) shell->clock_mac_show_day = v;
-    else if (g_strcmp0(p, "date") == 0) shell->clock_mac_show_date = v;
-    else if (g_strcmp0(p, "weeks") == 0) shell->cal_week_numbers = v;
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-
-static void on_net_speed_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->net_speed_show = gtk_toggle_button_get_active(b);
-    net_speed_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-
-
 
 static void on_start_clear_history_clicked(GtkButton *b, UltimateShell *shell) {
     start_menu_clear_usage_history();
     start_menu_rebuild_style(shell);
 }
 
-
-
-static void on_win_layout_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->win_layout = CLAMP(gtk_combo_box_get_active(combo), 0, 3);
-    shell_apply_layout(shell, shell->mode);
-    taskbar_update_icon_sizes(shell);
-    save_settings_to_xfconf(shell);
-}
-
 /* ---- Workspaces page ---- */
 static void on_ws_enabled_toggled(GtkToggleButton *b, UltimateShell *shell) {
     shell->ws_enabled = gtk_toggle_button_get_active(b);
-    workspace_indicator_apply_settings(shell); save_settings_to_xfconf(shell);
-}
-static void on_ws_style_changed(GtkComboBox *c, UltimateShell *shell) {
-    shell->ws_style = CLAMP(gtk_combo_box_get_active(c), 0, 2);
-    workspace_indicator_apply_settings(shell); save_settings_to_xfconf(shell);
-}
-static void on_ws_size_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->ws_size = gtk_spin_button_get_value_as_int(s);
-    workspace_indicator_apply_settings(shell); save_settings_to_xfconf(shell);
-}
-static void on_ws_count_spin(GtkSpinButton *s, UltimateShell *shell) {
-    workspace_indicator_set_count(gtk_spin_button_get_value_as_int(s));
-}
-static void on_ws_scroll_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ws_scroll = gtk_toggle_button_get_active(b); save_settings_to_xfconf(shell);
-}
-static void on_ws_wrap_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ws_wrap = gtk_toggle_button_get_active(b); save_settings_to_xfconf(shell);
-}
-static void on_ws_single_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ws_hide_single = gtk_toggle_button_get_active(b);
     workspace_indicator_apply_settings(shell); save_settings_to_xfconf(shell);
 }
 static void on_ws_names_clicked(GtkButton *b, gpointer d) {
@@ -3154,19 +3018,6 @@ static void on_ws_names_clicked(GtkButton *b, gpointer d) {
 static void on_ws_view_enabled_toggled(GtkToggleButton *b, UltimateShell *shell) {
     shell->ws_view_enabled = gtk_toggle_button_get_active(b);
     workspace_view_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-static void on_ws_view_hover_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ws_view_hover = gtk_toggle_button_get_active(b);
-    workspace_view_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-static void on_ws_view_live_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ws_view_live = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-}
-static void on_ws_view_delay_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->ws_view_delay_ms = CLAMP(gtk_spin_button_get_value_as_int(s), 100, 1500);
     save_settings_to_xfconf(shell);
 }
 
@@ -3218,121 +3069,6 @@ static void indicators_redraw(UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-
-
-static void on_ind_urgent_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->ind_urgent_pulse = gtk_toggle_button_get_active(btn);
-    indicators_redraw(shell);
-}
-
-/* Indicator colour rows: "field" points at the gchar* in UltimateShell, "" = default */
-static void on_ind_color_set(GtkColorButton *btn, UltimateShell *shell) {
-    gchar **field = g_object_get_data(G_OBJECT(btn), "field");
-    if (!field) return;
-    GdkRGBA c;
-    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(btn), &c);
-    g_free(*field);
-    *field = (c.alpha < 0.999) ? gdk_rgba_to_string(&c) : rgba_to_hex(&c);
-    GtkWidget *chk = g_object_get_data(G_OBJECT(btn), "default-chk");
-    if (GTK_IS_TOGGLE_BUTTON(chk)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), FALSE);
-    indicators_redraw(shell);
-}
-
-static void on_ind_default_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    GtkWidget *cb = g_object_get_data(G_OBJECT(btn), "color-btn");
-    gchar **field = cb ? g_object_get_data(G_OBJECT(cb), "field") : NULL;
-    if (!field) return;
-    if (gtk_toggle_button_get_active(btn)) {
-        g_free(*field);
-        *field = g_strdup("");
-    } else if (!*field || !(*field)[0]) {
-        GdkRGBA c;
-        gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(cb), &c);
-        g_free(*field);
-        *field = rgba_to_hex(&c);
-    }
-    gtk_widget_set_sensitive(cb, !gtk_toggle_button_get_active(btn));
-    indicators_redraw(shell);
-}
-
-static void add_ind_color_row(GtkWidget *box, const gchar *label, const gchar *def_label,
-                              gchar **field, const GdkRGBA *cur, UltimateShell *shell) {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *lbl = gtk_label_new(label);
-    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
-    gtk_widget_set_size_request(lbl, 150, -1);
-    GtkWidget *chk = gtk_check_button_new_with_label(def_label);
-    GtkWidget *cb = gtk_color_button_new_with_rgba(cur);
-    gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(cb), TRUE);
-    gboolean is_def = !(*field && (*field)[0]);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), is_def);
-    gtk_widget_set_sensitive(cb, !is_def);
-    g_object_set_data(G_OBJECT(cb), "field", field);
-    g_object_set_data(G_OBJECT(cb), "default-chk", chk);
-    g_object_set_data(G_OBJECT(chk), "color-btn", cb);
-    g_signal_connect(chk, "toggled", G_CALLBACK(on_ind_default_toggled), shell);
-    g_signal_connect(cb, "color-set", G_CALLBACK(on_ind_color_set), shell);
-    gtk_box_pack_start(GTK_BOX(row), lbl, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(row), chk, FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), cb, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
-}
-
-static void on_ind_style_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->ind_style = (TaskbarIndicatorStyle)gtk_combo_box_get_active(combo);
-    taskbar_update_icon_sizes(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_inactive_ind_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tb_show_inactive_ind = gtk_toggle_button_get_active(btn);
-    taskbar_update_icon_sizes(shell);
-    if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_thumbnails_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->show_thumbnails = gtk_toggle_button_get_active(btn);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tb_mid_click_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->tb_middle_click_close = (gtk_combo_box_get_active(combo) == 1);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tb_icon_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->tb_icon_size = gtk_spin_button_get_value_as_int(spin);
-    taskbar_update_icon_sizes(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tb_spacing_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->tb_icon_spacing = gtk_spin_button_get_value_as_int(spin);
-    taskbar_update_icon_sizes(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tb_padding_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->tb_icon_padding = gtk_spin_button_get_value_as_int(spin);
-    taskbar_update_icon_sizes(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_winck_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->winck_btn_size = gtk_spin_button_get_value_as_int(spin);
-    windowck_apply_settings(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_winck_pad_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->winck_btn_pad = gtk_spin_button_get_value_as_int(spin);
-    windowck_apply_settings(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-}
-
 static void ssui_refresh_dock_targets(UltimateShell *shell);
 static void dock_pages_rebuild(UltimateShell *shell);
 static void ssui_refresh_lists(UltimateShell *shell);
@@ -3349,7 +3085,6 @@ static void dock_pages_rebuild_later(UltimateShell *shell) {
     if (!g_dock_rebuild_id) g_dock_rebuild_id = g_idle_add(dock_pages_rebuild_idle, shell);
 }
 
-
 static void on_dock_trash_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->dock_show_trash = gtk_toggle_button_get_active(btn);
     dock_window_apply_settings(shell);
@@ -3360,21 +3095,6 @@ static void gm_apply_appearance(UltimateShell *shell) {
     global_menu_set_appearance(shell->gm_show_icon, shell->gm_icon_size, shell->gm_show_name,
                                shell->gm_name_weight, shell->gm_name_max);
     save_settings_to_xfconf(shell);
-}
-static void on_gm_show_icon_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->gm_show_icon = gtk_toggle_button_get_active(b); gm_apply_appearance(shell);
-}
-static void on_gm_show_name_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->gm_show_name = gtk_toggle_button_get_active(b); gm_apply_appearance(shell);
-}
-static void on_gm_icon_size_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->gm_icon_size = gtk_spin_button_get_value_as_int(s); gm_apply_appearance(shell);
-}
-static void on_gm_name_max_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->gm_name_max = gtk_spin_button_get_value_as_int(s); gm_apply_appearance(shell);
-}
-static void on_gm_name_weight_changed(GtkComboBox *c, UltimateShell *shell) {
-    shell->gm_name_weight = CLAMP(gtk_combo_box_get_active(c), 0, 2); gm_apply_appearance(shell);
 }
 
 static void start_cards_refill(UltimateShell *shell);
@@ -3393,184 +3113,14 @@ static void on_dock_ws_view_toggled(GtkToggleButton *btn, UltimateShell *shell) 
     save_settings_to_xfconf(shell);
 }
 
-/* Clock & Calendar Callbacks */
-static void on_cal_style_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->cal_style = (CalendarStyle)gtk_combo_box_get_active(combo);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_fmt_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->clock_format = (ClockFormatMode)gtk_combo_box_get_active(combo);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_24h_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->clock_24h = gtk_toggle_button_get_active(btn);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_sec_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->clock_show_seconds = gtk_toggle_button_get_active(btn);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_time_pt_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->clock_time_pt = gtk_spin_button_get_value_as_int(spin);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_date_pt_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->clock_date_pt = gtk_spin_button_get_value_as_int(spin);
-    clock_widget_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_time_weight_changed(GtkComboBox *combo, UltimateShell *shell) {
-    gint idx = gtk_combo_box_get_active(combo);
-    shell->clock_time_weight = (idx == 2) ? 700 : ((idx == 1) ? 500 : 400);
-    clock_widget_rebuild_style(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_clock_date_weight_changed(GtkComboBox *combo, UltimateShell *shell) {
-    gint idx = gtk_combo_box_get_active(combo);
-    shell->clock_date_weight = (idx == 2) ? 700 : ((idx == 1) ? 500 : 400);
-    clock_widget_rebuild_style(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-}
-
-/* System Tray & Audio Callbacks */
-static void on_tray_ibus_modern_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_ibus_modern = gtk_toggle_button_get_active(btn);
-    save_settings_to_xfconf(shell);
-    systray_ibus_apply_mode(shell, TRUE);
-}
-
-static void on_tray_hide_new_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_hide_new_default = gtk_toggle_button_get_active(btn);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_quick_settings_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->tray_quick_settings = gtk_toggle_button_get_active(b);
-    GtkWidget *bt = g_object_get_data(G_OBJECT(b), "qs-bt");
-    if (bt) gtk_widget_set_sensitive(bt, shell->tray_quick_settings);
-    save_settings_to_xfconf(shell);
-    systray_quick_settings_changed(shell);
-}
-
-static void on_tray_menu_primary_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_menu_is_primary = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_symbolic_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_request_symbolic = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_show_all_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_show_all = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_net_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_network = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_aud_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_audio = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_bat_always_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    if (shell->channel) {
-        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tray_battery_always_show",
-                                gtk_toggle_button_get_active(btn));
-    }
-    systray_apply_settings(shell);
-}
-
-static void on_tray_bat_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_battery = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_bt_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_bluetooth = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_rem_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_removable = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_clip_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_clipboard = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_shot_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->tray_enable_screenshot = gtk_toggle_button_get_active(btn);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_icon_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->tray_icon_size = gtk_spin_button_get_value_as_int(spin);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_tray_spacing_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->tray_icon_spacing = gtk_spin_button_get_value_as_int(spin);
-    systray_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-G_GNUC_UNUSED static void on_audio_step_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->audio_vol_step = gtk_spin_button_get_value_as_int(spin);
-    save_settings_to_xfconf(shell);
-}
-
 static void on_winck_enabled_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->winck_enabled = gtk_toggle_button_get_active(btn);
     shell_apply_layout(shell, shell->mode);
     save_settings_to_xfconf(shell);
 }
 
-static void on_winck_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->winck_pos = gtk_combo_box_get_active(combo);
-    shell_apply_layout(shell, shell->mode);
-    save_settings_to_xfconf(shell);
-}
-
 static void on_show_desktop_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->show_desktop_enabled = gtk_toggle_button_get_active(btn);
-    shell_apply_layout(shell, shell->mode);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_show_notif_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->show_notif_icon = gtk_toggle_button_get_active(btn);
     shell_apply_layout(shell, shell->mode);
     save_settings_to_xfconf(shell);
 }
@@ -3597,39 +3147,6 @@ static gboolean on_prefs_configure_event(GtkWidget *dlg, GdkEventConfigure *ev, 
         g_prefs_size_save_id = g_timeout_add(600, prefs_size_save_later, shell);
     }
     return FALSE;
-}
-
-static void add_spin_setting_row(GtkWidget *parent_vbox, const gchar *label_text,
-                                 gint min_val, gint max_val, gint step_val, gint cur_val,
-                                 GCallback cb, UltimateShell *shell) {
-    GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    /* "Dock Icon Size (24 – 64 px):" -> "Dock Icon Size:" with the range as a tooltip */
-    gchar *short_text = g_strdup(label_text);
-    gchar *paren = g_strrstr(short_text, " (");
-    gchar *range_tip = NULL;
-    if (paren && (strstr(paren, "–") || strstr(paren, " - ")) && g_str_has_suffix(paren, "):")) {
-        range_tip = g_strndup(paren + 2, strlen(paren) - 4);
-        strcpy(paren, ":");
-    }
-    GtkWidget *lbl = gtk_label_new(short_text);
-    if (range_tip) {
-        gchar *tip = g_strdup_printf(_("Range: %s"), range_tip);
-        gtk_widget_set_tooltip_text(lbl, tip);
-        g_free(tip);
-    }
-    g_free(short_text);
-    g_free(range_tip);
-    gtk_widget_set_halign(lbl, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
-
-    GtkWidget *spin = gtk_spin_button_new_with_range(min_val, max_val, step_val);
-    gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(spin), TRUE);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), CLAMP(cur_val, min_val, max_val));
-    gtk_widget_set_size_request(spin, 90, -1);
-    g_signal_connect(spin, "value-changed", cb, shell);
-    gtk_box_pack_end(GTK_BOX(hbox), spin, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(parent_vbox), hbox, FALSE, FALSE, 0);
 }
 
 /* Paint each settings page's scroll area with the shell background before its
@@ -3669,7 +3186,6 @@ static GtkWidget *wrap_tab_in_scrolled(GtkWidget *vbox) {
     }
     return scroll;
 }
-
 
 typedef void (*IconApplyFunc)(UltimateShell *shell, const gchar *new_val);
 
@@ -4008,13 +3524,6 @@ static void apply_dock_launchpad_icon_cb(UltimateShell *shell, const gchar *val)
     save_settings_to_xfconf(shell);
 }
 
-
-static void on_mac_apple_icon_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->mac_apple_icon_size = gtk_spin_button_get_value_as_int(spin);
-    start_menu_update_button_appearance(shell);
-    save_settings_to_xfconf(shell);
-}
-
 static GtkWidget *create_icon_picker_row(GtkWidget *parent_vbox,
                                          const gchar *label_text,
                                          const gchar *placeholder,
@@ -4107,15 +3616,6 @@ static void on_menu_restart_panel(GtkMenuItem *item, gpointer data) {
     settings_restart_panel();
 }
 
-/* Quick Settings look. The panel is built once per session, so the new look applies with a panel restart. */
-static void on_tray_qs_style_changed(GtkComboBox *combo, UltimateShell *shell) {
-    gint idx = gtk_combo_box_get_active(combo);
-    if (idx < 0 || idx > 3 || idx == shell->tray_qs_style) return;
-    shell->tray_qs_style = idx;
-    save_settings_to_xfconf(shell);
-    settings_restart_panel();
-}
-
 static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar *body, const gchar *ok) {
     GtkWidget *top = gtk_widget_get_toplevel(any);
     GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
@@ -4138,6 +3638,10 @@ static void on_reset_page_clicked(GtkButton *btn, UltimateShell *shell) {
             "_Reset")) { g_free(q); return; }
     g_free(q);
 
+    if (shell->bar_blur && g_strv_contains(prefixes, "bar_blur")) {   /* gives the dock its own opacity back */
+        shell->bar_blur = FALSE;
+        bar_blur_changed(shell);
+    }
     GHashTable *props = xfconf_channel_get_properties(shell->channel, ULT_PROP_ROOT);
     if (props) {
         GHashTableIter it;
@@ -4561,9 +4065,9 @@ static GList *shell_list_saved_names(void) {
 static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell) {
     on_layout_combo_changed_suppressed = TRUE;
     gtk_combo_box_text_remove_all(combo);
-    gtk_combo_box_text_append_text(combo, _("macOS Menu Bar + Bottom Dock Layout"));
-    gtk_combo_box_text_append_text(combo, _("Windows 11 / 10 / Plasma Taskbar Layout"));
-    gtk_combo_box_text_append_text(combo, _("GNOME Top Bar + Bottom Dock Layout"));
+    gtk_combo_box_text_append_text(combo, _("macOS: menu bar and dock"));
+    gtk_combo_box_text_append_text(combo, _("Windows: taskbar"));
+    gtk_combo_box_text_append_text(combo, _("GNOME: top bar and dock"));
 
     gchar *active_saved = (shell && shell->channel)
         ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "")
@@ -4744,7 +4248,6 @@ static void on_import_clicked(GtkButton *btn, UltimateShell *shell) {
     }
     g_object_unref(fc);
 }
-
 
 /* =========================================================================
  * Appearance overrides (General tab) + Shell themes
@@ -5097,126 +4600,18 @@ void shell_set_dark_mode(UltimateShell *shell, gboolean dark) {
     appearance_changed(shell);
 }
 
-/* ---- Colours: mode + palette (with transparency) ---- */
-static GtkWidget *g_color_combo = NULL;      /* holds the colour rows, for the swatch refresh */
-
-static void swatch_set(GtkWidget *row, const GdkRGBA *c) {
-    GtkWidget *cb = row ? g_object_get_data(G_OBJECT(row), "cb") : NULL;
-    if (GTK_IS_COLOR_CHOOSER(cb)) gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(cb), c);
-}
-
-/* Greyed-out / automatic colour boxes show what is really used, not stale values */
-static void refresh_color_swatches(UltimateShell *shell) {
-    if (!GTK_IS_WIDGET(g_color_combo)) return;
-    ShellPalette pl;
-    shell_palette_get(shell, &pl);
-    if (shell->color_mode != COLOR_CUSTOM) {
-        swatch_set(g_object_get_data(G_OBJECT(g_color_combo), "row-bg"), &pl.bg);
-        swatch_set(g_object_get_data(G_OBJECT(g_color_combo), "row-fg"), &pl.fg);
-    }
-    if (shell->color_mode == COLOR_FOLLOW_GTK)
-        swatch_set(g_object_get_data(G_OBJECT(g_color_combo), "row-ac"), &pl.accent);
-    if (!(shell->ui_hover_color && shell->ui_hover_color[0]))
-        swatch_set(g_object_get_data(G_OBJECT(g_color_combo), "row-hover"), &pl.hover);
-    if (!(shell->ui_border_color && shell->ui_border_color[0]))
-        swatch_set(g_object_get_data(G_OBJECT(g_color_combo), "row-border"), &pl.border);
-}
-
-static void colors_update_sensitivity(GtkWidget *combo, UltimateShell *shell) {
-    GtkWidget *bg = g_object_get_data(G_OBJECT(combo), "row-bg");
-    GtkWidget *fg = g_object_get_data(G_OBJECT(combo), "row-fg");
-    GtkWidget *ac = g_object_get_data(G_OBJECT(combo), "row-ac");
-    gboolean custom = (shell->color_mode == COLOR_CUSTOM);
-    if (bg) gtk_widget_set_sensitive(bg, custom);
-    if (fg) gtk_widget_set_sensitive(fg, custom);
-    if (ac) gtk_widget_set_sensitive(ac, shell->color_mode != COLOR_FOLLOW_GTK);
-    refresh_color_swatches(shell);
-}
-static void on_color_mode_changed(GtkComboBox *c, UltimateShell *shell) {
-    shell->color_mode = CLAMP(gtk_combo_box_get_active(c), 0, 3);
-    appearance_changed(shell);
-    colors_update_sensitivity(GTK_WIDGET(c), shell);
-}
-static void on_palette_color_set(GtkColorButton *btn, UltimateShell *shell) {
-    gchar **field = g_object_get_data(G_OBJECT(btn), "field");
-    if (!field) return;
-    GdkRGBA c;
-    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(btn), &c);
-    g_free(*field);
-    *field = (c.alpha < 0.999) ? gdk_rgba_to_string(&c) : rgba_to_hex(&c);
-    appearance_changed(shell);
-}
-static GtkWidget *add_palette_row(GtkWidget *box, const gchar *label, gchar **field, const gchar *fallback, UltimateShell *shell) {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GdkRGBA c;
-    if (!(*field && (*field)[0] && gdk_rgba_parse(&c, *field))) gdk_rgba_parse(&c, fallback);
-    GtkWidget *cb = gtk_color_button_new_with_rgba(&c);
-    gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(cb), TRUE);     /* transparency */
-    g_object_set_data(G_OBJECT(cb), "field", field);
-    g_signal_connect(cb, "color-set", G_CALLBACK(on_palette_color_set), shell);
-    g_object_set_data(G_OBJECT(row), "cb", cb);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(label), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), cb, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
-    return row;
-}
-/* the spin button of the settings row added last */
-static GtkWidget *last_row_spin(GtkWidget *vbox) {
-    GtkWidget *sp = NULL;
-    GList *rows = gtk_container_get_children(GTK_CONTAINER(vbox)), *end = g_list_last(rows);
-    GList *kids = (end && GTK_IS_CONTAINER(end->data)) ? gtk_container_get_children(GTK_CONTAINER(end->data)) : NULL;
-    for (GList *l = kids; l && !sp; l = l->next) if (GTK_IS_SPIN_BUTTON(l->data)) sp = l->data;
-    g_list_free(kids);
-    g_list_free(rows);
-    return sp;
-}
-static void on_bar_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->panel_opacity = gtk_spin_button_get_value_as_int(s);
-    appearance_changed(shell);
-}
-static void on_popup_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->start_opacity = gtk_spin_button_get_value_as_int(s);
-    appearance_changed(shell);
-}
-static void on_card_opacity_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->card_opacity = gtk_spin_button_get_value_as_int(s);
-    appearance_changed(shell);
-}
-
-/* The blur only shows through a background that lets it: ticking the box lowers the two
-   opacities if needed, clearing it puts back what they were. */
-static void on_popup_blur_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    GtkSpinButton *pop = g_object_get_data(G_OBJECT(b), "spin-pop"), *card = g_object_get_data(G_OBJECT(b), "spin-card");
-    shell->popup_blur = gtk_toggle_button_get_active(b);
-    gint np = shell->start_opacity, nc = shell->card_opacity;
-    if (shell->popup_blur) {
-        shell->blur_prev_pop  = np;
-        shell->blur_prev_card = nc;
-        np = MIN(np, BLUR_POPUP_OPACITY);
-        nc = MIN(nc, BLUR_CARD_OPACITY);
-    } else {
-        if (shell->blur_prev_pop > 0)  np = shell->blur_prev_pop;
-        if (shell->blur_prev_card > 0) nc = shell->blur_prev_card;
-        shell->blur_prev_pop = shell->blur_prev_card = 0;
-    }
-    if (GTK_IS_SPIN_BUTTON(pop))  gtk_spin_button_set_value(pop, np);
-    if (GTK_IS_SPIN_BUTTON(card)) gtk_spin_button_set_value(card, nc);
-    popup_blur_set_enabled(shell->popup_blur);
-    appearance_changed(shell);
-}
-
-/* ---- the same for the panel and the dock; each dock style has its own opacity ---- */
+/* ---- blur of the panel and the dock: switching it on lowers the opacity if needed, switching it
+   off puts back what it was; each dock style has its own opacity ---- */
 static gint blur_swap_opacity(gint now, gint *prev, gboolean on, gint most) {
     if (on) { *prev = now; return MIN(now, most); }
     const gint back = *prev > 0 ? *prev : now;
     *prev = 0;
     return back;
 }
-static void on_bar_blur_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    GtkSpinButton *sp = g_object_get_data(G_OBJECT(b), "spin-panel");
-    const gboolean on = gtk_toggle_button_get_active(b);
-    shell->bar_blur = on;
-    const gint np = blur_swap_opacity(shell->panel_opacity, &shell->bar_prev_panel, on, BLUR_BAR_OPACITY);
+/* shell->bar_blur has just been changed */
+static void bar_blur_changed(UltimateShell *shell) {
+    const gboolean on = shell->bar_blur;
+    shell->panel_opacity = blur_swap_opacity(shell->panel_opacity, &shell->bar_prev_panel, on, BLUR_BAR_OPACITY);
 
     gint *prev[2] = { &shell->bar_prev_dock, &shell->bar_prev_dock_u };
     for (gint st = 0; st < 2; st++) {
@@ -5228,8 +4623,6 @@ static void on_bar_blur_toggled(GtkToggleButton *b, UltimateShell *shell) {
             xfconf_channel_set_int(shell->channel, key, blur_swap_opacity(now, prev[st], on, BLUR_BAR_OPACITY));
         }
     }
-    if (GTK_IS_SPIN_BUTTON(sp)) gtk_spin_button_set_value(sp, np);
-    shell->panel_opacity = np;
     appearance_changed(shell);
     workspace_view_bar_invalidate();
     GtkWidget *top = gtk_widget_get_toplevel(shell->root_box);
@@ -5292,78 +4685,17 @@ static void on_root_box_map_blur(GtkWidget *root, UltimateShell *shell) {
     if (shell->bar_blur) workspace_view_bar_invalidate();
 }
 
+static void after_color_mode(gpointer p);
 static void on_ui_font_set(GtkFontButton *b, UltimateShell *shell) {
     g_free(shell->ui_font);
     shell->ui_font = gtk_font_chooser_get_font(GTK_FONT_CHOOSER(b));
-    appearance_changed(shell);
+    after_color_mode(shell);
 }
 static void on_ui_font_default(GtkButton *b, UltimateShell *shell) {
+    (void)b;
     g_free(shell->ui_font);
     shell->ui_font = g_strdup("");
-    GtkWidget *fb = g_object_get_data(G_OBJECT(b), "font-btn");
-    if (GTK_IS_FONT_BUTTON(fb)) gtk_font_chooser_set_font(GTK_FONT_CHOOSER(fb), "Sans 10");
-    appearance_changed(shell);
-}
-static void on_ui_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->ui_radius = gtk_spin_button_get_value_as_int(s);
-    appearance_changed(shell);
-}
-static void on_ui_btn_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->ui_btn_radius = gtk_spin_button_get_value_as_int(s);
-    appearance_changed(shell);
-}
-static void on_ui_border_w_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->ui_border_w = gtk_spin_button_get_value_as_int(s);
-    appearance_changed(shell);
-}
-static void on_ui_shadow_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ui_popup_shadow = gtk_toggle_button_get_active(b);
-    appearance_changed(shell);
-}
-/* colour buttons with a "default" tick box; "field" = gchar** in UltimateShell */
-static void on_ui_color_set(GtkColorButton *btn, UltimateShell *shell) {
-    gchar **field = g_object_get_data(G_OBJECT(btn), "field");
-    GdkRGBA c;
-    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(btn), &c);
-    g_free(*field);
-    *field = (c.alpha < 0.999) ? gdk_rgba_to_string(&c) : rgba_to_hex(&c);
-    GtkWidget *chk = g_object_get_data(G_OBJECT(btn), "default-chk");
-    if (GTK_IS_TOGGLE_BUTTON(chk)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), FALSE);
-    appearance_changed(shell);
-}
-static void on_ui_color_default(GtkToggleButton *chk, UltimateShell *shell) {
-    GtkWidget *cb = g_object_get_data(G_OBJECT(chk), "color-btn");
-    gchar **field = g_object_get_data(G_OBJECT(cb), "field");
-    if (gtk_toggle_button_get_active(chk)) { g_free(*field); *field = g_strdup(""); }
-    else if (!*field || !(*field)[0]) {
-        GdkRGBA c; gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(cb), &c);
-        g_free(*field); *field = rgba_to_hex(&c);
-    }
-    gtk_widget_set_sensitive(cb, !gtk_toggle_button_get_active(chk));
-    appearance_changed(shell);
-    refresh_color_swatches(shell);
-}
-static GtkWidget *add_ui_color_row(GtkWidget *box, const gchar *label, gchar **field, const gchar *fallback, UltimateShell *shell) {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GdkRGBA c;
-    if (!(*field && (*field)[0] && gdk_rgba_parse(&c, *field))) gdk_rgba_parse(&c, fallback);
-    GtkWidget *chk = gtk_check_button_new_with_label(_("Automatic"));
-    GtkWidget *cb = gtk_color_button_new_with_rgba(&c);
-    gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(cb), TRUE);
-    gboolean def = !(*field && (*field)[0]);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk), def);
-    gtk_widget_set_sensitive(cb, !def);
-    g_object_set_data(G_OBJECT(cb), "field", field);
-    g_object_set_data(G_OBJECT(cb), "default-chk", chk);
-    g_object_set_data(G_OBJECT(chk), "color-btn", cb);
-    g_signal_connect(cb, "color-set", G_CALLBACK(on_ui_color_set), shell);
-    g_signal_connect(chk, "toggled", G_CALLBACK(on_ui_color_default), shell);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(label), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), cb, FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), chk, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(row), "cb", cb);
-    return row;
+    after_color_mode(shell);
 }
 
 /* The panel window is a plain rectangle with its own background and edge line.
@@ -5582,56 +4914,6 @@ static void set_dock_shadow(gboolean on) {
         xfconf_channel_set_bool(wm, "/general/show_dock_shadow", on);
 }
 
-static void on_panel_frameless_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ui_panel_frameless = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    if (shell->ui_panel_frameless) {
-        apply_panel_frame(shell);
-    } else if (shell->channel) {                  /* back to the panel's normal (theme) background */
-        set_dock_shadow(TRUE);
-        const gchar *panels[] = { "/panels/panel-1/background-style", "/panels/panel-0/background-style" };
-        for (gsize i = 0; i < G_N_ELEMENTS(panels); i++)
-            if (xfconf_channel_has_property(shell->channel, panels[i])) xfconf_channel_set_uint(shell->channel, panels[i], 0);
-    }
-    panel_shadow_update(shell);
-}
-
-
-static void on_wm_fill_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->wm_fill_maximized = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    win_fill_apply_settings(shell);
-}
-
-static void on_panel_shadow_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->ui_panel_shadow = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    panel_shadow_update(shell);
-}
-
-static void on_topbar_height_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->mac_panel_size = gtk_spin_button_get_value_as_int(s);
-    save_settings_to_xfconf(shell);
-    if (shell->mode == LAYOUT_MACOS) sync_xfce_panel_edge_and_size(shell, TRUE);
-}
-static void on_taskbar_height_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->win_panel_size = gtk_spin_button_get_value_as_int(s);
-    save_settings_to_xfconf(shell);
-    if (shell->mode != LAYOUT_MACOS) sync_xfce_panel_edge_and_size(shell, FALSE);
-}
-static gchar *on_panel_length_format(GtkScale *scale, gdouble value, gpointer user_data) {
-    return g_strdup_printf("%.0f%%", value);
-}
-static void on_panel_length_changed(GtkRange *range, UltimateShell *shell) {
-    shell->panel_length[shell_arrangement(shell)] = CLAMP((gint)gtk_range_get_value(range), 10, 100);
-    save_settings_to_xfconf(shell);
-    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
-}
-static void on_win_panel_expand_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->win_panel_expand[shell_arrangement(shell)] = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
-}
 static void win_panel_update_defloat(UltimateShell *shell) {
     if (!shell || !shell->tracker || !shell->tracker->screen) return;
     gboolean want = FALSE;
@@ -5688,33 +4970,6 @@ static void on_win_panel_wnck_opened(WnckScreen *scr, WnckWindow *w, UltimateShe
 static void on_win_panel_wnck_screen(WnckScreen *scr, gpointer arg, UltimateShell *shell) {
     (void)scr; (void)arg;
     win_panel_schedule_defloat(shell);
-}
-static void on_win_panel_defloat_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->win_panel_defloat_max[shell_arrangement(shell)] = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    win_panel_update_defloat(shell);
-    panel_gap_update(shell);
-}
-static void on_win_panel_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->win_panel_pos = CLAMP(gtk_combo_box_get_active(combo), 0, 1);
-    save_settings_to_xfconf(shell);
-    if (shell->mode != LAYOUT_MACOS) {
-        sync_xfce_panel_edge_and_size(shell, FALSE);
-        shell_apply_appearance_css(shell);
-        if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
-    }
-}
-static void on_win_panel_edge_dist_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->win_panel_edge_dist[shell_arrangement(shell)] = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 64);
-    save_settings_to_xfconf(shell);
-    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
-    shell_apply_theme(shell);
-    panel_gap_update(shell);
-}
-static void on_win_panel_radius_spin(GtkSpinButton *s, UltimateShell *shell) {
-    shell->win_panel_radius[shell_arrangement(shell)] = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 24);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
 }
 
 /* ---- Shell themes: a key file with the look settings + GTK / icon theme ----
@@ -5988,15 +5243,17 @@ static gboolean theme_apply_default_for(UltimateShell *shell, gboolean dark) {
     g_key_file_free(kf);
     return TRUE;
 }
-static GtkWidget *g_theme_defaults_lbl = NULL;
+static GtkWidget *g_theme_def_lbl[2] = { NULL, NULL }, *g_theme_def_clear[2] = { NULL, NULL };   /* light, dark */
 static void theme_defaults_update(UltimateShell *shell) {
-    if (!GTK_IS_LABEL(g_theme_defaults_lbl) || !shell->channel) return;
-    gchar *dn = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_default_dark_name", "");
-    gchar *ln = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_default_light_name", "");
-    gchar *t = g_markup_printf_escaped(_("Dark mode toggle - Dark: <b>%s</b>   Light: <b>%s</b>"),
-                                       dn[0] ? dn : _("plain Dark colours"), ln[0] ? ln : _("plain Light colours"));
-    gtk_label_set_markup(GTK_LABEL(g_theme_defaults_lbl), t);
-    g_free(t); g_free(dn); g_free(ln);
+    if (!shell->channel) return;
+    for (gint dark = 0; dark < 2; dark++) {
+        if (!g_theme_def_lbl[dark]) continue;
+        gchar *n = xfconf_channel_get_string(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark_name"
+                                                                  : ULT_PROP_ROOT "/shell_theme_default_light_name", "");
+        gtk_label_set_text(GTK_LABEL(g_theme_def_lbl[dark]), n[0] ? n : _("Plain colours"));
+        if (g_theme_def_clear[dark]) gtk_widget_set_sensitive(g_theme_def_clear[dark], n[0] != '\0');
+        g_free(n);
+    }
 }
 static void theme_set_default(GtkButton *b, UltimateShell *shell, gboolean dark) {
     GtkComboBox *c = g_object_get_data(G_OBJECT(b), "theme-combo");
@@ -6012,13 +5269,11 @@ static void on_theme_default_dark_clicked(GtkButton *b, UltimateShell *shell) { 
 static void on_theme_default_light_clicked(GtkButton *b, UltimateShell *shell) { theme_set_default(b, shell, FALSE); }
 static void on_theme_default_clear_clicked(GtkButton *b, UltimateShell *shell) {
     if (!shell->channel) return;
-    const gchar *keys[] = { "/shell_theme_default_dark", "/shell_theme_default_light",
-                            "/shell_theme_default_dark_name", "/shell_theme_default_light_name" };
-    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
-        gchar *k = g_strconcat(ULT_PROP_ROOT, keys[i], NULL);
-        xfconf_channel_reset_property(shell->channel, k, FALSE);
-        g_free(k);
-    }
+    const gboolean dark = g_object_get_data(G_OBJECT(b), "dark") != NULL;
+    xfconf_channel_reset_property(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark"
+                                                       : ULT_PROP_ROOT "/shell_theme_default_light", FALSE);
+    xfconf_channel_reset_property(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark_name"
+                                                       : ULT_PROP_ROOT "/shell_theme_default_light_name", FALSE);
     theme_defaults_update(shell);
 }
 
@@ -6170,180 +5425,6 @@ static void on_settings_page_switched(GObject *stack, GParamSpec *ps, UltimateSh
 
 static void on_settings_closing(GtkDialog *dlg, gint resp, UltimateShell *shell) {
     theme_check_unsaved(GTK_WIDGET(dlg), shell);
-}
-
-static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
-    GtkWidget *hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Shell Theme</b>"));
-    gtk_widget_set_halign(hd, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
-
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *combo = gtk_combo_box_text_new();
-    gchar *cur = shell->channel ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", "") : g_strdup("");
-    theme_combo_fill(GTK_COMBO_BOX_TEXT(combo), cur);
-    g_free(cur);
-    gtk_box_pack_start(GTK_BOX(row), combo, TRUE, TRUE, 0);
-    {
-        GtkWidget *bt = gtk_button_new_with_label("Apply");
-        g_object_set_data(G_OBJECT(bt), "theme-combo", combo);
-        g_signal_connect(bt, "clicked", G_CALLBACK(on_theme_apply_clicked), shell);
-        gtk_box_pack_start(GTK_BOX(row), bt, FALSE, FALSE, 0);
-    }
-    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
-    {
-        GtkWidget *fb1 = gtk_flow_box_new();
-        gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb1), GTK_SELECTION_NONE);
-        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb1), 6);
-        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb1), 6);
-        struct { const gchar *label; GCallback cb; } btns[] = {
-            { "Save as…", G_CALLBACK(on_theme_save_clicked) },
-            { "Delete",   G_CALLBACK(on_theme_delete_clicked) },
-            { "Import…",  G_CALLBACK(on_theme_import_clicked) },
-            { "Export…",  G_CALLBACK(on_theme_export_clicked) },
-        };
-        for (guint i = 0; i < G_N_ELEMENTS(btns); i++) {
-            GtkWidget *bt = gtk_button_new_with_label(btns[i].label);
-            g_object_set_data(G_OBJECT(bt), "theme-combo", combo);
-            g_signal_connect(bt, "clicked", btns[i].cb, shell);
-            gtk_container_add(GTK_CONTAINER(fb1), bt);
-        }
-        gtk_box_pack_start(GTK_BOX(vbox), fb1, FALSE, FALSE, 0);
-    }
-    {
-        GtkWidget *row2 = gtk_flow_box_new();
-        gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(row2), GTK_SELECTION_NONE);
-        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(row2), 6);
-        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(row2), 6);
-        struct { const gchar *label, *tip; GCallback cb; } b2[] = {
-            { "Set as Default Dark Theme", "The Dark mode toggle in Quick Settings switches to the selected theme", G_CALLBACK(on_theme_default_dark_clicked) },
-            { "Set as Default Light Theme", "Turning Dark mode off switches to the selected theme", G_CALLBACK(on_theme_default_light_clicked) },
-            { "Clear Defaults", "The Dark mode toggle only switches the Light / Dark colours", G_CALLBACK(on_theme_default_clear_clicked) },
-        };
-        for (guint i = 0; i < G_N_ELEMENTS(b2); i++) {
-            GtkWidget *bt = gtk_button_new_with_label(b2[i].label);
-            gtk_widget_set_tooltip_text(bt, b2[i].tip);
-            g_object_set_data(G_OBJECT(bt), "theme-combo", combo);
-            g_signal_connect(bt, "clicked", b2[i].cb, shell);
-            gtk_container_add(GTK_CONTAINER(row2), bt);
-        }
-        gtk_box_pack_start(GTK_BOX(vbox), row2, FALSE, FALSE, 0);
-        g_theme_defaults_lbl = gtk_label_new(NULL);
-        gtk_label_set_xalign(GTK_LABEL(g_theme_defaults_lbl), 0.0);
-        gtk_label_set_ellipsize(GTK_LABEL(g_theme_defaults_lbl), PANGO_ELLIPSIZE_END);
-        g_signal_connect(g_theme_defaults_lbl, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_defaults_lbl);
-        gtk_box_pack_start(GTK_BOX(vbox), g_theme_defaults_lbl, FALSE, FALSE, 0);
-        theme_defaults_update(shell);
-    }
-    g_theme_combo = combo;
-    g_signal_connect(combo, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_combo);
-    g_theme_status = gtk_label_new(NULL);
-    gtk_label_set_xalign(GTK_LABEL(g_theme_status), 0.0);
-    g_signal_connect(g_theme_status, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_status);
-    gtk_box_pack_start(GTK_BOX(vbox), g_theme_status, FALSE, FALSE, 0);
-    theme_status_update(shell);
-    GtkWidget *tn = gtk_label_new(_("A theme holds the look only: colours, transparency, fonts, shapes, indicators, and the GTK, icon and title bar themes. Panel heights, layout and behaviour are not changed."));
-    gtk_label_set_line_wrap(GTK_LABEL(tn), TRUE);
-    gtk_label_set_xalign(GTK_LABEL(tn), 0.0);
-    gtk_style_context_add_class(gtk_widget_get_style_context(tn), "dim-label");
-    gtk_box_pack_start(GTK_BOX(vbox), tn, FALSE, FALSE, 0);
-
-    /* ---- Colours ---- */
-    gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), "<b>Colours</b>");
-    gtk_widget_set_halign(hd, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
-
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Colours:")), FALSE, FALSE, 0);
-    GtkWidget *cm = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(cm), _("Follow GTK theme"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(cm), _("Light"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(cm), _("Dark"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(cm), _("Custom"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(cm), CLAMP(shell->color_mode, 0, 3));
-    gtk_box_pack_end(GTK_BOX(row), cm, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
-    g_object_set_data(G_OBJECT(cm), "row-bg", add_palette_row(vbox, "Background:", &shell->custom_bg, "#F5F5F7", shell));
-    g_object_set_data(G_OBJECT(cm), "row-fg", add_palette_row(vbox, "Text:",       &shell->custom_fg, "#1D1D1F", shell));
-    g_object_set_data(G_OBJECT(cm), "row-ac", add_palette_row(vbox, "Accent:",     &shell->custom_accent, "#0A84FF", shell));
-    g_object_set_data(G_OBJECT(cm), "row-hover", add_ui_color_row(vbox, "Hover & highlight:", &shell->ui_hover_color, "#3894FF", shell));
-    g_object_set_data(G_OBJECT(cm), "row-border", add_ui_color_row(vbox, "Borders:", &shell->ui_border_color, "#888888", shell));
-    g_color_combo = cm;
-    g_signal_connect(cm, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_color_combo);
-    colors_update_sensitivity(cm, shell);
-    g_signal_connect(cm, "changed", G_CALLBACK(on_color_mode_changed), shell);
-    GtkWidget *cn = gtk_label_new(_("Follow GTK theme uses your GTK theme's colours. Light, Dark and Custom give the panel, dock, popups, menus and this window one palette. Every colour picker has a transparency slider."));
-    gtk_label_set_line_wrap(GTK_LABEL(cn), TRUE);
-    gtk_label_set_xalign(GTK_LABEL(cn), 0.0);
-    gtk_style_context_add_class(gtk_widget_get_style_context(cn), "dim-label");
-    gtk_box_pack_start(GTK_BOX(vbox), cn, FALSE, FALSE, 0);
-
-    /* ---- Popups & Menus ---- */
-    gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Popups &amp; Menus</b>"));
-    gtk_widget_set_halign(hd, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox, _("Opacity (popups, menus & Start Menu, 20 – 100 %):"), 20, 100, 5,
-                         shell->start_opacity > 0 ? shell->start_opacity : 95, G_CALLBACK(on_popup_opacity_spin), shell);
-    GtkWidget *sp_pop = last_row_spin(vbox);
-    add_spin_setting_row(vbox, _("Card opacity (cards inside popups & Start Menu, 20 – 100 %):"), 20, 100, 5,
-                         shell->card_opacity > 0 ? shell->card_opacity : 85, G_CALLBACK(on_card_opacity_spin), shell);
-    GtkWidget *sp_card = last_row_spin(vbox);
-    GtkWidget *bl = gtk_check_button_new_with_label(_("Blur behind popups and menus"));
-    gtk_widget_set_tooltip_text(bl, _("Needs the window manager's compositor. Lower the opacity to see more of the blur."));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(bl), shell->popup_blur);
-    g_object_set_data(G_OBJECT(bl), "spin-pop", sp_pop);
-    g_object_set_data(G_OBJECT(bl), "spin-card", sp_card);
-    g_signal_connect(bl, "toggled", G_CALLBACK(on_popup_blur_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), bl, FALSE, FALSE, 0);
-    add_spin_setting_row(vbox, _("Corner radius (-1 = theme default, 0 – 24 px):"), -1, 24, 1,
-                         shell->ui_radius, G_CALLBACK(on_ui_radius_spin), shell);
-    add_spin_setting_row(vbox, _("Border width (-1 = theme default, 0 – 4 px):"), -1, 4, 1,
-                         shell->ui_border_w, G_CALLBACK(on_ui_border_w_spin), shell);
-    GtkWidget *sh = gtk_check_button_new_with_label(_("Shadow under popups and menus"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sh), shell->ui_popup_shadow);
-    g_signal_connect(sh, "toggled", G_CALLBACK(on_ui_shadow_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), sh, FALSE, FALSE, 0);
-
-    /* ---- System Theme, Font & Panel Buttons ---- */
-    gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), _("<b>System Theme &amp; Panel Buttons</b>"));
-    gtk_widget_set_halign(hd, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
-
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("GTK theme:")), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), make_sys_theme_combo(0), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Icon theme:")), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), make_sys_theme_combo(1), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Window title bar style:")), FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), make_sys_theme_combo(2), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
-
-    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Shell font:")), FALSE, FALSE, 0);
-    GtkWidget *fb = gtk_font_button_new_with_font((shell->ui_font && shell->ui_font[0]) ? shell->ui_font : "Sans 10");
-    g_signal_connect(fb, "font-set", G_CALLBACK(on_ui_font_set), shell);
-    GtkWidget *fdef = gtk_button_new_with_label(_("Default"));
-    g_object_set_data(G_OBJECT(fdef), "font-btn", fb);
-    g_signal_connect(fdef, "clicked", G_CALLBACK(on_ui_font_default), shell);
-    gtk_box_pack_end(GTK_BOX(row), fb, FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(row), fdef, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox), row, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox, _("Panel button corner radius (-1 = theme default, 0 – 14 px):"), -1, 14, 1,
-                         shell->ui_btn_radius, G_CALLBACK(on_ui_btn_radius_spin), shell);
-
-
 }
 
 /* ---- Dock pages. "Dock" holds what both docks share; the page of the dock in use, and its
@@ -6553,6 +5634,7 @@ static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
     dock_reset_button(page, _("Reset This Dock"), G_CALLBACK(on_dock_reset_clicked), shell);
 }
 
+static void middle_click_row(GtkWidget *c, UltimateShell *shell);
 static void dock_fill_icons(GtkWidget *page, UltimateShell *shell) {
     const gboolean ubu = shell->dock_style == 1;
     GtkWidget *c = sc_card(page, _("Icons"));
@@ -6561,7 +5643,7 @@ static void dock_fill_icons(GtkWidget *page, UltimateShell *shell) {
     sc_slider(c, _("Space around icons"), _("Makes the dock thicker"), 0, 20, 1, "px",
               &shell->dock_pad_v, after_dock_space, shell);
 
-    c = sc_card(page, _("Under the pointer"));
+    c = sc_card(page, _("Mouse"));
     if (!ubu) {
         sc_switch(c, _("Magnify"), NULL, &shell->dock_magnify, after_dock_refill, shell);
         if (shell->dock_magnify)
@@ -6570,6 +5652,7 @@ static void dock_fill_icons(GtkWidget *page, UltimateShell *shell) {
     sc_switch(c, _("App name"), NULL, &shell->dock_show_tooltips, after_dock_draw, shell);
     if (ubu)
         sc_switch(c, _("Window previews"), NULL, &shell->show_thumbnails, after_dock_save, shell);
+    middle_click_row(c, shell);
 }
 
 static void dock_pages_rebuild(UltimateShell *shell) {
@@ -6598,50 +5681,6 @@ static void dock_pages_init(GtkWidget *common, GtkWidget *mac, GtkWidget *ubu,
     dock_pages_rebuild(shell);
 }
 
-/* Panel-wide looks: pulled out of General, they belong to the Panel group. */
-static void build_panel_appearance(GtkWidget *vbox, UltimateShell *shell) {
-    GtkWidget *hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Appearance &amp; Window Behaviour</b>"));
-    gtk_widget_set_halign(hd, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox, _("Panel opacity (10 – 100 %):"), 10, 100, 5,
-                         CLAMP(shell->panel_opacity, 10, 100), G_CALLBACK(on_bar_opacity_spin), shell);
-    GtkWidget *sp_bar = last_row_spin(vbox);
-    GtkWidget *bbl = gtk_check_button_new_with_label(_("Blur behind panel and dock"));
-    gtk_widget_set_tooltip_text(bbl, _("Blurs the wallpaper, and the window under a dock that slides in. Needs the window manager's compositor. "
-                                       "Lower the panel and dock opacity to see more of it."));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(bbl), shell->bar_blur);
-    g_object_set_data(G_OBJECT(bbl), "spin-panel", sp_bar);
-    g_signal_connect(bbl, "toggled", G_CALLBACK(on_bar_blur_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), bbl, FALSE, FALSE, 0);
-    GtkWidget *fl = gtk_check_button_new_with_label(_("Hide the panel's own frame (removes the edge line, needed for rounded corners)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(fl), shell->ui_panel_frameless);
-    g_signal_connect(fl, "toggled", G_CALLBACK(on_panel_frameless_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), fl, FALSE, FALSE, 0);
-    GtkWidget *psh = gtk_check_button_new_with_label(_("Shadow under the panel (needs the compositor)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(psh), shell->ui_panel_shadow);
-    g_signal_connect(psh, "toggled", G_CALLBACK(on_panel_shadow_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), psh, FALSE, FALSE, 0);
-    GtkWidget *wfill = gtk_check_button_new_with_label(_("Let maximized windows fill the screen (terminals no longer stop short of the panel)"));
-    gtk_widget_set_tooltip_text(wfill, _("Terminals ask to be sized in whole text rows, which leaves a gap when maximized. "
-                                       "The shell lifts that, so they fill the space; the rest becomes a few pixels of padding."));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wfill), shell->wm_fill_maximized);
-    g_signal_connect(wfill, "toggled", G_CALLBACK(on_wm_fill_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox), wfill, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    hd = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hd), _("<b>Size &amp; Length</b>"));
-    gtk_widget_set_halign(hd, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox), hd, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox, _("Top bar height, macOS layout (22 – 48 px):"), 22, 48, 1,
-                         shell->mac_panel_size, G_CALLBACK(on_topbar_height_spin), shell);
-    add_spin_setting_row(vbox, _("Taskbar height, Windows layout (32 – 64 px):"), 32, 64, 1,
-                         shell->win_panel_size, G_CALLBACK(on_taskbar_height_spin), shell);
-}
-
 /* ---- Page builder ---- */
 /* =========================================================================
  * Shell Settings - four columns
@@ -6667,7 +5706,7 @@ typedef struct {
     GtkWidget       *targets;                   /* column 1, top */
     GtkWidget       *natives;                   /* column 1, scrolling list */
     GtkWidget       *extras;                    /* column 1, pinned to the bottom */
-    GtkWidget       *native_title, *native_sub, *native_cfg, *native_add, *native_rm, *native_icon_spin, *native_pad_spin;
+    GtkWidget       *native_title, *native_sub, *native_cfg, *native_add, *native_rm, *native_box;
     gchar           *sel_native;
     GtkWidget       *items;                     /* column 2 */
     GtkWidget       *items_note;
@@ -6679,7 +5718,7 @@ typedef struct {
     GtkWidget       *move_box;
     GtkWidget       *stack;                     /* column 4 pages */
     GtkWidget       *prop_frame, *prop_title, *prop_where, *layout_bar;
-    GtkWidget       *expand_chk, *pad_spin;
+    GtkWidget       *expand_row, *pad_row;
     SsTargetKind     kind;
     ShellArrangement arr;
     gchar           *sel_id;                    /* slot shown in column 4 */
@@ -6728,6 +5767,7 @@ static const gchar *ssui_page_for_slot_m(UltimateShell *shell, const gchar *id) 
     if (g_strcmp0(id, "start") == 0)
         return (shell != NULL && shell->mode == LAYOUT_MACOS) ? "applemenu" : "start";
     if (g_strcmp0(id, "clock")         == 0) return "clock";
+    if (g_strcmp0(id, "net-speed")     == 0) return "netspeed";
     if (g_strcmp0(id, "systray")       == 0) return "tray";
     if (g_strcmp0(id, "notifications") == 0) return "notif";
     if (g_strcmp0(id, "taskbar")       == 0) return "taskbar";
@@ -6775,17 +5815,25 @@ static const gchar *ssui_slot_label(UltimateShell *shell, const ShellSlot *slot)
 
 /* Items whose widget is built only when a setting says so: the tick in column 2
    drives that setting as well as the arrangement. */
+static void cards_refill_netspeed(UltimateShell *shell);
 static void ssui_feature_sync(GtkToggleButton *chk, const gchar *id, UltimateShell *shell) {
     if (id == NULL || shell == NULL) return;
     if      (g_strcmp0(id, "ws-indicator") == 0) on_ws_enabled_toggled(chk, shell);
     else if (g_strcmp0(id, "ws-view")      == 0) on_ws_view_enabled_toggled(chk, shell);
     else if (g_strcmp0(id, "show-desktop") == 0) on_show_desktop_toggled(chk, shell);
     else if (g_strcmp0(id, "winck")        == 0) on_winck_enabled_toggled(chk, shell);
+    else if (g_strcmp0(id, "net-speed")    == 0) {
+        shell->net_speed_show = gtk_toggle_button_get_active(chk);
+        net_speed_apply_settings(shell);
+        save_settings_to_xfconf(shell);
+        cards_refill_netspeed(shell);
+    }
 }
 
 static gboolean ssui_feature_on(UltimateShell *shell, const gchar *id, gboolean *has_feature) {
     gboolean known = (g_strcmp0(id, "ws-indicator") == 0 || g_strcmp0(id, "ws-view") == 0 ||
-                      g_strcmp0(id, "show-desktop") == 0 || g_strcmp0(id, "winck") == 0);
+                      g_strcmp0(id, "show-desktop") == 0 || g_strcmp0(id, "winck") == 0 ||
+                      g_strcmp0(id, "net-speed") == 0);
     if (has_feature) *has_feature = known;
     return shell_slot_enabled(shell, id);
 }
@@ -6843,6 +5891,9 @@ static gint ssui_selected_section(SsUI *ui, GtkListBoxRow **out_row) {
     return -1;
 }
 
+static gboolean g_prop_expand = FALSE;       /* of the item selected in the panel */
+static gint     g_prop_pad = 0;
+
 static void ssui_update_props(SsUI *ui) {
     GtkListBoxRow *row = NULL;
     gint sec = ssui_selected_section(ui, &row);
@@ -6850,33 +5901,36 @@ static void ssui_update_props(SsUI *ui) {
 
     const gchar *title = slot ? ssui_slot_label(ui->shell, slot)
                        : (ui->sel_id && g_str_has_prefix(ui->sel_id, SHELL_NATIVE_PREFIX))
-                         ? ssui_native_label(ui->sel_id + strlen(SHELL_NATIVE_PREFIX))
-                         : _("Nothing selected");
+                         ? ssui_native_label(ui->sel_id + strlen(SHELL_NATIVE_PREFIX)) : "";
     gtk_label_set_text(GTK_LABEL(ui->prop_title), title);
-    if (sec >= 0 && row != NULL) {
+    const gboolean placed = sec >= 0 && row != NULL;
+    if (placed) {
         const gchar *where = (sec == SHELL_SEC_LEFT)   ? _("Left section")
                            : (sec == SHELL_SEC_CENTER) ? _("Centre section")
                                                        : _("Right section");
         gchar *t = g_strdup_printf(_("%s, position %d"), where, gtk_list_box_row_get_index(row) + 1);
         gtk_label_set_text(GTK_LABEL(ui->prop_where), t);
         g_free(t);
-        ui->updating = TRUE;
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->expand_chk),
-            GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-expand")) != 0);
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->pad_spin),
-            GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-pad")));
-        ui->updating = FALSE;
-        gtk_widget_set_sensitive(ui->expand_chk, TRUE);
-        gtk_widget_set_sensitive(ui->pad_spin, TRUE);
-        gtk_widget_set_sensitive(ui->move_box, TRUE);
+        /* the values first: the controls then find nothing new to store */
+        g_prop_expand = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-expand")) != 0;
+        g_prop_pad    = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "slot-pad"));
+        gtk_switch_set_active(GTK_SWITCH(g_object_get_data(G_OBJECT(ui->expand_row), "sc-control")), g_prop_expand);
+        gtk_range_set_value(GTK_RANGE(g_object_get_data(G_OBJECT(ui->pad_row), "sc-scale")), g_prop_pad);
     } else {
-        gtk_label_set_text(GTK_LABEL(ui->prop_where),
-            slot ? _("Not placed in this panel") : "");
-        gtk_widget_set_sensitive(ui->expand_chk, FALSE);
-        gtk_widget_set_sensitive(ui->pad_spin, FALSE);
-        gtk_widget_set_sensitive(ui->move_box, FALSE);
+        gboolean there = FALSE;
+        for (gint k = 0; k < SHELL_SEC_COUNT && !there; k++) {
+            GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->sect[k]));
+            for (GList *l = rows; l && !there; l = l->next)
+                there = g_strcmp0(g_object_get_data(G_OBJECT(l->data), "slot-id"), ui->sel_id) == 0;
+            g_list_free(rows);
+        }
+        gtk_label_set_text(GTK_LABEL(ui->prop_where), there ? _("Click it under Arrangement to change its place")
+                                                            : _("Not placed in this panel"));
     }
-    gtk_widget_set_visible(ui->prop_frame, ui->kind == SS_TARGET_PANEL);
+    gtk_widget_set_visible(ui->expand_row, placed);
+    gtk_widget_set_visible(ui->pad_row, placed);
+    gtk_widget_set_sensitive(ui->move_box, placed);
+    gtk_widget_set_visible(ui->prop_frame, ui->kind == SS_TARGET_PANEL && ui->sel_id != NULL);
     if (GTK_IS_WIDGET(ui->layout_bar)) {
         ssui_show_children(ui->layout_bar);
         gtk_widget_set_visible(ui->layout_bar, ui->kind == SS_TARGET_PANEL);
@@ -7032,21 +6086,12 @@ static void on_ssui_move_right (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui,
 static void on_ssui_move_up    (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui,  0, -1); }
 static void on_ssui_move_down  (GtkButton *b, SsUI *ui) { (void)b; ssui_move(ui,  0, +1); }
 
-static void on_ssui_expand_toggled(GtkToggleButton *t, SsUI *ui) {
-    if (ui->updating) return;
+static void after_prop(gpointer p) {
+    SsUI *ui = p;
     GtkListBoxRow *row = NULL;
     if (ssui_selected_section(ui, &row) < 0 || row == NULL) return;
-    g_object_set_data(G_OBJECT(row), "slot-expand",
-                      GINT_TO_POINTER(gtk_toggle_button_get_active(t) ? 1 : 0));
-    ssui_commit(ui);
-}
-
-static void on_ssui_pad_changed(GtkSpinButton *s, SsUI *ui) {
-    if (ui->updating) return;
-    GtkListBoxRow *row = NULL;
-    if (ssui_selected_section(ui, &row) < 0 || row == NULL) return;
-    g_object_set_data(G_OBJECT(row), "slot-pad",
-                      GINT_TO_POINTER(gtk_spin_button_get_value_as_int(s)));
+    g_object_set_data(G_OBJECT(row), "slot-expand", GINT_TO_POINTER(g_prop_expand ? 1 : 0));
+    g_object_set_data(G_OBJECT(row), "slot-pad", GINT_TO_POINTER(g_prop_pad));
     ssui_commit(ui);
 }
 
@@ -7365,24 +6410,20 @@ static void on_ssui_native_rm_clicked(GtkButton *b, SsUI *ui) {
     ssui_show_native(ui, ui->sel_native, ssui_native_label(ui->sel_native));
 }
 
-static void on_ssui_native_icon_changed(GtkSpinButton *s, SsUI *ui) {
-    if (!ui || ui->updating || !ui->shell || !ui->shell->channel || !ui->sel_native) return;
-    gint v = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 64);
-    gchar *prop = shell_native_prop("native_icon_sz", ui->sel_native);
-    xfconf_channel_set_int(ui->shell->channel, prop, v);
+static gchar *g_native_mod = NULL;           /* the plugin whose sizes are on screen */
+static gint   g_native_icon = 0, g_native_pad = 0;
+static gchar *fmt_or_auto(gint v) { return v <= 0 ? g_strdup(_("Auto")) : g_strdup_printf("%d px", v); }
+static void after_native_size(gpointer p) {
+    UltimateShell *shell = p;
+    if (!shell->channel || !g_native_mod) return;
+    gchar *prop = shell_native_prop("native_icon_sz", g_native_mod);
+    xfconf_channel_set_int(shell->channel, prop, g_native_icon);
     g_free(prop);
-    GtkWidget *live = shell_hosted_get(ui->shell, ui->sel_native, FALSE);
-    if (GTK_IS_WIDGET(live)) shell_hosted_sync_geometry(ui->shell, live);
-}
-
-static void on_ssui_native_pad_changed(GtkSpinButton *s, SsUI *ui) {
-    if (!ui || ui->updating || !ui->shell || !ui->shell->channel || !ui->sel_native) return;
-    gint v = CLAMP(gtk_spin_button_get_value_as_int(s), 0, 24);
-    gchar *prop = shell_native_prop("native_icon_pad", ui->sel_native);
-    xfconf_channel_set_int(ui->shell->channel, prop, v);
+    prop = shell_native_prop("native_icon_pad", g_native_mod);
+    xfconf_channel_set_int(shell->channel, prop, g_native_pad);
     g_free(prop);
-    GtkWidget *live = shell_hosted_get(ui->shell, ui->sel_native, FALSE);
-    if (GTK_IS_WIDGET(live)) shell_hosted_sync_geometry(ui->shell, live);
+    GtkWidget *live = shell_hosted_get(shell, g_native_mod, FALSE);
+    if (GTK_IS_WIDGET(live)) shell_hosted_sync_geometry(shell, live);
 }
 
 static void ssui_show_children(GtkWidget *box) {
@@ -7710,14 +6751,16 @@ static void ssui_show_native(SsUI *ui, const gchar *module, const gchar *name) {
     if (GTK_IS_WIDGET(ui->native_rm)) {
         gtk_widget_set_visible(ui->native_rm, module && strchr(module, '#') != NULL);
     }
-    if (GTK_IS_SPIN_BUTTON(ui->native_icon_spin)) {
-        ui->updating = TRUE;
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->native_icon_spin),
-                                  shell_native_icon_size(ui->shell, module));
-        if (GTK_IS_SPIN_BUTTON(ui->native_pad_spin))
-            gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->native_pad_spin),
-                                      shell_native_icon_pad(ui->shell, module));
-        ui->updating = FALSE;
+    if (GTK_IS_BOX(ui->native_box)) {
+        g_list_free_full(gtk_container_get_children(GTK_CONTAINER(ui->native_box)), (GDestroyNotify)gtk_widget_destroy);
+        g_free(g_native_mod);                      /* only now: a slider still waiting has saved to the old one */
+        g_native_mod  = g_strdup(module);
+        g_native_icon = shell_native_icon_size(ui->shell, module);
+        g_native_pad  = shell_native_icon_pad(ui->shell, module);
+        GtkWidget *c = sc_card(ui->native_box, NULL);
+        sc_slider_format(sc_slider(c, _("Icon size"), NULL, 0, 64, 1, "px", &g_native_icon, after_native_size, ui->shell), fmt_or_auto);
+        sc_slider(c, _("Space around it"), NULL, 0, 24, 1, "px", &g_native_pad, after_native_size, ui->shell);
+        gtk_widget_show_all(ui->native_box);
     }
     ssui_show_page(ui, "native");
 }
@@ -8091,6 +7134,18 @@ static GtkWidget *ssui_grip_row(SsUI *ui, GtkWidget *title, GtkWidget *pane) {
 
 /* Build columns 1-3 and the properties frame. The stack (column 4) is the
    caller's; its pages are added afterwards, so nothing is filled in here. */
+static GtkWidget *ssui_big_title(void) {     /* like the title of the other pages */
+    GtkWidget *l = gtk_label_new(NULL);
+    gtk_label_set_xalign(GTK_LABEL(l), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(l), TRUE);
+    PangoAttrList *big = pango_attr_list_new();
+    pango_attr_list_insert(big, pango_attr_scale_new(PANGO_SCALE_X_LARGE));
+    pango_attr_list_insert(big, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+    gtk_label_set_attributes(GTK_LABEL(l), big);
+    pango_attr_list_unref(big);
+    return l;
+}
+
 static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_h) {
     SsUI *ui = g_new0(SsUI, 1);
     ui->shell = shell;
@@ -8205,46 +7260,30 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
     GtkWidget *c4 = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_hexpand(c4, TRUE);
 
-    ui->prop_frame = gtk_frame_new(NULL);
+    ui->prop_frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_widget_set_no_show_all(ui->prop_frame, TRUE);
-    GtkWidget *pv = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    g_object_set(pv, "margin", 8, NULL);
-    ui->prop_title = gtk_label_new(NULL);
-    gtk_widget_set_halign(ui->prop_title, GTK_ALIGN_START);
-    gtk_style_context_add_class(gtk_widget_get_style_context(ui->prop_title), "ult-prop-title");
-    ui->prop_where = gtk_label_new(NULL);
-    gtk_widget_set_halign(ui->prop_where, GTK_ALIGN_START);
-    gtk_style_context_add_class(gtk_widget_get_style_context(ui->prop_where), "dim-label");
-    GtkWidget *prow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    ui->expand_chk = gtk_check_button_new_with_label(_("Take the free space"));
-    g_signal_connect(ui->expand_chk, "toggled", G_CALLBACK(on_ssui_expand_toggled), ui);
-    GtkWidget *plab = gtk_label_new(_("Padding:"));
-    ui->pad_spin = gtk_spin_button_new_with_range(0, 48, 1);
-    g_signal_connect(ui->pad_spin, "value-changed", G_CALLBACK(on_ssui_pad_changed), ui);
-    gtk_box_pack_start(GTK_BOX(prow), ui->expand_chk, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(prow), plab, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(prow), ui->pad_spin, FALSE, FALSE, 0);
+    gtk_widget_set_margin_start(ui->prop_frame, 16);
+    gtk_widget_set_margin_end(ui->prop_frame, 22);
+    gtk_widget_set_margin_top(ui->prop_frame, 14);
+    ui->prop_title = ssui_big_title();
+    gtk_box_pack_start(GTK_BOX(ui->prop_frame), ui->prop_title, FALSE, FALSE, 0);
+    {
+        GtkWidget *pc = sc_card(ui->prop_frame, NULL);
+        ui->prop_where  = g_object_get_data(G_OBJECT(sc_row(pc, _("Place in the panel"), " ", NULL)), "sc-hint");
+        ui->expand_row = sc_switch(pc, _("Take the free space"), NULL, &g_prop_expand, after_prop, ui);
+        ui->pad_row    = sc_slider(pc, _("Space around it"), NULL, 0, 48, 1, "px", &g_prop_pad, after_prop, ui);
+    }
+    ssui_show_children(ui->prop_frame);
 
     GtkWidget *srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *reset = gtk_button_new_with_label(_("Reset to Preset"));
+    GtkWidget *reset = gtk_button_new_with_label(_("Reset Arrangement"));
     g_signal_connect(reset, "clicked", G_CALLBACK(on_ssui_reset_preset), ui);
     gtk_box_pack_start(GTK_BOX(srow), reset, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(pv), ui->prop_title, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(pv), ui->prop_where, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(pv), prow, FALSE, FALSE, 0);
-    gtk_container_add(GTK_CONTAINER(ui->prop_frame), pv);
-    gtk_widget_show_all(pv);
 
     {   /* column 4 for a selected native plugin */
         GtkWidget *np = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
         g_object_set(np, "margin", 14, NULL);
-        ui->native_title = gtk_label_new(NULL);
-        gtk_widget_set_halign(ui->native_title, GTK_ALIGN_START);
-        gtk_style_context_add_class(gtk_widget_get_style_context(ui->native_title), "ult-prop-title");
-        ui->native_sub = gtk_label_new(NULL);
-        gtk_widget_set_halign(ui->native_sub, GTK_ALIGN_START);
-        gtk_style_context_add_class(gtk_widget_get_style_context(ui->native_sub), "dim-label");
+        ui->native_title = ssui_big_title();
         ui->native_cfg = gtk_button_new_with_label(_("Configure\u2026"));
         gtk_widget_set_sensitive(ui->native_cfg, FALSE);
         gtk_widget_set_tooltip_text(ui->native_cfg,
@@ -8264,22 +7303,12 @@ static SsUI *ssui_build(UltimateShell *shell, GtkWidget *stack, GtkWidget *root_
         gtk_box_pack_start(GTK_BOX(nb), ui->native_add, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(nb), ui->native_rm,  FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(np), ui->native_title, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(np), ui->native_sub, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(np), nb, FALSE, FALSE, 6);
-        GtkWidget *ic_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(ic_row), gtk_label_new(_("Icon size (0 = auto, 12 – 64 px):")), FALSE, FALSE, 0);
-        ui->native_icon_spin = gtk_spin_button_new_with_range(0, 64, 1);
-        gtk_widget_set_tooltip_text(ui->native_icon_spin,
-            _("0 follows the panel size automatically. Values above 0 set this plugin's icon size directly."));
-        g_signal_connect(ui->native_icon_spin, "value-changed", G_CALLBACK(on_ssui_native_icon_changed), ui);
-        gtk_box_pack_start(GTK_BOX(ic_row), ui->native_icon_spin, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(ic_row), gtk_label_new(_("Icon padding:")), FALSE, FALSE, 4);
-        ui->native_pad_spin = gtk_spin_button_new_with_range(0, 24, 1);
-        gtk_widget_set_tooltip_text(ui->native_pad_spin,
-            _("Horizontal spacing around this plugin on the panel (0 – 24 px)."));
-        g_signal_connect(ui->native_pad_spin, "value-changed", G_CALLBACK(on_ssui_native_pad_changed), ui);
-        gtk_box_pack_start(GTK_BOX(ic_row), ui->native_pad_spin, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(np), ic_row, FALSE, FALSE, 4);
+        GtkWidget *nc = sc_card(np, NULL);
+        ui->native_sub = g_object_get_data(G_OBJECT(sc_row(nc, _("XFCE panel plugin"), " ", NULL)), "sc-hint");
+        gtk_widget_set_halign(nb, GTK_ALIGN_END);
+        sc_wide(nc, nb);
+        ui->native_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+        gtk_box_pack_start(GTK_BOX(np), ui->native_box, FALSE, FALSE, 0);
         gtk_stack_add_named(GTK_STACK(stack), np, "native");
     }
 
@@ -8372,31 +7401,25 @@ static void settings_ensure_css(void) {
     g_object_unref(css);
 }
 
-/* ---- Notifications page callbacks ---- */
-static void on_notif_dnd_set_toggled(GObject *sw, GParamSpec *ps, UltimateShell *shell) {
-    if (shell->channel)
-        xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/notif_dnd", gtk_switch_get_active(GTK_SWITCH(sw)));
-}
-static void on_notif_timeout_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (shell->channel)
-        xfconf_channel_set_int(shell->channel, ULT_PROP_ROOT "/notif_timeout_s", gtk_spin_button_get_value_as_int(spin));
-}
-
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
-static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_", "anim_", "start_opacity", "card_opacity", "popup_blur", "blur_prev_", "bar_blur", "bar_prev_", "panel_opacity", "panel_length", NULL };
-static const gchar *const RESET_PANELWIN[] = {
-    "panel_length", "win_panel_pos", "win_panel_expand", "win_panel_defloat_max", "win_panel_edge_dist", "win_panel_radius",
-    "mac_panel_length", "mac_panel_expand", "mac_panel_defloat_max", "mac_panel_edge_dist", "mac_panel_radius",
-    "gnome_panel_length", "gnome_panel_expand", "gnome_panel_defloat_max", "gnome_panel_edge_dist", "gnome_panel_radius",
-    NULL
+static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_font", "ui_radius", "ui_border_", "ui_hover_color",
+                                              "ui_popup_shadow", "ui_btn_radius", "anim_", "start_opacity", "card_opacity", "popup_blur", "blur_prev_", NULL };
+static const gchar *const RESET_PANELGRP[] = { "panel_opacity", "bar_blur", "bar_prev_", "ui_panel_", "wm_fill_maximized", NULL };
+static const gchar *const RESET_PANELWIN[SHELL_ARR_COUNT][8] = {
+    { "panel_length", "win_panel_", NULL },
+    { "mac_panel_", NULL },
+    { "gnome_panel_", "mac_panel_size", NULL },
 };
-static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", "desktop_label", NULL };
-static const gchar *const RESET_TASKBAR[] = { "tb_", "show_thumbnails", "show_desktop_enabled", "ind_style", "win_panel_size", "win_layout", NULL };
-static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_style", NULL };
+static const gchar *const RESET_APPLE[]   = { "mac_apple_icon", NULL };
+static const gchar *const RESET_WINCK[]   = { "winck_btn_", "winck_pos", "titlebar_btn_side", NULL };
+static const gchar *const RESET_GMENU[]   = { "gm_", "desktop_label", NULL };
+static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close", "tb_show_inactive_ind", "show_thumbnails", "ind_", "win_layout", NULL };
+static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_", NULL };
 static const gchar *const RESET_TRAY[]    = { "tray_", NULL };
 static const gchar *const RESET_SOUND[]   = { "audio_", NULL };
 static const gchar *const RESET_NOTIF[]   = { "show_notif_icon", "notif_", NULL };
-static const gchar *const RESET_WS[]      = { "ws_", NULL };
+static const gchar *const RESET_WS[]      = { "ws_style", "ws_size", "ws_scroll", "ws_wrap", "ws_hide_single", NULL };
+static const gchar *const RESET_WSVIEW[]  = { "ws_view_hover", "ws_view_delay_ms", "ws_view_live", "ws_view_super_tab", NULL };
 
 /* Let the settings window get narrow: every page only scrolls up/down, so its widest widget used
    to set the window's minimum width. Long drop-down texts shrink with "…" (the open list still
@@ -8440,6 +7463,611 @@ static gboolean settings_shrink_later(gpointer stack) {
     return G_SOURCE_REMOVE;
 }
 
+/* ============================================================================
+ * Settings pages made of cards. A page is one fill function; when an option decides which others
+ * make sense, the page is filled again. Sliders never do that: they would vanish under the hand.
+ * ========================================================================= */
+typedef enum { CP_LOOK, CP_EFFECTS, CP_PANELGRP, CP_PANELWIN, CP_TASKBAR, CP_APPLE, CP_WINCK, CP_GMENU, CP_WSVIEW,
+               CP_WS, CP_CLOCK, CP_NETSPEED, CP_TRAY, CP_NOTIF, CP_COUNT } CardsPageId;
+typedef void (*CardsFill)(GtkWidget *page, UltimateShell *shell);
+static struct { GtkWidget *box; CardsFill fill; } g_cards[CP_COUNT];      /* box is NULL while closed */
+static guint g_cards_dirty = 0, g_cards_idle = 0;
+
+static gboolean cards_refill_idle(gpointer p) {
+    const guint dirty = g_cards_dirty;
+    g_cards_dirty = g_cards_idle = 0;
+    for (guint i = 0; i < CP_COUNT; i++) {
+        GtkWidget *box = g_cards[i].box;
+        if (!box || !(dirty & (1u << i))) continue;
+        g_list_free_full(gtk_container_get_children(GTK_CONTAINER(box)), (GDestroyNotify)gtk_widget_destroy);
+        g_cards[i].fill(box, p);
+        settings_make_shrinkable(box);
+        gtk_widget_show_all(box);
+    }
+    return G_SOURCE_REMOVE;
+}
+static void cards_refill(CardsPageId id, UltimateShell *shell) {
+    if (!g_cards[id].box) return;
+    g_cards_dirty |= 1u << id;
+    if (!g_cards_idle) g_cards_idle = g_idle_add(cards_refill_idle, shell);
+}
+static GtkWidget *cards_page(CardsPageId id, CardsFill fill, UltimateShell *shell) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    g_cards[id].box = box;
+    g_cards[id].fill = fill;
+    g_object_add_weak_pointer(G_OBJECT(box), (gpointer *)&g_cards[id].box);
+    fill(box, shell);
+    return box;
+}
+
+static const gint CARD_WEIGHTS[] = { 400, 500, 700 };
+static gchar *fmt_or_theme(gint v) { return v < 0 ? g_strdup(_("Theme")) : g_strdup_printf("%d px", v); }
+static gchar *fmt_speed(gint v)    { return g_strdup(v < 85 ? _("Fast") : v > 130 ? _("Slow") : _("Normal")); }
+
+static GtkWidget *cards_button(const gchar *label, GCallback cb, gpointer data) {
+    GtkWidget *b = gtk_button_new_with_label(label);
+    g_signal_connect(b, "clicked", cb, data);
+    return b;
+}
+
+static void after_save(gpointer p) { save_settings_to_xfconf(p); }
+static void after_look(gpointer p) { appearance_changed(p); }
+
+/* ---- General: layout and shell theme ---- */
+static GtkWidget *build_general_top(UltimateShell *shell, GtkWidget *layout_combo) {
+    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *c = sc_card(page, NULL);
+    sc_ignore_wheel(layout_combo);
+    sc_row(c, _("Desktop layout"), _("Changing it logs you out"), layout_combo);
+
+    c = sc_card(page, _("Shell theme"));
+    GtkWidget *combo = gtk_combo_box_text_new();
+    gchar *cur = shell->channel ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", "") : g_strdup("");
+    theme_combo_fill(GTK_COMBO_BOX_TEXT(combo), cur);
+    g_free(cur);
+    sc_ignore_wheel(combo);
+    g_theme_combo = combo;
+    g_signal_connect(combo, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_combo);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *apply = cards_button(_("Apply"), G_CALLBACK(on_theme_apply_clicked), shell);
+    g_object_set_data(G_OBJECT(apply), "theme-combo", combo);
+    gtk_box_pack_start(GTK_BOX(box), combo, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), apply, FALSE, FALSE, 0);
+    g_theme_status = g_object_get_data(G_OBJECT(sc_row(c, _("Theme"), " ", box)), "sc-hint");
+    g_signal_connect(g_theme_status, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_status);
+    theme_status_update(shell);
+
+    const gchar *what[2] = { _("In light mode"), _("In dark mode") };
+    for (gint dark = 0; dark < 2; dark++) {
+        box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        GtkWidget *clr = gtk_button_new_from_icon_name("edit-clear-symbolic", GTK_ICON_SIZE_BUTTON);
+        gtk_widget_set_tooltip_text(clr, _("Back to the plain colours"));
+        g_object_set_data(G_OBJECT(clr), "dark", GINT_TO_POINTER(dark));
+        g_signal_connect(clr, "clicked", G_CALLBACK(on_theme_default_clear_clicked), shell);
+        GtkWidget *use = cards_button(_("Use Selected"), dark ? G_CALLBACK(on_theme_default_dark_clicked)
+                                                              : G_CALLBACK(on_theme_default_light_clicked), shell);
+        gtk_widget_set_tooltip_text(use, _("The Dark mode button in Quick Settings switches to it"));
+        g_object_set_data(G_OBJECT(use), "theme-combo", combo);
+        gtk_box_pack_start(GTK_BOX(box), clr, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(box), use, FALSE, FALSE, 0);
+        g_theme_def_lbl[dark] = g_object_get_data(G_OBJECT(sc_row(c, what[dark], " ", box)), "sc-hint");
+        g_theme_def_clear[dark] = clr;
+        g_signal_connect(g_theme_def_lbl[dark], "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_def_lbl[dark]);
+        g_signal_connect(clr, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_def_clear[dark]);
+    }
+    theme_defaults_update(shell);
+
+    GtkWidget *fb = gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 4);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 4);
+    const struct { const gchar *label; GCallback cb; } btns[] = {
+        { _("Save as…"), G_CALLBACK(on_theme_save_clicked) },   { _("Delete"),  G_CALLBACK(on_theme_delete_clicked) },
+        { _("Import…"),  G_CALLBACK(on_theme_import_clicked) }, { _("Export…"), G_CALLBACK(on_theme_export_clicked) } };
+    for (guint i = 0; i < G_N_ELEMENTS(btns); i++) {
+        GtkWidget *b = cards_button(btns[i].label, btns[i].cb, shell);
+        g_object_set_data(G_OBJECT(b), "theme-combo", combo);
+        gtk_container_add(GTK_CONTAINER(fb), b);
+    }
+    sc_wide(c, fb);
+    sc_note(page, _("A theme holds the look only: colours, transparency, fonts, shapes, running-app marks, and the GTK, "
+                    "icon and title bar themes. Panel heights, layout and behaviour stay as they are."));
+    return page;
+}
+
+/* ---- General: colours, popups, system themes ---- */
+static void after_color_mode(gpointer p) { appearance_changed(p); cards_refill(CP_LOOK, p); }
+static void after_popup_blur(gpointer p) {
+    /* the blur only shows through a background that lets it: switching it on lowers the two
+       opacities if needed, switching it off puts back what they were */
+    UltimateShell *shell = p;
+    if (shell->popup_blur) {
+        shell->blur_prev_pop  = shell->start_opacity;
+        shell->blur_prev_card = shell->card_opacity;
+        shell->start_opacity = MIN(shell->start_opacity, BLUR_POPUP_OPACITY);
+        shell->card_opacity  = MIN(shell->card_opacity, BLUR_CARD_OPACITY);
+    } else {
+        if (shell->blur_prev_pop > 0)  shell->start_opacity = shell->blur_prev_pop;
+        if (shell->blur_prev_card > 0) shell->card_opacity  = shell->blur_prev_card;
+        shell->blur_prev_pop = shell->blur_prev_card = 0;
+    }
+    popup_blur_set_enabled(shell->popup_blur);
+    after_color_mode(shell);
+}
+static void fill_look(GtkWidget *page, UltimateShell *shell) {
+    ShellPalette pl;
+    shell_palette_get(shell, &pl);
+    const gchar *mode[] = { _("Follow GTK theme"), _("Light"), _("Dark"), _("Custom"), NULL };
+    GtkWidget *c = sc_card(page, _("Colours"));
+    sc_choice(c, _("Palette"), _("For the panel, dock, popups, menus and this window"), mode, NULL,
+              &shell->color_mode, after_color_mode, shell);
+    if (shell->color_mode == COLOR_CUSTOM) {
+        sc_color(c, _("Background"), NULL, &shell->custom_bg, "#000000", &pl.bg, TRUE, after_color_mode, shell);
+        sc_color(c, _("Text"),       NULL, &shell->custom_fg, "#FFFFFF", &pl.fg, TRUE, after_color_mode, shell);
+    }
+    if (shell->color_mode != COLOR_FOLLOW_GTK)
+        sc_color(c, _("Accent"), NULL, &shell->custom_accent, "#1A73E8", &pl.accent, TRUE, after_color_mode, shell);
+    sc_color(c, _("Hover and highlight"), NULL, &shell->ui_hover_color, "", &pl.hover, TRUE, after_color_mode, shell);
+    sc_color(c, _("Borders"), NULL, &shell->ui_border_color, "", &pl.border, TRUE, after_color_mode, shell);
+
+    c = sc_card(page, _("Popups and menus"));
+    if (shell->start_opacity <= 0) shell->start_opacity = 95;
+    if (shell->card_opacity <= 0)  shell->card_opacity = 85;
+    sc_switch(c, _("Blur behind"), _("Needs compositing; lower the opacity to see more of it"),
+              &shell->popup_blur, after_popup_blur, shell);
+    sc_slider(c, _("Opacity"), _("Popups, menus and the start menu"), 20, 100, 5, "%", &shell->start_opacity, after_look, shell);
+    sc_slider(c, _("Card opacity"), _("The boxes inside them"), 20, 100, 5, "%", &shell->card_opacity, after_look, shell);
+    sc_slider_format(sc_slider(c, _("Rounded corners"), NULL, -1, 24, 1, "px", &shell->ui_radius, after_look, shell), fmt_or_theme);
+    sc_slider_format(sc_slider(c, _("Border"), NULL, -1, 4, 1, "px", &shell->ui_border_w, after_look, shell), fmt_or_theme);
+    sc_switch(c, _("Shadow"), NULL, &shell->ui_popup_shadow, after_look, shell);
+
+    c = sc_card(page, _("System look"));
+    const gchar *sys[] = { _("GTK theme"), _("Icons"), _("Window title bars") };
+    for (gint k = 0; k < 3; k++) {
+        GtkWidget *cb = make_sys_theme_combo(k);
+        sc_ignore_wheel(cb);
+        sc_row(c, sys[k], NULL, cb);
+    }
+    const gboolean own_font = shell->ui_font && shell->ui_font[0];
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *fb = gtk_font_button_new_with_font(own_font ? shell->ui_font : "Sans 10");
+    GtkWidget *clr = gtk_button_new_from_icon_name("edit-clear-symbolic", GTK_ICON_SIZE_BUTTON);
+    gtk_widget_set_tooltip_text(clr, _("Default font"));
+    gtk_widget_set_sensitive(clr, own_font);
+    g_signal_connect(fb, "font-set", G_CALLBACK(on_ui_font_set), shell);
+    g_signal_connect(clr, "clicked", G_CALLBACK(on_ui_font_default), shell);
+    gtk_box_pack_start(GTK_BOX(box), clr, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), fb, FALSE, FALSE, 0);
+    sc_row(c, _("Shell font"), NULL, box);
+    sc_slider_format(sc_slider(c, _("Panel button corners"), NULL, -1, 14, 1, "px", &shell->ui_btn_radius, after_look, shell),
+                     fmt_or_theme);
+}
+
+/* ---- General: effects ---- */
+static gboolean g_pick_comp, g_pick_anim;
+static void after_compositing(gpointer p) {
+    (void)p;
+    if (xfconf_init(NULL)) xfconf_channel_set_bool(xfconf_channel_get("xfwm4"), "/general/use_compositing", g_pick_comp);
+}
+static void after_anim(gpointer p) {
+    UltimateShell *shell = p;
+    shell->anim_mode = g_pick_anim ? shell->anim_style : 0;
+    shell_apply_animation_css(shell);
+    save_settings_to_xfconf(shell);
+}
+static void after_anim_refill(gpointer p) { after_anim(p); cards_refill(CP_EFFECTS, p); }
+static void fill_effects(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, _("Effects"));
+    g_pick_comp = xfconf_init(NULL) ? xfconf_channel_get_bool(xfconf_channel_get("xfwm4"), "/general/use_compositing", TRUE) : TRUE;
+    g_pick_anim = shell->anim_mode != 0;
+    sc_switch(c, _("Compositing"), _("Transparency, shadows and fades for the whole desktop"), &g_pick_comp, after_compositing, shell);
+    sc_switch(c, _("Animations"), _("Off is faster on slow computers and virtual machines"), &g_pick_anim, after_anim_refill, shell);
+    if (g_pick_anim) {
+        static const gint STYLE[] = { 1, 2 };
+        const gchar *n[] = { _("Fade"), _("Slide"), NULL };
+        sc_choice(c, _("Animation"), NULL, n, STYLE, &shell->anim_style, after_anim, shell);
+        sc_slider_format(sc_slider(c, _("Speed"), NULL, 50, 200, 5, NULL, &shell->anim_speed, after_anim, shell), fmt_speed);
+    }
+}
+
+/* ---- Panel: every layout ---- */
+static void after_bar_blur(gpointer p) { bar_blur_changed(p); cards_refill(CP_PANELGRP, p); }
+static void after_frameless(gpointer p) {
+    UltimateShell *shell = p;
+    save_settings_to_xfconf(shell);
+    if (shell->ui_panel_frameless) {
+        apply_panel_frame(shell);
+    } else if (shell->channel) {                  /* back to the panel's normal (theme) background */
+        set_dock_shadow(TRUE);
+        const gchar *panels[] = { "/panels/panel-1/background-style", "/panels/panel-0/background-style" };
+        for (gsize i = 0; i < G_N_ELEMENTS(panels); i++)
+            if (xfconf_channel_has_property(shell->channel, panels[i])) xfconf_channel_set_uint(shell->channel, panels[i], 0);
+    }
+    panel_shadow_update(shell);
+    cards_refill(CP_PANELGRP, shell);
+}
+static void after_panel_shadow(gpointer p) { save_settings_to_xfconf(p); panel_shadow_update(p); }
+static void after_wm_fill(gpointer p)      { save_settings_to_xfconf(p); win_fill_apply_settings(p); }
+static void fill_panelgrp(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, _("Look"));
+    sc_switch(c, _("Blur behind the panel and dock"), _("Needs compositing; lower the opacity to see more of it"),
+              &shell->bar_blur, after_bar_blur, shell);
+    sc_slider(c, _("Panel opacity"), NULL, 10, 100, 5, "%", &shell->panel_opacity, after_look, shell);
+    sc_switch(c, _("Hide the panel's own frame"), _("Removes its edge line; rounded corners need it"),
+              &shell->ui_panel_frameless, after_frameless, shell);
+    if (shell->ui_panel_frameless)
+        sc_switch(c, _("Shadow"), _("Needs compositing"), &shell->ui_panel_shadow, after_panel_shadow, shell);
+    c = sc_card(page, _("Windows"));
+    sc_switch(c, _("Maximized windows fill the screen"), _("Terminals no longer stop short of the panel"),
+              &shell->wm_fill_maximized, after_wm_fill, shell);
+}
+
+/* ---- Panel: the layout in use ---- */
+static void after_panel_size(gpointer p) {
+    UltimateShell *shell = p;
+    save_settings_to_xfconf(shell);
+    sync_xfce_panel_edge_and_size(shell, shell->mode == LAYOUT_MACOS);
+}
+static void after_panel_pos(gpointer p) {
+    UltimateShell *shell = p;
+    after_panel_size(shell);
+    shell_apply_appearance_css(shell);
+    if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
+}
+static void after_panel_defloat(gpointer p) {
+    save_settings_to_xfconf(p);
+    win_panel_update_defloat(p);
+    panel_gap_update(p);
+}
+static void after_panel_edge(gpointer p) {
+    after_panel_size(p);
+    shell_apply_theme(p);
+    panel_gap_update(p);
+}
+static void after_theme_save(gpointer p) { shell_apply_theme(p); save_settings_to_xfconf(p); }
+static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
+    const gint pa = (gint)shell_arrangement(shell);
+    const gboolean mac = shell->mode == LAYOUT_MACOS;
+    GtkWidget *c = sc_card(page, _("Size and place"));
+    if (!mac) {
+        const gchar *n[] = { _("Bottom"), _("Top"), NULL };
+        sc_choice(c, _("Screen edge"), NULL, n, NULL, &shell->win_panel_pos, after_panel_pos, shell);
+    }
+    sc_slider(c, _("Height"), NULL, mac ? 22 : 32, mac ? 48 : 64, 1, "px",
+              mac ? &shell->mac_panel_size : &shell->win_panel_size, after_panel_size, shell);
+    sc_slider(c, _("Length"), _("The panel stays centred"), 10, 100, 1, "%", &shell->panel_length[pa], after_panel_size, shell);
+    sc_switch(c, _("Grow when full"), _("Longer when its items need more room"), &shell->win_panel_expand[pa], after_panel_size, shell);
+
+    c = sc_card(page, _("Floating panel"));
+    sc_slider(c, _("Gap to the edge"), NULL, 0, 64, 1, "px", &shell->win_panel_edge_dist[pa], after_panel_edge, shell);
+    sc_slider(c, _("Rounded corners"), NULL, 0, 24, 1, "px", &shell->win_panel_radius[pa], after_theme_save, shell);
+    sc_switch(c, _("Dock when a window is maximized"), _("Full length and flat against the edge until it is not"),
+              &shell->win_panel_defloat_max[pa], after_panel_defloat, shell);
+}
+
+/* ---- Taskbar ---- */
+static void after_taskbar(gpointer p) { taskbar_update_icon_sizes(p); save_settings_to_xfconf(p); }
+static void after_win_layout(gpointer p) {
+    UltimateShell *shell = p;
+    shell_apply_layout(shell, shell->mode);
+    after_taskbar(shell);
+    cards_refill(CP_TASKBAR, shell);
+}
+static void after_tb_ind(gpointer p) { indicators_redraw(p); cards_refill(CP_TASKBAR, p); }
+static void middle_click_row(GtkWidget *c, UltimateShell *shell) {
+    const gchar *n[] = { _("Open another window"), _("Close the window"), NULL };
+    sc_choice(c, _("Middle click"), NULL, n, NULL, &shell->tb_middle_click_close, after_save, shell);
+}
+static void fill_taskbar(GtkWidget *page, UltimateShell *shell) {
+    const gchar *lay[]  = { _("Classic"), _("Apps centred"), _("Apps centred, Start left"), _("Windows 11"), NULL };   /* WIN_LAYOUT_* */
+    const gchar *lay_h[] = { _("Start and apps left; workspaces, tray and clock right"),
+                             _("Workspaces left; Start and apps in the middle; tray and clock right"),
+                             _("Start and workspaces left; apps in the middle; tray and clock right"),
+                             _("Start and apps in the middle; workspaces, tray and clock right") };
+    GtkWidget *c = sc_card(page, NULL);
+    sc_choice(c, _("Panel layout"), lay_h[CLAMP(shell->win_layout, 0, 3)], lay, NULL, &shell->win_layout, after_win_layout, shell);
+
+    c = sc_card(page, _("Icons"));
+    sc_slider(c, _("Size"), NULL, 16, 48, 2, "px", &shell->tb_icon_size, after_taskbar, shell);
+    sc_slider(c, _("Space between icons"), NULL, 0, 20, 1, "px", &shell->tb_icon_spacing, after_taskbar, shell);
+    sc_slider(c, _("Space around icons"), _("Makes the buttons wider"), 0, 14, 1, "px", &shell->tb_icon_padding, after_taskbar, shell);
+
+    c = sc_card(page, _("Mouse"));
+    sc_switch(c, _("Window previews"), _("Live pictures under the pointer"), &shell->show_thumbnails, after_save, shell);
+    middle_click_row(c, shell);
+
+    GdkRGBA act, ina, urg;
+    shell_indicator_colors(shell, &act, &ina, &urg);
+    const gchar *marks[] = { _("Card and pill"), _("Bottom line"), _("Top line with glow"), _("None"), NULL };
+    const gchar *marks_h[] = { _("Like Windows 11"), _("Like Windows 10"), _("Like KDE Plasma"), NULL };
+    const gint st = CLAMP((gint)shell->ind_style, 0, 3);
+    c = sc_card(page, _("Running apps"));
+    sc_choice(c, _("Mark"), marks_h[st], marks, NULL, (gint *)&shell->ind_style, after_tb_ind, shell);
+    if (st != IND_STYLE_NONE) {
+        sc_color(c, _("Active app"), NULL, &shell->ind_color, "", &act, TRUE, after_tb_ind, shell);
+        sc_switch(c, _("Mark the other open apps"), NULL, &shell->tb_show_inactive_ind, after_tb_ind, shell);
+        if (shell->tb_show_inactive_ind)
+            sc_color(c, _("Other apps"), NULL, &shell->ind_inactive_color, "", &ina, TRUE, after_tb_ind, shell);
+    }
+    sc_switch(c, _("Point out apps that need attention"), _("Their mark pulses"), &shell->ind_urgent_pulse, after_tb_ind, shell);
+    if (shell->ind_urgent_pulse)
+        sc_color(c, _("Attention"), NULL, &shell->ind_urgent_color, "", &urg, TRUE, after_tb_ind, shell);
+}
+
+/* ---- Apple menu, window buttons, global menu ---- */
+static void fill_apple(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, NULL);
+    if (shell->mac_apple_icon_size <= 0) shell->mac_apple_icon_size = 18;
+    sc_slider(c, _("Icon size"), NULL, 12, 36, 1, "px", &shell->mac_apple_icon_size, after_start_btn, shell);
+    GtkStyleContext *sc = gtk_widget_get_style_context(
+        create_icon_picker_row(c, _("Icon"), _("Your system's logo"), shell->mac_apple_icon, "distributor-logo",
+                               apply_mac_apple_icon_cb, shell));
+    gtk_style_context_add_class(sc, "sc-row");
+}
+
+static gboolean g_pick_titlebar;
+static void after_winck(gpointer p) {
+    windowck_apply_settings(p);
+    after_theme_save(p);
+}
+static void after_winck_place(gpointer p) {
+    UltimateShell *shell = p;
+    shell->titlebar_btn_side = g_pick_titlebar ? 0 : 3;
+    shell_apply_layout(shell, shell->mode);   /* top-bar buttons follow too */
+    save_settings_to_xfconf(shell);
+}
+static void fill_winck(GtkWidget *page, UltimateShell *shell) {
+    const gchar *n[] = { _("Left"), _("Right"), NULL };
+    GtkWidget *c = sc_card(page, NULL);
+    g_pick_titlebar = shell->titlebar_btn_side != 3;
+    sc_choice(c, _("Side of the top bar"), _("Left like macOS, right like Windows"), n, NULL, &shell->winck_pos, after_winck_place, shell);
+    sc_switch(c, _("Same side in every window"), _("Off puts back your own XFCE button setting"),
+              &g_pick_titlebar, after_winck_place, shell);
+    sc_slider(c, _("Button size"), NULL, 12, 32, 1, "px", &shell->winck_btn_size, after_winck, shell);
+    sc_slider(c, _("Space between buttons"), NULL, 0, 16, 1, "px", &shell->winck_btn_pad, after_winck, shell);
+}
+
+static void after_gmenu(gpointer p)        { gm_apply_appearance(p); }
+static void after_gmenu_refill(gpointer p) { gm_apply_appearance(p); cards_refill(CP_GMENU, p); }
+static void fill_gmenu(GtkWidget *page, UltimateShell *shell) {
+    const gchar *w[] = { _("Regular"), _("Medium"), _("Bold"), NULL };
+    GtkWidget *c = sc_card(page, _("App in front"));
+    sc_switch(c, _("Show its icon"), NULL, &shell->gm_show_icon, after_gmenu_refill, shell);
+    if (shell->gm_show_icon)
+        sc_slider(c, _("Icon size"), NULL, 10, 32, 1, "px", &shell->gm_icon_size, after_gmenu, shell);
+    sc_switch(c, _("Show its name"), NULL, &shell->gm_show_name, after_gmenu_refill, shell);
+    if (shell->gm_show_name) {
+        sc_choice(c, _("Name weight"), NULL, w, NULL, &shell->gm_name_weight, after_gmenu, shell);
+        sc_slider(c, _("Longest name"), _("Letters shown before it is cut"), 6, 60, 1, NULL, &shell->gm_name_max, after_gmenu, shell);
+    }
+
+    c = sc_card(page, _("Desktop"));
+    GtkWidget *e = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(e), "Finder");
+    gtk_entry_set_width_chars(GTK_ENTRY(e), 14);
+    gtk_entry_set_text(GTK_ENTRY(e), (shell->desktop_label && shell->desktop_label[0]) ? shell->desktop_label : "Finder");
+    g_signal_connect(e, "changed", G_CALLBACK(on_desktop_label_changed), shell);
+    sc_row(c, _("Name"), _("Shown when no window is in front"), e);
+
+    c = sc_card(page, _("Menus of GTK apps"));
+    if (appmenu_module_installed()) {
+        sc_row(c, _("Helper installed"), _("Ctrl+Alt+M opens the menu bar. Help ▸ Search Menus… finds any item."), NULL);
+    } else {
+        gchar *apt = g_find_program_in_path("apt");
+        GtkWidget *row = sc_row(c, _("Helper not installed"),
+            apt ? _("Thunar, Mousepad and other GTK apps can't show their menus. Install it, then log out and back in:\n"
+                    "sudo apt install appmenu-gtk3-module appmenu-gtk2-module")
+                : _("Thunar, Mousepad and other GTK apps can't show their menus. Install your system's appmenu-gtk-module "
+                    "package, then log out and back in."), NULL);
+        gtk_label_set_selectable(GTK_LABEL(g_object_get_data(G_OBJECT(row), "sc-hint")), TRUE);
+        g_free(apt);
+    }
+}
+
+/* ---- Workspaces ---- */
+static void after_wsview(gpointer p)        { workspace_view_apply_settings(p); save_settings_to_xfconf(p); }
+static void after_wsview_refill(gpointer p) { after_wsview(p); cards_refill(CP_WSVIEW, p); }
+static void fill_wsview(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, _("Opening it"));
+    sc_switch(c, _("On hover"), _("Workspace cards appear without a click"), &shell->ws_view_hover, after_wsview_refill, shell);
+    if (shell->ws_view_hover)
+        sc_slider(c, _("Hover delay"), NULL, 100, 1500, 50, "ms", &shell->ws_view_delay_ms, after_save, shell);
+    sc_switch(c, _("Super+Tab opens it"), _("The window switcher keeps Alt+Tab"), &shell->ws_view_super_tab, after_super_key, shell);
+    c = sc_card(page, _("Pictures"));
+    sc_switch(c, _("Live window pictures"), _("Needs compositing; minimized windows show their icon"),
+              &shell->ws_view_live, after_save, shell);
+}
+
+static gint g_pick_ws_count;
+static void after_ws(gpointer p)       { workspace_indicator_apply_settings(p); save_settings_to_xfconf(p); }
+static void after_ws_count(gpointer p) { (void)p; workspace_indicator_set_count(g_pick_ws_count); }
+static void fill_ws(GtkWidget *page, UltimateShell *shell) {
+    const gchar *n[] = { _("Pills"), _("Dots"), _("Numbers"), NULL };
+    GtkWidget *c = sc_card(page, _("Look"));
+    sc_choice(c, _("Style"), NULL, n, NULL, &shell->ws_style, after_ws, shell);
+    sc_slider(c, _("Size"), NULL, 4, 14, 1, "px", &shell->ws_size, after_ws, shell);
+    sc_switch(c, _("Hide with one workspace"), NULL, &shell->ws_hide_single, after_ws, shell);
+
+    c = sc_card(page, _("Workspaces"));
+    g_pick_ws_count = workspace_indicator_get_count();
+    sc_slider(c, _("How many"), NULL, 1, 16, 1, NULL, &g_pick_ws_count, after_ws_count, shell);
+    sc_row(c, _("Names"), NULL, cards_button(_("Rename…"), G_CALLBACK(on_ws_names_clicked), NULL));
+    sc_switch(c, _("Scroll to switch"), _("With the wheel over the indicator"), &shell->ws_scroll, after_save, shell);
+    sc_switch(c, _("Go round"), _("From the last one back to the first"), &shell->ws_wrap, after_save, shell);
+}
+
+/* ---- Clock & Calendar, Network Speed ---- */
+static void after_clock(gpointer p)        { clock_widget_rebuild_style(p); save_settings_to_xfconf(p); }
+static void after_clock_weight(gpointer p) { clock_widget_rebuild_style(p); after_theme_save(p); }
+static void after_clock_refill(gpointer p) { after_clock(p); cards_refill(CP_CLOCK, p); }
+static void fill_clock(GtkWidget *page, UltimateShell *shell) {
+    const gboolean mac = shell->mode == LAYOUT_MACOS;             /* one line of its own: "Mon 16 Nov  1:35 PM" */
+    const gboolean two = !mac && (shell->clock_format == CLOCK_FMT_TIME_TOP || shell->clock_format == CLOCK_FMT_DATE_TOP);
+    const gboolean date = !mac && shell->clock_format != CLOCK_FMT_TIME_ONLY_PURE;
+
+    GtkWidget *c = sc_card(page, _("Clock"));
+    if (!mac) {
+        const gchar *n[] = { _("Time over date"), _("Date over time"), _("One line"), _("Time only"), NULL };
+        sc_choice(c, _("Layout"), NULL, n, NULL, (gint *)&shell->clock_format, after_clock_refill, shell);
+    }
+    sc_switch(c, _("24 hours"), NULL, &shell->clock_24h, after_clock, shell);
+    sc_switch(c, _("Seconds"), NULL, &shell->clock_show_seconds, after_clock, shell);
+    if (mac) {
+        sc_switch(c, _("Weekday"), NULL, &shell->clock_mac_show_day, after_clock, shell);
+        sc_switch(c, _("Date"), NULL, &shell->clock_mac_show_date, after_clock, shell);
+    }
+    if (date) {
+        /* order = clock-widget.c date_fmt_idx_to_strftime */
+        const gchar *n[] = { "2026-11-16", "11/16/2026", "16/11/2026", "Mon, Nov 16", "Nov 16, 2026",
+                             _("Your language's default"), "16 Nov 2026", _("Custom…"), NULL };
+        sc_choice(c, _("Date format"), NULL, n, NULL, &shell->clock_date_fmt, after_clock_refill, shell);
+        if (shell->clock_date_fmt == 7) {
+            GtkWidget *e = gtk_entry_new();
+            gtk_entry_set_width_chars(GTK_ENTRY(e), 12);
+            gtk_entry_set_text(GTK_ENTRY(e), shell->clock_date_custom ? shell->clock_date_custom : "");
+            g_signal_connect(e, "changed", G_CALLBACK(on_clock_date_custom_changed), shell);
+            sc_row(c, _("Your format"), _("%a %-d %b gives Mon 16 Nov"), e);
+        }
+    }
+
+    const gchar *w[] = { _("Regular"), _("Medium"), _("Bold"), NULL };
+    c = sc_card(page, _("Text"));
+    sc_slider(c, two ? _("Time size") : _("Size"), NULL, 8, 18, 1, "pt", &shell->clock_time_pt, after_clock, shell);
+    sc_choice(c, two ? _("Time weight") : _("Weight"), NULL, w, CARD_WEIGHTS, &shell->clock_time_weight, after_clock_weight, shell);
+    if (two) {
+        sc_slider(c, _("Date size"), NULL, 7, 16, 1, "pt", &shell->clock_date_pt, after_clock, shell);
+        sc_choice(c, _("Date weight"), NULL, w, CARD_WEIGHTS, &shell->clock_date_weight, after_clock_weight, shell);
+        sc_slider(c, _("Space between lines"), NULL, -8, 12, 1, "px", &shell->clock_line_spacing, after_clock, shell);
+    }
+
+    const gchar *cal[] = { _("With analog clock"), _("With large clock"), _("Compact"), _("With notifications"), NULL };
+    const gchar *cal_h[] = { _("Like Windows 7"), _("Like Windows 10"), _("Like Windows 11"), _("Like GNOME and macOS") };
+    c = sc_card(page, _("Calendar"));
+    sc_choice(c, _("Style"), cal_h[CLAMP((gint)shell->cal_style, 0, 3)], cal, NULL, (gint *)&shell->cal_style, after_clock_refill, shell);
+    sc_switch(c, _("Week numbers"), NULL, &shell->cal_week_numbers, after_clock, shell);
+}
+
+static void after_net_speed(gpointer p) {
+    net_speed_apply_settings(p);
+    save_settings_to_xfconf(p);
+    ssui_refresh_lists(p);                    /* its tick under the panel's items */
+}
+static void cards_refill_netspeed(UltimateShell *shell) { cards_refill(CP_NETSPEED, shell); }
+static void fill_netspeed(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, NULL);
+    sc_switch(c, _("Show network speed"), _("Download and upload, on the panel"), &shell->net_speed_show, after_net_speed, shell);
+}
+
+/* ---- System tray ---- */
+static gboolean g_pick_bat_always;
+static gint     g_pick_qs_style;
+static void after_tray(gpointer p)        { systray_apply_settings(p); save_settings_to_xfconf(p); }
+static void after_tray_refill(gpointer p) { after_tray(p); cards_refill(CP_TRAY, p); }
+static void after_bat_always(gpointer p) {
+    UltimateShell *shell = p;
+    if (shell->channel) xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/tray_battery_always_show", g_pick_bat_always);
+    systray_apply_settings(shell);
+}
+static void after_qs(gpointer p) {
+    save_settings_to_xfconf(p);
+    systray_quick_settings_changed(p);
+    cards_refill(CP_TRAY, p);
+}
+static void after_qs_style(gpointer p) {
+    UltimateShell *shell = p;
+    if (g_pick_qs_style == shell->tray_qs_style) return;
+    shell->tray_qs_style = g_pick_qs_style;
+    save_settings_to_xfconf(shell);
+    settings_restart_panel();
+}
+static void after_ibus(gpointer p) { save_settings_to_xfconf(p); systray_ibus_apply_mode(p, TRUE); }
+static void fill_tray(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, _("Quick Settings"));
+    sc_switch(c, _("One panel for everything"), _("Sound, network, Bluetooth and power open together"),
+              &shell->tray_quick_settings, after_qs, shell);
+    if (shell->tray_quick_settings) {
+        const gchar *n[] = { _("Same as the layout"), "Windows 11", "macOS", "GNOME", NULL };
+        g_pick_qs_style = CLAMP(shell->tray_qs_style, 0, 3);
+        sc_choice(c, _("Look"), _("The panel restarts to change it"), n, NULL, &g_pick_qs_style, after_qs_style, shell);
+    }
+
+    c = sc_card(page, _("Built-in icons"));
+    sc_switch(c, _("Network"),   NULL, &shell->tray_enable_network, after_tray, shell);
+    sc_switch(c, _("Sound"),     NULL, &shell->tray_enable_audio, after_tray, shell);
+    sc_switch(c, _("Bluetooth"), NULL, &shell->tray_enable_bluetooth, after_tray, shell);
+    sc_switch(c, _("Battery"),   NULL, &shell->tray_enable_battery, after_tray_refill, shell);
+    if (shell->tray_enable_battery) {
+        g_pick_bat_always = shell->channel ? xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/tray_battery_always_show", FALSE) : FALSE;
+        sc_switch(c, _("Battery icon without a battery"), _("For desktop computers"), &g_pick_bat_always, after_bat_always, shell);
+    }
+    sc_switch(c, _("Clipboard history"), NULL, &shell->tray_enable_clipboard, after_tray, shell);
+    sc_switch(c, _("USB drives"),        NULL, &shell->tray_enable_removable, after_tray, shell);
+    sc_switch(c, _("Screenshots"),       NULL, &shell->tray_enable_screenshot, after_tray, shell);
+
+    c = sc_card(page, _("Look"));
+    sc_slider(c, _("Icon size"), NULL, 14, 28, 1, "px", &shell->tray_icon_size, after_tray, shell);
+    sc_slider(c, _("Space between icons"), NULL, 0, 16, 1, "px", &shell->tray_icon_spacing, after_tray, shell);
+    sc_switch(c, _("One-colour icons"), _("When an app has them"), &shell->tray_request_symbolic, after_tray, shell);
+
+    c = sc_card(page, _("Icons of other apps"));
+    sc_switch(c, _("Always show all icons"), _("Without the arrow that opens the hidden ones"), &shell->tray_show_all, after_tray_refill, shell);
+    if (!shell->tray_show_all)
+        sc_switch(c, _("Hide new icons"), _("They start behind the arrow"), &shell->tray_hide_new_default, after_save, shell);
+    sc_switch(c, _("Left click opens the menu"), _("Right click then hides or moves the icon"),
+              &shell->tray_menu_is_primary, after_tray, shell);
+    sc_switch(c, _("Modern icon for IBus"), _("It can be hidden like the others; IBus restarts once"),
+              &shell->tray_ibus_modern, after_ibus, shell);
+}
+
+/* ---- Notifications ---- */
+static gboolean g_pick_dnd;
+static gint     g_pick_notif_s;
+static void after_notif_icon(gpointer p) {
+    UltimateShell *shell = p;
+    shell_apply_layout(shell, shell->mode);
+    save_settings_to_xfconf(shell);
+}
+static void after_notif(gpointer p) {
+    UltimateShell *shell = p;
+    if (!shell->channel) return;
+    xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/notif_dnd", g_pick_dnd);
+    xfconf_channel_set_int(shell->channel, ULT_PROP_ROOT "/notif_timeout_s", g_pick_notif_s);
+}
+static void fill_notif(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, NULL);
+    g_pick_dnd = shell->channel && xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/notif_dnd", FALSE);
+    g_pick_notif_s = shell->channel ? xfconf_channel_get_int(shell->channel, ULT_PROP_ROOT "/notif_timeout_s", 5) : 5;
+    sc_switch(c, _("Bell on the panel"), _("Opens the list of past notifications"), &shell->show_notif_icon, after_notif_icon, shell);
+    sc_switch(c, _("Do Not Disturb"), _("No pop-ups; they go straight to the list"), &g_pick_dnd, after_notif, shell);
+    sc_slider(c, _("Pop-ups stay for"), _("Urgent ones stay until you close them"), 2, 60, 1, "s", &g_pick_notif_s, after_notif, shell);
+}
+
+/* ---- About ---- */
+static GtkWidget *build_about_page(UltimateShell *shell) {
+    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *c = sc_card(page, NULL);
+    sc_row(c, _("Ultimate Shell for XFCE"), _("macOS, GNOME and Windows style desktop shell"), NULL);
+
+    /* Names stay in their own language, as everywhere else. */
+    GtkWidget *lang = gtk_combo_box_text_new();
+    const struct { const gchar *id, *name; } l[] = { { "system", _("Same as the system") }, { "en", "English" }, { "es", "Español" },
+        { "fr", "Français" }, { "hi", "हिन्दी" }, { "ar", "العربية" }, { "zh_CN", "中文 (简体)" } };
+    for (guint i = 0; i < G_N_ELEMENTS(l); i++) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang), l[i].id, l[i].name);
+    gtk_combo_box_set_active_id(GTK_COMBO_BOX(lang), (shell->ui_language && shell->ui_language[0]) ? shell->ui_language : "system");
+    g_signal_connect(lang, "changed", G_CALLBACK(on_ui_language_changed), shell);
+    sc_ignore_wheel(lang);
+    sc_row(c, _("Language"), _("Of the shell only. The panel restarts to change it"), lang);
+
+    c = sc_card(page, _("All settings"));
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_pack_start(GTK_BOX(box), cards_button(_("Import…"), G_CALLBACK(on_import_clicked), shell), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), cards_button(_("Export…"), G_CALLBACK(on_export_clicked), shell), FALSE, FALSE, 0);
+    sc_row(c, _("Backup"), _("A file for later or for another computer"), box);
+    sc_row(c, _("Panel"), _("Helps when something looks wrong"), cards_button(_("Restart"), G_CALLBACK(on_restart_panel_clicked), NULL));
+    return page;
+}
+
 static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     if (g_active_prefs_dlg && GTK_IS_WIDGET(g_active_prefs_dlg)) {
         gtk_window_present(GTK_WINDOW(g_active_prefs_dlg));
@@ -8479,32 +8107,6 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     g_object_set_data_full(G_OBJECT(dlg), "ssui", ssui, ssui_free);
     gtk_box_pack_start(GTK_BOX(content), root_h, TRUE, TRUE, 0);
 
-    /* New pages that collect settings from the old tabs */
-    GtkWidget *vbox_general = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_layout  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_notif   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_sound   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_about   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_panelgrp = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_panelwin = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_dockmac  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_dockubu  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_appsmac  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_appsubu  = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_apple    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_wck      = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_gmenu    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *vbox_wsview   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-
-    /* =====================================================================
-     * TAB 1: SHELL LAYOUT, TASKBAR & WINDOWCK
-     * ===================================================================== */
-
-    GtkWidget *lbl_preset = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_preset), _("<b>Desktop Shell Paradigm</b>"));
-    gtk_widget_set_halign(lbl_preset, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_general), lbl_preset, FALSE, FALSE, 0);
-
     GtkWidget *combo_layout = gtk_combo_box_text_new();
     GtkWidget *close_w = gtk_dialog_get_widget_for_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
     GtkWidget *action_area = close_w ? gtk_widget_get_parent(close_w) : NULL;
@@ -8519,7 +8121,6 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     g_signal_connect(save_shell_btn, "clicked", G_CALLBACK(on_shell_save_clicked), combo_layout);
     g_signal_connect(save_existing_btn, "clicked", G_CALLBACK(on_shell_save_existing_clicked), combo_layout);
     g_signal_connect(del_shell_btn, "clicked", G_CALLBACK(on_shell_delete_clicked), combo_layout);
-    gtk_box_pack_start(GTK_BOX(vbox_general), combo_layout, FALSE, FALSE, 0);
     if (GTK_IS_BOX(action_area)) {
         gtk_box_pack_start(GTK_BOX(action_area), save_shell_btn, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(action_area), save_existing_btn, FALSE, FALSE, 0);
@@ -8528,743 +8129,48 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         gtk_box_reorder_child(GTK_BOX(action_area), save_existing_btn, 1);
         gtk_box_reorder_child(GTK_BOX(action_area), del_shell_btn, 2);
     }
-    build_panel_appearance(vbox_panelgrp, shell);
 
-    {
-        GtkWidget *pos_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        gtk_box_pack_start(GTK_BOX(pos_row), gtk_label_new(_("Panel position:")), FALSE, FALSE, 0);
-        GtkWidget *pos_cb = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(pos_cb), _("Bottom"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(pos_cb), _("Top"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(pos_cb), CLAMP(shell->win_panel_pos, 0, 1));
-        g_signal_connect(pos_cb, "changed", G_CALLBACK(on_win_panel_pos_changed), shell);
-        gtk_box_pack_end(GTK_BOX(pos_row), pos_cb, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_panelwin), pos_row, FALSE, FALSE, 0);
-        if (shell->mode == LAYOUT_MACOS) {
-            gtk_widget_set_no_show_all(pos_row, TRUE);
-            gtk_widget_hide(pos_row);
-        }
+    GtkWidget *vbox_general = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_box_pack_start(GTK_BOX(vbox_general), build_general_top(shell, combo_layout), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_general), cards_page(CP_LOOK, fill_look, shell), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox_general), cards_page(CP_EFFECTS, fill_effects, shell), FALSE, FALSE, 0);
 
-        GtkWidget *length_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        GtkWidget *length_label = gtk_label_new(_("Panel length (%):"));
-        gtk_widget_set_halign(length_label, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(length_row), length_label, FALSE, FALSE, 0);
-        GtkWidget *length_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 10, 100, 1);
-        gtk_scale_set_digits(GTK_SCALE(length_scale), 0);
-        gtk_scale_set_draw_value(GTK_SCALE(length_scale), TRUE);
-        g_signal_connect(length_scale, "format-value", G_CALLBACK(on_panel_length_format), NULL);
-        gtk_scale_add_mark(GTK_SCALE(length_scale), 10, GTK_POS_BOTTOM, NULL);
-        gtk_scale_add_mark(GTK_SCALE(length_scale), 50, GTK_POS_BOTTOM, NULL);
-        gtk_scale_add_mark(GTK_SCALE(length_scale), 100, GTK_POS_BOTTOM, NULL);
-        const gint pa = (gint)shell_arrangement(shell);
-        gtk_range_set_value(GTK_RANGE(length_scale), CLAMP(shell->panel_length[pa], 10, 100));
-        gtk_widget_set_size_request(length_scale, 200, -1);
-        gtk_widget_set_tooltip_text(length_scale, _("Set the panel length as a percentage of the screen width. The panel remains centered."));
-        g_signal_connect(length_scale, "value-changed", G_CALLBACK(on_panel_length_changed), shell);
-        gtk_box_pack_start(GTK_BOX(length_row), length_scale, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_panelwin), length_row, FALSE, FALSE, 0);
-
-        GtkWidget *exp_chk = gtk_check_button_new_with_label(_("Expand panel automatically when full"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(exp_chk), shell->win_panel_expand[pa]);
-        gtk_widget_set_tooltip_text(exp_chk, _("Automatically increase panel length when items need more room."));
-        g_signal_connect(exp_chk, "toggled", G_CALLBACK(on_win_panel_expand_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_panelwin), exp_chk, FALSE, FALSE, 0);
-
-        GtkWidget *df_chk = gtk_check_button_new_with_label(_("Dock to edge (100% length) when a window is maximized"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(df_chk), shell->win_panel_defloat_max[pa]);
-        gtk_widget_set_tooltip_text(df_chk, _("Reverts edge distance and corner radius to 0 and expands to full width while a maximized window is visible."));
-        g_signal_connect(df_chk, "toggled", G_CALLBACK(on_win_panel_defloat_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_panelwin), df_chk, FALSE, FALSE, 0);
-
-        add_spin_setting_row(vbox_panelwin, _("Edge distance (0 – 64 px):"), 0, 64, 2,
-                             shell->win_panel_edge_dist[pa], G_CALLBACK(on_win_panel_edge_dist_spin), shell);
-        add_spin_setting_row(vbox_panelwin, _("Panel corner radius (0 – 24 px):"), 0, 24, 1,
-                             shell->win_panel_radius[pa], G_CALLBACK(on_win_panel_radius_spin), shell);
-    }
-
-    GtkWidget *lbl_wtb = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_wtb), _("<b>Windows Taskbar Customization</b>"));
-    gtk_widget_set_halign(lbl_wtb, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_layout), lbl_wtb, FALSE, FALSE, 0);
-
-    GtkWidget *align_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(align_hbox), gtk_label_new(_("Panel Layout:")), FALSE, FALSE, 0);
-    GtkWidget *combo_align = gtk_combo_box_text_new();
-    /* order = WIN_LAYOUT_* */
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_align), _("Classic: Start + Taskbar left · Workspaces + Tray + Clock right"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_align), _("Workspaces left · Start + Taskbar center · Tray + Clock right"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_align), _("Start + Workspaces left · Taskbar center · Tray + Clock right"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_align), _("Windows 11: Start + Taskbar center · Workspaces + Tray + Clock right"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_align), CLAMP(shell->win_layout, 0, 3));
-    g_signal_connect(combo_align, "changed", G_CALLBACK(on_win_layout_changed), shell);
-    gtk_box_pack_end(GTK_BOX(align_hbox), combo_align, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_layout), align_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *thumb_chk = gtk_check_button_new_with_label(_("Show live window thumbnails on taskbar hover"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(thumb_chk), shell->show_thumbnails);
-    g_signal_connect(thumb_chk, "toggled", G_CALLBACK(on_thumbnails_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_layout), thumb_chk, FALSE, FALSE, 0);
-
-    GtkWidget *mid_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(mid_hbox), gtk_label_new(_("Middle-Click on Taskbar/Dock Icon:")), FALSE, FALSE, 0);
-    GtkWidget *combo_mid = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_mid), _("Launch New App Instance"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_mid), _("Close App Window"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_mid), shell->tb_middle_click_close ? 1 : 0);
-    g_signal_connect(combo_mid, "changed", G_CALLBACK(on_tb_mid_click_changed), shell);
-    gtk_box_pack_end(GTK_BOX(mid_hbox), combo_mid, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_layout), mid_hbox, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_layout, _("Taskbar Icon Size (16 – 48 px):"), 16, 48, 2,
-                         shell->tb_icon_size, G_CALLBACK(on_tb_icon_size_spin), shell);
-    add_spin_setting_row(vbox_layout, _("Taskbar Icon Spacing (0 – 20 px):"), 0, 20, 1,
-                         shell->tb_icon_spacing, G_CALLBACK(on_tb_spacing_spin), shell);
-    add_spin_setting_row(vbox_layout, _("Taskbar Icon Padding (0 – 14 px):"), 0, 14, 1,
-                         shell->tb_icon_padding, G_CALLBACK(on_tb_padding_spin), shell);
-
-    /* ---- Running-app indicator ---- */
-    gtk_box_pack_start(GTK_BOX(vbox_layout), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    {
-        GtkWidget *ind_hdr = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(ind_hdr), _("<b>Running-app indicator</b>"));
-        gtk_widget_set_halign(ind_hdr, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_layout), ind_hdr, FALSE, FALSE, 0);
-
-        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Indicator style:")), FALSE, FALSE, 0);
-        GtkWidget *combo_ind = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("Windows 11 (Rounded Card + Bottom Pill)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("Windows 10 (Full-Width Bottom Accent Line)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("KDE Plasma (Top Edge Accent Line + Glow)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_ind), _("None"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(combo_ind), CLAMP((gint)shell->ind_style, 0, 3));
-        g_signal_connect(combo_ind, "changed", G_CALLBACK(on_ind_style_changed), shell);
-        gtk_box_pack_end(GTK_BOX(row), combo_ind, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_layout), row, FALSE, FALSE, 0);
-
-        GtkWidget *inact_chk = gtk_check_button_new_with_label(_("Show the indicator on open apps that are not focused"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inact_chk), shell->tb_show_inactive_ind);
-        g_signal_connect(inact_chk, "toggled", G_CALLBACK(on_inactive_ind_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_layout), inact_chk, FALSE, FALSE, 0);
-
-        GtkWidget *urg_chk = gtk_check_button_new_with_label(_("Pulse orange on apps that need attention"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(urg_chk), shell->ind_urgent_pulse);
-        g_signal_connect(urg_chk, "toggled", G_CALLBACK(on_ind_urgent_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_layout), urg_chk, FALSE, FALSE, 0);
-
-        GdkRGBA c_act, c_ina, c_urg;
-        shell_indicator_colors(shell, &c_act, &c_ina, &c_urg);
-        add_ind_color_row(vbox_layout, _("Active app:"),      "Use the accent colour", &shell->ind_color,          &c_act, shell);
-        add_ind_color_row(vbox_layout, _("Inactive app:"),    "Same as active",        &shell->ind_inactive_color, &c_ina, shell);
-        add_ind_color_row(vbox_layout, _("Needs attention:"), "Orange",                &shell->ind_urgent_color,   &c_urg, shell);
-    }
-
-
-    GtkWidget *chk_n = gtk_check_button_new_with_label(_("Show Notification Bell & History Center Icon"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_n), shell->show_notif_icon);
-    g_signal_connect(chk_n, "toggled", G_CALLBACK(on_show_notif_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_notif), chk_n, FALSE, FALSE, 0);
-
-
-
-    /* TAB 2: DOCK */
-    GtkWidget *vbox_dock = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *vbox_dock    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *vbox_dockmac = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *vbox_dockubu = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *vbox_appsmac = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *vbox_appsubu = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     dock_pages_init(vbox_dock, vbox_dockmac, vbox_dockubu, vbox_appsmac, vbox_appsubu, shell);
 
-    create_icon_picker_row(vbox_apple,
-                           _("Custom Top-Bar System Menu Icon:"),
-                           "Default: your distro's logo",
-                           shell->mac_apple_icon,
-                           "distributor-logo",
-                           apply_mac_apple_icon_cb,
-                           shell);
-    add_spin_setting_row(vbox_apple, _("Top-Bar System Menu Icon Size (12 – 36 px):"), 12, 36, 1, shell->mac_apple_icon_size > 0 ? shell->mac_apple_icon_size : 18, G_CALLBACK(on_mac_apple_icon_size_spin), shell);
-
-
-    GtkWidget *lbl_wck = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_wck), _("<b>Windowck Buttons (– + ×) on the Top Bar</b>"));
-    gtk_widget_set_halign(lbl_wck, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_wck), lbl_wck, FALSE, FALSE, 0);
-
-    GtkWidget *wpos_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(wpos_hbox), gtk_label_new(_("Windowck Buttons Side:")), FALSE, FALSE, 0);
-    GtkWidget *combo_wpos = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_wpos), _("Left (macOS) · after the Apple menu"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_wpos), _("Right (Windows) · far right of the top bar"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_wpos), (shell->winck_pos == 1) ? 1 : 0);
-    g_signal_connect(combo_wpos, "changed", G_CALLBACK(on_winck_pos_changed), shell);
-    gtk_box_pack_end(GTK_BOX(wpos_hbox), combo_wpos, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_wck), wpos_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *chk_tb = gtk_check_button_new_with_label(_("Also move every window's title-bar buttons to the same side"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_tb), shell->titlebar_btn_side != 3);
-    gtk_widget_set_tooltip_text(chk_tb, _("Off: your own XFCE window-button setting is restored and left alone."));
-    g_signal_connect(chk_tb, "toggled", G_CALLBACK(on_titlebar_follow_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_wck), chk_tb, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_wck, _("Windowck Button Size (12 – 32 px):"), 12, 32, 1,
-                         shell->winck_btn_size, G_CALLBACK(on_winck_size_spin), shell);
-    add_spin_setting_row(vbox_wck, _("Windowck Horizontal Button Padding (0 – 16 px):"), 0, 16, 1,
-                         shell->winck_btn_pad, G_CALLBACK(on_winck_pad_spin), shell);
-
-
-    /* TAB 3: START MENU */
-    GtkWidget *vbox_sm = build_start_page(shell);
-
-    /* =====================================================================
-     * TAB 4: CLOCK & CALENDAR CUSTOMIZATION
-     * ===================================================================== */
-    GtkWidget *vbox_clk = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-
-    GtkWidget *lbl_clk = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_clk), _("<b>Clock &amp; Calendar Flyout Customization</b>"));
-    gtk_widget_set_halign(lbl_clk, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), lbl_clk, FALSE, FALSE, 0);
-
-    GtkWidget *cal_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(cal_hbox), gtk_label_new(_("Calendar Flyout Style:")), FALSE, FALSE, 0);
-    GtkWidget *combo_cal = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cal), _("Windows 7 (calendar + analog clock)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cal), _("Windows 10 (large digital clock + calendar)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cal), _("Windows 11 (compact calendar card)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cal), _("GNOME / macOS (notifications + calendar)"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_cal), (gint)shell->cal_style);
-    g_signal_connect(combo_cal, "changed", G_CALLBACK(on_cal_style_changed), shell);
-    gtk_box_pack_end(GTK_BOX(cal_hbox), combo_cal, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), cal_hbox, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox_clk), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    GtkWidget *lbl_clk_fmt = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_clk_fmt), _("<b>Format &amp; Layout</b>"));
-    gtk_widget_set_halign(lbl_clk_fmt, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), lbl_clk_fmt, FALSE, FALSE, 0);
-
-    GtkWidget *cfmt_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(cfmt_hbox), gtk_label_new(_("Panel Clock Layout:")), FALSE, FALSE, 0);
-    GtkWidget *combo_cfmt = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Time on Top, Date Below"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Date on Top, Time Below"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Single Line: Time · Date"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_cfmt), _("Time Only"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_cfmt), (gint)shell->clock_format);
-    g_signal_connect(combo_cfmt, "changed", G_CALLBACK(on_clock_fmt_changed), shell);
-    gtk_box_pack_end(GTK_BOX(cfmt_hbox), combo_cfmt, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), cfmt_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *c24_chk = gtk_check_button_new_with_label(_("Use 24-Hour Military Time Format"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c24_chk), shell->clock_24h);
-    g_signal_connect(c24_chk, "toggled", G_CALLBACK(on_clock_24h_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), c24_chk, FALSE, FALSE, 0);
-
-    GtkWidget *csec_chk = gtk_check_button_new_with_label(_("Show Seconds in Panel Clock"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(csec_chk), shell->clock_show_seconds);
-    g_signal_connect(csec_chk, "toggled", G_CALLBACK(on_clock_sec_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), csec_chk, FALSE, FALSE, 0);
-
-    {
-        GtkWidget *dr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(dr), gtk_label_new(_("Date Format:")), FALSE, FALSE, 0);
-        GtkWidget *dc = gtk_combo_box_text_new();
-        /* order = clock-widget.c date_fmt_idx_to_strftime */
-        const gchar *names[] = { "2026-11-16", "11/16/2026", "16/11/2026", "Mon, Nov 16", "Nov 16, 2026",
-                                 "Your language's default", "16 Nov 2026", "Custom…", NULL };
-        for (gint i = 0; names[i]; i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(dc), names[i]);
-        gtk_combo_box_set_active(GTK_COMBO_BOX(dc), CLAMP(shell->clock_date_fmt, 0, 7));
-        GtkWidget *ce = gtk_entry_new();
-        gtk_entry_set_text(GTK_ENTRY(ce), shell->clock_date_custom ? shell->clock_date_custom : "");
-        gtk_entry_set_width_chars(GTK_ENTRY(ce), 12);
-        gtk_widget_set_tooltip_text(ce, _("strftime codes, e.g. %a %-d %b  →  Mon 16 Nov"));
-        gtk_widget_set_sensitive(ce, shell->clock_date_fmt == 7);
-        g_object_set_data(G_OBJECT(dc), "custom-entry", ce);
-        g_signal_connect(dc, "changed", G_CALLBACK(on_clock_date_fmt_changed), shell);
-        g_signal_connect(ce, "changed", G_CALLBACK(on_clock_date_custom_changed), shell);
-        gtk_box_pack_end(GTK_BOX(dr), ce, FALSE, FALSE, 0);
-        gtk_box_pack_end(GTK_BOX(dr), dc, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_clk), dr, FALSE, FALSE, 0);
-
-        add_spin_setting_row(vbox_clk, _("Space Between Time and Date (-8 – 12 px):"), -8, 12, 1,
-                             shell->clock_line_spacing, G_CALLBACK(on_clock_spacing_spin), shell);
-
-        GtkWidget *md = gtk_check_button_new_with_label(_("macOS layout: show the weekday (Mon)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(md), shell->clock_mac_show_day);
-        g_object_set_data(G_OBJECT(md), "clk-prop", "day");
-        g_signal_connect(md, "toggled", G_CALLBACK(on_clock_bool_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_clk), md, FALSE, FALSE, 0);
-        GtkWidget *mdt = gtk_check_button_new_with_label(_("macOS layout: show the date (16 Nov)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mdt), shell->clock_mac_show_date);
-        g_object_set_data(G_OBJECT(mdt), "clk-prop", "date");
-        g_signal_connect(mdt, "toggled", G_CALLBACK(on_clock_bool_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_clk), mdt, FALSE, FALSE, 0);
-        GtkWidget *nsw = gtk_check_button_new_with_label(_("Show network speed (download / upload)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(nsw), shell->net_speed_show);
-        g_signal_connect(nsw, "toggled", G_CALLBACK(on_net_speed_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_clk), nsw, FALSE, FALSE, 0);
-        GtkWidget *wk = gtk_check_button_new_with_label(_("Show week numbers in the calendar"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wk), shell->cal_week_numbers);
-        g_object_set_data(G_OBJECT(wk), "clk-prop", "weeks");
-        g_signal_connect(wk, "toggled", G_CALLBACK(on_clock_bool_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_clk), wk, FALSE, FALSE, 0);
-    }
-
-    gtk_box_pack_start(GTK_BOX(vbox_clk), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    GtkWidget *lbl_clk_type = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_clk_type), _("<b>Typography</b>"));
-    gtk_widget_set_halign(lbl_clk_type, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), lbl_clk_type, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_clk, _("Clock Time Font Size (8 – 18 pt):"), 8, 18, 1,
-                         shell->clock_time_pt, G_CALLBACK(on_clock_time_pt_spin), shell);
-    add_spin_setting_row(vbox_clk, _("Clock Date Font Size (7 – 16 pt):"), 7, 16, 1,
-                         shell->clock_date_pt, G_CALLBACK(on_clock_date_pt_spin), shell);
-
-    GtkWidget *tw_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(tw_hbox), gtk_label_new(_("Clock Time Font Weight:")), FALSE, FALSE, 0);
-    GtkWidget *combo_tw = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_tw), _("Regular"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_tw), _("Medium"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_tw), _("Bold"));
-    gint init_tw = shell->clock_time_weight;
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_tw), (init_tw >= 700) ? 2 : ((init_tw >= 500) ? 1 : 0));
-    g_signal_connect(combo_tw, "changed", G_CALLBACK(on_clock_time_weight_changed), shell);
-    gtk_box_pack_end(GTK_BOX(tw_hbox), combo_tw, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), tw_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *dw_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dw_hbox), gtk_label_new(_("Clock Date Font Weight:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dw = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dw), _("Regular"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dw), _("Medium"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dw), _("Bold"));
-    gint init_dw = shell->clock_date_weight;
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dw), (init_dw >= 700) ? 2 : ((init_dw >= 500) ? 1 : 0));
-    g_signal_connect(combo_dw, "changed", G_CALLBACK(on_clock_date_weight_changed), shell);
-    gtk_box_pack_end(GTK_BOX(dw_hbox), combo_dw, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_clk), dw_hbox, FALSE, FALSE, 0);
-
-
-    /* =====================================================================
-     * TAB 5: SYSTEM TRAY & AUDIO
-     * ===================================================================== */
-    GtkWidget *vbox_tray = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-
-    GtkWidget *lbl_tray = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_tray), _("<b>System Tray Items</b>"));
-    gtk_widget_set_halign(lbl_tray, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), lbl_tray, FALSE, FALSE, 0);
-
-    GtkWidget *t_all = gtk_check_button_new_with_label(_("Always Show All System Tray Icons (Disable Overflow Chevron)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_all), shell->tray_show_all);
-    g_signal_connect(t_all, "toggled", G_CALLBACK(on_tray_show_all_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_all, FALSE, FALSE, 0);
-
-    GtkWidget *t_net = gtk_check_button_new_with_label(_("Enable Built-in Network Status Indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_net), shell->tray_enable_network);
-    g_signal_connect(t_net, "toggled", G_CALLBACK(on_tray_net_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_net, FALSE, FALSE, 0);
-
-    GtkWidget *t_aud = gtk_check_button_new_with_label(_("Enable Built-in PulseAudio Volume & Media Flyout"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_aud), shell->tray_enable_audio);
-    g_signal_connect(t_aud, "toggled", G_CALLBACK(on_tray_aud_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_aud, FALSE, FALSE, 0);
-
-    GtkWidget *t_bat = gtk_check_button_new_with_label(_("Enable Built-in Battery & Power Indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_bat), shell->tray_enable_battery);
-    g_signal_connect(t_bat, "toggled", G_CALLBACK(on_tray_bat_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_bat, FALSE, FALSE, 0);
-
-    GtkWidget *t_bat_always = gtk_check_button_new_with_label(_("Show Battery Icon Even Without a Battery (desktops)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_bat_always),
-        shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_battery_always_show", FALSE) : FALSE);
-    g_signal_connect(t_bat_always, "toggled", G_CALLBACK(on_tray_bat_always_toggled), shell);
-    gtk_widget_set_margin_start(t_bat_always, 24);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_bat_always, FALSE, FALSE, 0);
-
-    GtkWidget *t_clip = gtk_check_button_new_with_label(_("Enable Built-in Clipboard History Indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_clip), shell->tray_enable_clipboard);
-    g_signal_connect(t_clip, "toggled", G_CALLBACK(on_tray_clip_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_clip, FALSE, FALSE, 0);
-
-    GtkWidget *t_rem = gtk_check_button_new_with_label(_("Enable Built-in Removable Drives & USB Eject Indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_rem), shell->tray_enable_removable);
-    g_signal_connect(t_rem, "toggled", G_CALLBACK(on_tray_rem_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_rem, FALSE, FALSE, 0);
-
-    GtkWidget *t_bt = gtk_check_button_new_with_label(_("Enable Built-in Bluetooth Manager Indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_bt), shell->tray_enable_bluetooth);
-    g_signal_connect(t_bt, "toggled", G_CALLBACK(on_tray_bt_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_bt, FALSE, FALSE, 0);
-
-    GtkWidget *t_shot = gtk_check_button_new_with_label(_("Enable Built-in Screenshot Indicator"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_shot), shell->tray_enable_screenshot);
-    g_signal_connect(t_shot, "toggled", G_CALLBACK(on_tray_shot_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_shot, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox_tray), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-    GtkWidget *lbl_tray_sz = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_tray_sz), _("<b>Layout &amp; Overflow</b>"));
-    gtk_widget_set_halign(lbl_tray_sz, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), lbl_tray_sz, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_tray, _("System Tray Icon Size (14 – 32 px):"), 14, 32, 2,
-                         shell->tray_icon_size, G_CALLBACK(on_tray_icon_size_spin), shell);
-    add_spin_setting_row(vbox_tray, _("System Tray Icon Spacing (0 – 16 px):"), 0, 16, 1,
-                         shell->tray_icon_spacing, G_CALLBACK(on_tray_spacing_spin), shell);
-
-    GtkWidget *t_hide_def = gtk_check_button_new_with_label(_("Hide new status tray items by default (Place in Overflow Menu)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_hide_def), shell->tray_hide_new_default);
-    g_signal_connect(t_hide_def, "toggled", G_CALLBACK(on_tray_hide_new_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_hide_def, FALSE, FALSE, 0);
-
-    GtkWidget *t_ibus = gtk_check_button_new_with_label(_("Use the modern tray icon for IBus (can be moved to the overflow menu)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_ibus), shell->tray_ibus_modern);
-    gtk_widget_set_tooltip_text(t_ibus, _("Restarts the IBus input-method service once. Off: IBus uses the old embedded "
-                                        "tray icon, which has to stay on the panel."));
-    g_signal_connect(t_ibus, "toggled", G_CALLBACK(on_tray_ibus_modern_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_ibus, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox_tray), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-
-    GtkWidget *lbl_feat = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_feat), "<b>Features</b>");
-    gtk_widget_set_halign(lbl_feat, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), lbl_feat, FALSE, FALSE, 0);
-
-    {
-        GtkWidget *qs = gtk_check_button_new_with_label(_("Quick Settings (Sound, Network, Bluetooth and Power open one panel)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(qs), shell->tray_quick_settings);
-        g_signal_connect(qs, "toggled", G_CALLBACK(on_tray_quick_settings_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_tray), qs, FALSE, FALSE, 0);
-
-        GtkWidget *qs_style_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(qs_style_hbox), gtk_label_new(_("Quick Settings look (the panel restarts to apply):")), FALSE, FALSE, 0);
-        GtkWidget *qs_style_combo = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("Automatic (follows the layout)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("Windows 11"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("macOS"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(qs_style_combo), _("GNOME"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(qs_style_combo), CLAMP(shell->tray_qs_style, 0, 3));
-        g_signal_connect(qs_style_combo, "changed", G_CALLBACK(on_tray_qs_style_changed), shell);
-        gtk_box_pack_end(GTK_BOX(qs_style_hbox), qs_style_combo, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_tray), qs_style_hbox, FALSE, FALSE, 0);
-    }
-
-    GtkWidget *t_mp = gtk_check_button_new_with_label(_("Menu is primary action (Left-click opens menu, Right-click hides/moves icon)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_mp), shell->tray_menu_is_primary);
-    g_signal_connect(t_mp, "toggled", G_CALLBACK(on_tray_menu_primary_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_mp, FALSE, FALSE, 0);
-
-    GtkWidget *t_sym = gtk_check_button_new_with_label(_("Request symbolic icons (Use monochrome symbolic icons when available)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(t_sym), shell->tray_request_symbolic);
-    g_signal_connect(t_sym, "toggled", G_CALLBACK(on_tray_symbolic_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_tray), t_sym, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(vbox_tray), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
+    GtkWidget *vbox_tray = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_box_pack_start(GTK_BOX(vbox_tray), cards_page(CP_TRAY, fill_tray, shell), FALSE, FALSE, 0);
     systray_populate_settings_box(shell, vbox_tray);
 
-
-    /* =====================================================================
-     * TAB 6: APPEARANCE & THEME ENGINE
-     * ===================================================================== */
-
-
-    /* ---------- General = layout + appearance ---------- */
-    gtk_box_pack_start(GTK_BOX(vbox_general), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
-    build_general_appearance(vbox_general, shell);
-
-    /* ---------- Top Bar: global menu status ---------- */
-    {
-
-        GtkWidget *gm_hdr = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(gm_hdr), _("<b>Global Menu</b>"));
-        gtk_widget_set_halign(gm_hdr, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_hdr, FALSE, FALSE, 0);
-
-        GtkWidget *gm_ic = gtk_check_button_new_with_label(_("Show the focused app's icon"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(gm_ic), shell->gm_show_icon);
-        g_signal_connect(gm_ic, "toggled", G_CALLBACK(on_gm_show_icon_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_ic, FALSE, FALSE, 0);
-        add_spin_setting_row(vbox_gmenu, _("App icon size (10 – 32 px):"), 10, 32, 1,
-                             CLAMP(shell->gm_icon_size, 10, 32), G_CALLBACK(on_gm_icon_size_spin), shell);
-
-        GtkWidget *gm_nm = gtk_check_button_new_with_label(_("Show the focused app's name"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(gm_nm), shell->gm_show_name);
-        g_signal_connect(gm_nm, "toggled", G_CALLBACK(on_gm_show_name_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_nm, FALSE, FALSE, 0);
-
-        GtkWidget *gmw_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(gmw_row), gtk_label_new(_("App name weight:")), FALSE, FALSE, 0);
-        GtkWidget *gmw = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(gmw), _("Regular"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(gmw), _("Medium"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(gmw), _("Bold"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(gmw), CLAMP(shell->gm_name_weight, 0, 2));
-        g_signal_connect(gmw, "changed", G_CALLBACK(on_gm_name_weight_changed), shell);
-        gtk_box_pack_end(GTK_BOX(gmw_row), gmw, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gmw_row, FALSE, FALSE, 0);
-
-        add_spin_setting_row(vbox_gmenu, _("App name width before it truncates (6 – 60 characters):"),
-                             6, 60, 1, CLAMP(shell->gm_name_max, 6, 60),
-                             G_CALLBACK(on_gm_name_max_spin), shell);
-        gboolean helper_ok = appmenu_module_installed();
-        GtkWidget *gm_info = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(gm_info), helper_ok
-            ? _("✔ Menu helper for GTK apps is installed.\n"
-              "Keyboard: <b>Ctrl+Alt+M</b> opens the menu bar · <b>Help ▸ Search Menus…</b> finds any item.")
-            : _("✘ Menu helper for GTK apps is <b>not installed</b>, so GTK apps (Thunar, Mousepad…) can't show their menus.\n"
-              "Install it, then log out and back in:  <tt>sudo apt install appmenu-gtk3-module appmenu-gtk2-module</tt>"));
-        gtk_label_set_line_wrap(GTK_LABEL(gm_info), TRUE);
-        gtk_label_set_selectable(GTK_LABEL(gm_info), TRUE);
-        gtk_label_set_xalign(GTK_LABEL(gm_info), 0.0);
-        gtk_box_pack_start(GTK_BOX(vbox_gmenu), gm_info, FALSE, FALSE, 0);
-
-        GtkWidget *dl_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        GtkWidget *dl_lbl = gtk_label_new(_("Desktop name on the menu bar (no window focused):"));
-        gtk_widget_set_halign(dl_lbl, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(dl_row), dl_lbl, TRUE, TRUE, 0);
-        GtkWidget *dl_entry = gtk_entry_new();
-        gtk_entry_set_placeholder_text(GTK_ENTRY(dl_entry), "Finder");
-        gtk_entry_set_width_chars(GTK_ENTRY(dl_entry), 16);
-        gtk_entry_set_text(GTK_ENTRY(dl_entry), (shell->desktop_label && shell->desktop_label[0]) ? shell->desktop_label : "Finder");
-        gtk_widget_set_tooltip_text(dl_entry,
-            _("The app name the menu bar shows when nothing is focused, and the File menu's \"New … Window\" item. Leave it empty for Finder."));
-        g_signal_connect(dl_entry, "changed", G_CALLBACK(on_desktop_label_changed), shell);
-        gtk_box_pack_end(GTK_BOX(dl_row), dl_entry, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_gmenu), dl_row, FALSE, FALSE, 0);
-    }
-
-    /* ---------- Notifications ---------- */
-    {
-        GtkWidget *dnd_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        GtkWidget *dnd_lbl = gtk_label_new(_("Do Not Disturb (hide pop-ups, keep them in the list):"));
-        gtk_widget_set_halign(dnd_lbl, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(dnd_row), dnd_lbl, TRUE, TRUE, 0);
-        GtkWidget *dnd_sw = gtk_switch_new();
-        gtk_widget_set_valign(dnd_sw, GTK_ALIGN_CENTER);
-        gtk_switch_set_active(GTK_SWITCH(dnd_sw), shell->channel &&
-            xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/notif_dnd", FALSE));
-        g_signal_connect(dnd_sw, "notify::active", G_CALLBACK(on_notif_dnd_set_toggled), shell);
-        gtk_box_pack_end(GTK_BOX(dnd_row), dnd_sw, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_notif), dnd_row, FALSE, FALSE, 0);
-        add_spin_setting_row(vbox_notif, _("Pop-up Duration (2 – 60 sec):"), 2, 60, 1,
-            shell->channel ? xfconf_channel_get_int(shell->channel, ULT_PROP_ROOT "/notif_timeout_s", 5) : 5,
-            G_CALLBACK(on_notif_timeout_spin), shell);
-        GtkWidget *nnote = gtk_label_new(_("Urgent notifications always stay until you close them."));
-        gtk_style_context_add_class(gtk_widget_get_style_context(nnote), "dim-label");
-        gtk_widget_set_halign(nnote, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_notif), nnote, FALSE, FALSE, 0);
-    }
-
-    /* ---------- Sound (was the separate PulseAudio dialog) ---------- */
-    gtk_box_pack_start(GTK_BOX(vbox_sound), systray_build_audio_settings(shell), FALSE, FALSE, 0);
-
-    /* ---------- About ---------- */
-    {
-        GtkWidget *ab = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(ab), _("<b>Ultimate Shell</b> for XFCE\nmacOS- and Windows-style desktop shell"));
-        gtk_label_set_xalign(GTK_LABEL(ab), 0.0);
-        gtk_box_pack_start(GTK_BOX(vbox_about), ab, FALSE, FALSE, 0);
-
-        /* Interface language. Names stay in their own language, as everywhere else. */
-        GtkWidget *lang_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(lang_hbox),
-            gtk_label_new(_("Interface language (the panel restarts to apply):")), FALSE, FALSE, 0);
-        GtkWidget *lang_combo = gtk_combo_box_text_new();
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "system", _("Follow the system language"));
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "en",     "English");
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "es",     "Español");
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "fr",     "Français");
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "hi",     "हिन्दी");
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "ar",     "العربية");
-        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang_combo), "zh_CN",  "中文 (简体)");
-        gtk_combo_box_set_active_id(GTK_COMBO_BOX(lang_combo),
-            (shell->ui_language && shell->ui_language[0]) ? shell->ui_language : "system");
-        gtk_widget_set_tooltip_text(lang_combo,
-            _("Only the shell's own interface. The rest of the desktop keeps the system language."));
-        g_signal_connect(lang_combo, "changed", G_CALLBACK(on_ui_language_changed), shell);
-        gtk_box_pack_end(GTK_BOX(lang_hbox), lang_combo, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_about), lang_hbox, FALSE, FALSE, 0);
-
-        GtkWidget *bb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        GtkWidget *exp_btn = gtk_button_new_with_label(_("Export Settings…"));
-        GtkWidget *imp_btn = gtk_button_new_with_label(_("Import Settings…"));
-        GtkWidget *rst_btn = gtk_button_new_with_label(_("Restart Panel"));
-        gtk_widget_set_tooltip_text(exp_btn, _("Save all Ultimate Shell settings to a file (backup or another computer)"));
-        gtk_widget_set_tooltip_text(imp_btn, _("Load settings from a file and restart the panel"));
-        gtk_widget_set_tooltip_text(rst_btn, _("Same as running xfce4-panel -r"));
-        g_signal_connect(exp_btn, "clicked", G_CALLBACK(on_export_clicked), shell);
-        g_signal_connect(imp_btn, "clicked", G_CALLBACK(on_import_clicked), shell);
-        g_signal_connect(rst_btn, "clicked", G_CALLBACK(on_restart_panel_clicked), NULL);
-        gtk_box_pack_start(GTK_BOX(bb), exp_btn, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(bb), imp_btn, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(bb), rst_btn, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_about), bb, FALSE, FALSE, 6);
-    }
-
     /* ---------- Pages, in sidebar order ---------- */
-    /* ---------- Effects (General) ---------- */
-    {
-        gtk_box_pack_start(GTK_BOX(vbox_general), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-        GtkWidget *hd = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(hd), "<b>Effects</b>");
-        gtk_widget_set_halign(hd, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_general), hd, FALSE, FALSE, 0);
-
-        GtkWidget *comp = gtk_check_button_new_with_label(_("Desktop compositing (transparency, shadows, smooth fades)"));
-        gboolean comp_on = xfconf_init(NULL) ? xfconf_channel_get_bool(xfconf_channel_get("xfwm4"), "/general/use_compositing", TRUE) : TRUE;
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(comp), comp_on);
-        gtk_widget_set_tooltip_text(comp, _("Same switch as Window Manager Tweaks ▸ Compositor. Needed for fading popups."));
-        g_signal_connect(comp, "toggled", G_CALLBACK(on_compositing_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_general), comp, FALSE, FALSE, 0);
-
-        GtkWidget *anim_chk = gtk_check_button_new_with_label(_("Animations"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(anim_chk), shell->anim_mode != 0);
-        gtk_widget_set_tooltip_text(anim_chk, _("Untick for popups and menus that open and close instantly."));
-        gtk_box_pack_start(GTK_BOX(vbox_general), anim_chk, FALSE, FALSE, 0);
-
-        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_widget_set_margin_start(row, 24);
-        gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Style:")), FALSE, FALSE, 0);
-        GtkWidget *am = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(am), _("Fade (fade in and out)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(am), _("Slide (slide out of and back into the bar)"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(am), shell->anim_style == 2 ? 1 : 0);
-        gtk_box_pack_end(GTK_BOX(row), am, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_general), row, FALSE, FALSE, 0);
-        gtk_widget_set_sensitive(row, shell->anim_mode != 0);
-
-        GtkWidget *srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(srow), gtk_label_new(_("Animation speed:")), FALSE, FALSE, 0);
-        GtkWidget *sp = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 50, 200, 5);
-        gtk_range_set_value(GTK_RANGE(sp), CLAMP(shell->anim_speed, 50, 200));
-        gtk_scale_add_mark(GTK_SCALE(sp), 100, GTK_POS_BOTTOM, NULL);
-        gtk_widget_set_size_request(sp, 200, -1);
-        g_signal_connect(sp, "format-value", G_CALLBACK(on_anim_speed_format), NULL);
-        g_signal_connect(sp, "value-changed", G_CALLBACK(on_anim_speed_changed), shell);
-        gtk_box_pack_end(GTK_BOX(srow), sp, FALSE, FALSE, 0);
-        gtk_widget_set_sensitive(srow, shell->anim_mode != 0);
-        gtk_widget_set_margin_start(srow, 24);
-        gtk_box_pack_start(GTK_BOX(vbox_general), srow, FALSE, FALSE, 0);
-        g_object_set_data(G_OBJECT(anim_chk), "style-row", row);
-        g_object_set_data(G_OBJECT(anim_chk), "speed-row", srow);
-        g_signal_connect(anim_chk, "toggled", G_CALLBACK(on_anim_enabled_toggled), shell);
-        g_signal_connect(am, "changed", G_CALLBACK(on_anim_style_changed), shell);
-
-        GtkWidget *note = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(note), _("<small>Popups animate only while compositing is on. "
-                                              "Untick Animations for instant popups (good for slow machines and VMs).</small>"));
-        gtk_label_set_xalign(GTK_LABEL(note), 0.0);
-        gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
-        gtk_style_context_add_class(gtk_widget_get_style_context(note), "dim-label");
-        gtk_box_pack_start(GTK_BOX(vbox_general), note, FALSE, FALSE, 0);
-    }
-
-    /* ---------- Workspaces ---------- */
-    GtkWidget *vbox_ws = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    {
-
-        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(row), gtk_label_new(_("Style:")), FALSE, FALSE, 0);
-        GtkWidget *st = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(st), _("GNOME pills (active one wider)"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(st), _("Dots"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(st), _("Numbers"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(st), CLAMP(shell->ws_style, 0, 2));
-        g_signal_connect(st, "changed", G_CALLBACK(on_ws_style_changed), shell);
-        gtk_box_pack_end(GTK_BOX(row), st, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), row, FALSE, FALSE, 0);
-
-        add_spin_setting_row(vbox_ws, _("Indicator Size (4 – 14 px):"), 4, 14, 1,
-                             shell->ws_size, G_CALLBACK(on_ws_size_spin), shell);
-        add_spin_setting_row(vbox_ws, _("Number of Workspaces (1 – 16):"), 1, 16, 1,
-                             workspace_indicator_get_count(), G_CALLBACK(on_ws_count_spin), shell);
-
-        GtkWidget *sc = gtk_check_button_new_with_label(_("Scroll over the indicator to switch workspaces"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sc), shell->ws_scroll);
-        g_signal_connect(sc, "toggled", G_CALLBACK(on_ws_scroll_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), sc, FALSE, FALSE, 0);
-
-        GtkWidget *wr = gtk_check_button_new_with_label(_("Wrap around (last → first)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wr), shell->ws_wrap);
-        g_signal_connect(wr, "toggled", G_CALLBACK(on_ws_wrap_toggled), shell);
-
-        gtk_box_pack_start(GTK_BOX(vbox_ws), wr, FALSE, FALSE, 0);
-
-        GtkWidget *hs = gtk_check_button_new_with_label(_("Hide when there is only one workspace"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(hs), shell->ws_hide_single);
-        g_signal_connect(hs, "toggled", G_CALLBACK(on_ws_single_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), hs, FALSE, FALSE, 0);
-
-        /* ---- Workspace View (Task View style) ---- */
-
-        GtkWidget *wvh = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(wvh), _("<b>Workspace View</b>"));
-        gtk_widget_set_halign(wvh, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvh, FALSE, FALSE, 0);
-
-        GtkWidget *wve = gtk_check_button_new_with_label(_("Show the Workspace View button"));
-        gtk_widget_set_tooltip_text(wve, _("Start, then Workspace View, then the app buttons. In the macOS / GNOME layouts it sits in the dock next to Launchpad."));
-
-        GtkWidget *wvhover = gtk_check_button_new_with_label(_("Show workspace cards when hovering over the button"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvhover), shell->ws_view_hover);
-        g_signal_connect(wvhover, "toggled", G_CALLBACK(on_ws_view_hover_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvhover, FALSE, FALSE, 0);
-
-        add_spin_setting_row(vbox_wsview, _("Hover Delay (100 – 1500 ms):"), 100, 1500, 50,
-                             shell->ws_view_delay_ms, G_CALLBACK(on_ws_view_delay_spin), shell);
-
-        GtkWidget *wvtab = gtk_check_button_new_with_label(_("Super+Tab opens the Workspace View"));
-        gtk_widget_set_tooltip_text(wvtab, _("Takes Super+Tab from the window switcher, which also has Alt+Tab, "
-                                             "and gives it back when this is turned off."));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvtab), shell->ws_view_super_tab);
-        g_signal_connect(wvtab, "toggled", G_CALLBACK(on_ws_super_tab_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvtab, FALSE, FALSE, 0);
-
-        GtkWidget *wvlive = gtk_check_button_new_with_label(_("Refresh window pictures while the overview is open"));
-        gtk_widget_set_tooltip_text(wvlive, _("Needs desktop compositing. Minimized windows and windows on other workspaces show their icon instead."));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wvlive), shell->ws_view_live);
-        g_signal_connect(wvlive, "toggled", G_CALLBACK(on_ws_view_live_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_wsview), wvlive, FALSE, FALSE, 0);
-
-        gtk_box_pack_start(GTK_BOX(vbox_ws), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 6);
-
-        GtkWidget *nb = gtk_button_new_with_label(_("Rename Workspaces…"));
-        gtk_widget_set_halign(nb, GTK_ALIGN_START);
-        g_signal_connect(nb, "clicked", G_CALLBACK(on_ws_names_clicked), NULL);
-        gtk_box_pack_start(GTK_BOX(vbox_ws), nb, FALSE, FALSE, 4);
-
-        GtkWidget *note = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(note),
-            "<small>Click a dot to switch · right-click for Add / Remove.\n"
-            "macOS layout: sits between the Apple menu and the global menu, or takes the far-right spot "
-            "when the window buttons are on the left.\nWindows layout: placed by Taskbar ▸ Panel Layout.</small>");
-        gtk_label_set_xalign(GTK_LABEL(note), 0.0);
-        gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
-        gtk_style_context_add_class(gtk_widget_get_style_context(note), "dim-label");
-        gtk_box_pack_start(GTK_BOX(vbox_ws), note, FALSE, FALSE, 0);
-    }
     settings_add_page(GTK_STACK(stack), vbox_general, "general", _("General"),          PAGE_ANY,      shell, RESET_GENERAL);
-    settings_add_page(GTK_STACK(stack), vbox_apple,   "applemenu", _("Apple Menu"),  PAGE_MAC_ONLY, shell, RESET_TOPBAR);
-    settings_add_page(GTK_STACK(stack), vbox_wck,     "winck",   _("Windowck Buttons"), PAGE_MAC_ONLY, shell, NULL);
-    settings_add_page(GTK_STACK(stack), vbox_gmenu,   "globalmenu", _("Global Menu"), PAGE_MAC_ONLY, shell, NULL);
-    settings_add_page(GTK_STACK(stack), vbox_wsview,  "wsview",  _("Workspace View Button"), PAGE_ANY, shell, NULL);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_APPLE, fill_apple, shell), "applemenu", _("Apple Menu"),  PAGE_MAC_ONLY, shell, RESET_APPLE);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_WINCK, fill_winck, shell), "winck",   _("Windowck Buttons"), PAGE_MAC_ONLY, shell, RESET_WINCK);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_GMENU, fill_gmenu, shell), "globalmenu", _("Global Menu"), PAGE_MAC_ONLY, shell, RESET_GMENU);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_WSVIEW, fill_wsview, shell), "wsview",  _("Workspace View Button"), PAGE_ANY, shell, RESET_WSVIEW);
     settings_add_page(GTK_STACK(stack), vbox_dock,    "dock",    _("Dock"),             PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_dockmac, "dockmac", _("macOS Dock"),       PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_dockubu, "dockubu", _("Ubuntu Dock"),      PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_appsmac, "dockapps",  _("Docked Apps"),     PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_appsubu, "dockappsu", _("Docked Apps"),     PAGE_MAC_ONLY, shell, NULL);
-    settings_add_page(GTK_STACK(stack), vbox_panelgrp,"panelgrp",_("Panel"),            PAGE_ANY,      shell, NULL);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_PANELGRP, fill_panelgrp, shell), "panelgrp",_("Panel"),            PAGE_ANY,      shell, RESET_PANELGRP);
     const gchar *panel_page_title = (shell->mode == LAYOUT_MACOS)
         ? (shell->gnome_style ? _("Top Panel (GNOME)") : _("Top Panel (macOS)"))
         : _("Panel (Windows)");
-    settings_add_page(GTK_STACK(stack), vbox_panelwin,"panelwin",panel_page_title, PAGE_ANY, shell, RESET_PANELWIN);
-    settings_add_page(GTK_STACK(stack), vbox_layout,  "taskbar", "Taskbar",          PAGE_WIN_ONLY, shell, RESET_TASKBAR);
-    settings_add_page(GTK_STACK(stack), vbox_ws,      "workspaces", "Workspaces",    PAGE_ANY,      shell, RESET_WS);
-    settings_add_page(GTK_STACK(stack), vbox_sm,      "start",   _("Start Menu"),       PAGE_ANY,      shell, NULL);   /* resets per menu */
-    settings_add_page(GTK_STACK(stack), vbox_clk,     "clock",   _("Clock & Calendar"), PAGE_ANY,      shell, RESET_CLOCK);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_PANELWIN, fill_panelwin, shell), "panelwin",panel_page_title, PAGE_ANY, shell, RESET_PANELWIN[shell_arrangement(shell)]);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_TASKBAR, fill_taskbar, shell), "taskbar", _("Taskbar"),       PAGE_WIN_ONLY, shell, RESET_TASKBAR);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_WS, fill_ws, shell), "workspaces", _("Workspaces"), PAGE_ANY,      shell, RESET_WS);
+    settings_add_page(GTK_STACK(stack), build_start_page(shell), "start",   _("Start Menu"),       PAGE_ANY,      shell, NULL);   /* resets per menu */
+    settings_add_page(GTK_STACK(stack), cards_page(CP_CLOCK, fill_clock, shell), "clock",   _("Clock & Calendar"), PAGE_ANY,      shell, RESET_CLOCK);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_NETSPEED, fill_netspeed, shell), "netspeed", _("Network Speed"), PAGE_ANY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_tray,    "tray",    _("System Tray"),      PAGE_ANY,      shell, RESET_TRAY);
-    settings_add_page(GTK_STACK(stack), vbox_sound,   "sound",   _("Sound"),            PAGE_ANY,      shell, RESET_SOUND);
-    settings_add_page(GTK_STACK(stack), vbox_notif,   "notif",   _("Notifications"),    PAGE_ANY,      shell, RESET_NOTIF);
-    settings_add_page(GTK_STACK(stack), vbox_about,   "about",   _("About"),            PAGE_ANY,      shell, NULL);
+    settings_add_page(GTK_STACK(stack), systray_build_audio_settings(shell), "sound",   _("Sound"),            PAGE_ANY,      shell, RESET_SOUND);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_NOTIF, fill_notif, shell), "notif",   _("Notifications"),    PAGE_ANY,      shell, RESET_NOTIF);
+    settings_add_page(GTK_STACK(stack), build_about_page(shell), "about",   _("About"),            PAGE_ANY,      shell, NULL);
 
     {   /* shown when the selected item has no settings page of its own */
         GtkWidget *np = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
@@ -9514,7 +8420,6 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
 }
 
 XFCE_PANEL_PLUGIN_REGISTER(ultimate_shell_construct);
-
 
 typedef struct {
     GAppInfo *app;
