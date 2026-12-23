@@ -4577,11 +4577,12 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         g_signal_connect(ui->fs_dots_da, "scroll-event", G_CALLBACK(on_fs_deck_scroll), ui);
 
         GtkWidget *bottom_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        if (show_user) {
+        if (show_user && shell->start_launcher_bar) {
             gtk_box_pack_start(GTK_BOX(bottom_bar), create_user_avatar_chip(34), FALSE, FALSE, 4);
         }
         gtk_box_set_center_widget(GTK_BOX(bottom_bar), ui->fs_dots_da);
-        gtk_box_pack_end(GTK_BOX(bottom_bar), create_action_buttons_box(ui, FALSE), FALSE, FALSE, 0);
+        if (shell->start_launcher_bar)
+            gtk_box_pack_end(GTK_BOX(bottom_bar), create_action_buttons_box(ui, FALSE), FALSE, FALSE, 0);
 
         if (search_top) {
             gtk_box_pack_start(GTK_BOX(ui->root_container), search_center_box, FALSE, FALSE, 0);
@@ -4615,7 +4616,8 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         if (!search_top) {
             gtk_box_pack_start(GTK_BOX(ui->root_container), search_center_box, FALSE, FALSE, 0);
         }
-        gtk_box_pack_start(GTK_BOX(ui->root_container), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
+        if (shell->start_launcher_bar)
+            gtk_box_pack_start(GTK_BOX(ui->root_container), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
         gtk_box_pack_start(GTK_BOX(ui->root_container), bottom_bar, FALSE, FALSE, 0);
 
         fs_sync_active_category_pill(ui);

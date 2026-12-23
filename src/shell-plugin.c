@@ -5,6 +5,7 @@
 #include <X11/Xatom.h>
 #include <libintl.h>
 #include "i18n.h"
+#include "settings-cards.h"
 #include "shell-plugin.h"
 #include "start-menu.h"
 #include "clock-widget.h"
@@ -587,6 +588,9 @@ static const gchar *ws_enabled_key_for(ShellLayoutMode mode, gboolean gnome) {
     return "/plugins/ultimateshell/ws_enabled";
 }
 
+static const gint START_DEF_W[START_STYLE_COUNT] = { 420, 520, 600, 540, 900, 760, 900 };
+static const gint START_DEF_H[START_STYLE_COUNT] = { 520, 540, 620, 540, 680, 600, 680 };
+
 static void save_settings_to_xfconf(UltimateShell *shell) {
     if (!shell || !shell->channel) return;
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/layout_mode", (gint)shell->mode);
@@ -704,6 +708,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_whisker_grid", shell->start_whisker_grid);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/win10_show_tiles", shell->win10_show_tiles);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_user_header", shell->start_show_user_header);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_launcher_bar", shell->start_launcher_bar);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_lock", shell->start_show_lock);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_logout", shell->start_show_logout);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_restart", shell->start_show_restart);
@@ -974,6 +979,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->start_whisker_grid = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_whisker_grid", FALSE) : FALSE;
     shell->win10_show_tiles = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/win10_show_tiles", TRUE) : TRUE;
     shell->start_show_user_header = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_user_header", TRUE) : TRUE;
+    shell->start_launcher_bar = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_launcher_bar", TRUE) : TRUE;
     shell->start_show_lock = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_lock", TRUE) : TRUE;
     shell->start_show_logout = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_logout", TRUE) : TRUE;
     shell->start_show_restart = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_restart", TRUE) : TRUE;
@@ -988,14 +994,12 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->win7_show_terminal = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/win7_show_terminal", TRUE) : TRUE;
     shell->win7_places_weight = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win7_places_weight", 600) : 600;
 
-    gint def_w[START_STYLE_COUNT] = { 420, 520, 600, 540, 900, 760, 900 };
-    gint def_h[START_STYLE_COUNT] = { 520, 540, 620, 540, 680, 600, 680 };
     for (int i = 0; i < START_STYLE_COUNT; i++) {
         gchar key[128];
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_w_%d", i);
-        shell->start_style_w[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_w[i]) : def_w[i];
+        shell->start_style_w[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, START_DEF_W[i]) : START_DEF_W[i];
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_h_%d", i);
-        shell->start_style_h[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_h[i]) : def_h[i];
+        shell->start_style_h[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, START_DEF_H[i]) : START_DEF_H[i];
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_cat_icon_%d", i);
         shell->start_style_cat_icon[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, 20) : 20;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_cat_pt_%d", i);
@@ -2908,11 +2912,6 @@ static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *nam
     start_menu_toggle_from_key(shell);
     return TRUE;
 }
-static void on_super_key_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->super_key_start = gtk_toggle_button_get_active(b);
-    save_settings_to_xfconf(shell);
-    super_key_apply_settings(shell);
-}
 static void on_ws_super_tab_toggled(GtkToggleButton *b, UltimateShell *shell) {
     shell->ws_view_super_tab = gtk_toggle_button_get_active(b);
     save_settings_to_xfconf(shell);
@@ -3024,164 +3023,21 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
 
 
 
-typedef struct {
-    UltimateShell *shell;
-    gboolean       syncing;
-
-    /* Per-style rows (shown/hidden dynamically based on shell->start_style) */
-    GtkWidget *row_list_icon;
-    GtkWidget *spin_list_icon;
-
-    GtkWidget *row_grid_icon;
-    GtkWidget *spin_grid_icon;
-
-    GtkWidget *row_grid_cols;
-    GtkWidget *spin_grid_cols;
-
-    GtkWidget *row_fs_rows;
-    GtkWidget *spin_fs_rows;
-
-    GtkWidget *row_label_pt;
-    GtkWidget *spin_label_pt;
-
-    GtkWidget *row_search_pos;
-    GtkWidget *combo_search_pos;
-
-    GtkWidget *chk_show_desc;
-    GtkWidget *chk_win10_tiles;
-
-    /* Category sidebar / filter bar group (Whisker & Fullscreen Launchpad) */
-    GtkWidget *box_cat_group;
-    GtkWidget *combo_cat_mode;
-    GtkWidget *spin_cat_icon;
-    GtkWidget *spin_cat_pt;
-    GtkWidget *combo_cat_weight;
-    GtkWidget *spin_cat_spacing;
-    GtkWidget *chk_hover_cat;
-
-    /* Windows 7 Right-Pane Shortcuts group */
-    GtkWidget *box_win7_group;
-
-    /* Popup Card Footer & Header group (hidden in Fullscreen Launchpad) */
-    GtkWidget *box_footer_group;
-} StartTabUI;
-
-static StartTabUI *g_start_tab_ui = NULL;
-
-/* "Hidden" is offered for Launchpad only, and leaves the category options nothing to act on */
-static void sync_cat_mode_combo(StartTabUI *ui, UltimateShell *shell, gint st) {
-    if (!GTK_IS_COMBO_BOX_TEXT(ui->combo_cat_mode)) return;
-    GtkComboBox *c = GTK_COMBO_BOX(ui->combo_cat_mode);
-    const gint have = gtk_tree_model_iter_n_children(gtk_combo_box_get_model(c), NULL);
-    if (st == START_STYLE_FULLSCREEN && have == 3)
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), _("Hidden"));
-    else if (st != START_STYLE_FULLSCREEN && have == 4)
-        gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(c), 3);
-    gtk_combo_box_set_active(c, (gint)shell->start_style_cat_mode[st]);
-    const gboolean on = shell->start_style_cat_mode[st] != START_CAT_DISPLAY_HIDDEN;
-    GtkWidget *opts[] = { ui->spin_cat_icon, ui->spin_cat_pt, ui->combo_cat_weight, ui->spin_cat_spacing, ui->chk_hover_cat };
-    for (guint i = 0; i < G_N_ELEMENTS(opts); i++)
-        if (GTK_IS_WIDGET(opts[i])) gtk_widget_set_sensitive(opts[i], on);
-}
-
-static void sync_start_tab_controls(StartTabUI *ui) {
-    if (!ui || !ui->shell) return;
-    ui->syncing = TRUE;
-
-    UltimateShell *shell = ui->shell;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-
-    /* Update widget values to match the newly selected style's slot [st] */
-    if (GTK_IS_SPIN_BUTTON(ui->spin_list_icon))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_list_icon), shell->start_style_list_icon[st]);
-    if (GTK_IS_SPIN_BUTTON(ui->spin_grid_icon))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_grid_icon), shell->start_style_grid_icon[st]);
-    if (GTK_IS_SPIN_BUTTON(ui->spin_grid_cols))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_grid_cols), shell->start_style_grid_cols[st]);
-    if (GTK_IS_SPIN_BUTTON(ui->spin_fs_rows))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_fs_rows),
-                                  shell->start_style == START_STYLE_GNOME ? shell->start_gnome_rows : shell->start_style_fs_rows);
-    if (GTK_IS_SPIN_BUTTON(ui->spin_label_pt))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_label_pt), shell->start_style_label_pt[st]);
-    if (GTK_IS_COMBO_BOX(ui->combo_search_pos))
-        gtk_combo_box_set_active(GTK_COMBO_BOX(ui->combo_search_pos), (gint)shell->start_style_search_pos[st]);
-    if (GTK_IS_TOGGLE_BUTTON(ui->chk_show_desc))
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->chk_show_desc), shell->start_style_show_desc[st]);
-
-    sync_cat_mode_combo(ui, shell, st);
-    if (GTK_IS_SPIN_BUTTON(ui->spin_cat_icon))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_cat_icon), shell->start_style_cat_icon[st]);
-    if (GTK_IS_SPIN_BUTTON(ui->spin_cat_pt))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_cat_pt), shell->start_style_cat_pt[st]);
-    if (GTK_IS_COMBO_BOX(ui->combo_cat_weight)) {
-        gint w = shell->start_style_cat_weight[st];
-        gint idx = (w >= 700) ? 2 : ((w >= 500) ? 1 : 0);
-        gtk_combo_box_set_active(GTK_COMBO_BOX(ui->combo_cat_weight), idx);
-    }
-    if (GTK_IS_SPIN_BUTTON(ui->spin_cat_spacing))
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->spin_cat_spacing), shell->start_style_cat_spacing[st]);
-    if (GTK_IS_TOGGLE_BUTTON(ui->chk_hover_cat))
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->chk_hover_cat), shell->start_style_hover_cat[st]);
-
-    /* Determine which controls apply to the selected StartMenuStyle:
-     * 0 = START_STYLE_DEFAULT    (List only + Search Pos + Desc)
-     * 1 = START_STYLE_WIN7       (List + Win7 Right-Pane Shortcuts + Desc)
-     * 2 = START_STYLE_WIN11      (Pinned Grid + All Apps List + Search Pos + Desc)
-     * 3 = START_STYLE_WHISKER    (List + Category Sidebar + Search Pos + Desc)
-     * 4 = START_STYLE_FULLSCREEN (Grid + FS Rows + Category Filter Bar)
-     */
-    gboolean has_list    = (st == START_STYLE_DEFAULT || st == START_STYLE_WIN7 || st == START_STYLE_WIN11 || st == START_STYLE_WHISKER || st == START_STYLE_WIN10);
-    gboolean has_grid    = (st == START_STYLE_WIN11   || st == START_STYLE_FULLSCREEN || st == START_STYLE_GNOME || st == START_STYLE_WIN10);
-    gboolean has_fs_rows = (st == START_STYLE_FULLSCREEN || st == START_STYLE_GNOME);
-    gboolean has_search  = (st == START_STYLE_DEFAULT || st == START_STYLE_WIN11 || st == START_STYLE_WHISKER || st == START_STYLE_WIN10);
-    gboolean has_desc    = has_list;
-    gboolean has_cats    = (st == START_STYLE_WIN7 || st == START_STYLE_WHISKER || st == START_STYLE_FULLSCREEN);
-    gboolean has_win7    = (st == START_STYLE_WIN7);
-    gboolean has_footer  = (st != START_STYLE_FULLSCREEN && st != START_STYLE_GNOME);
-
-    if (ui->row_list_icon)  gtk_widget_set_visible(ui->row_list_icon,  has_list);
-    if (ui->row_grid_icon)  gtk_widget_set_visible(ui->row_grid_icon,  has_grid && st != START_STYLE_WIN10);
-    if (ui->row_grid_cols)  gtk_widget_set_visible(ui->row_grid_cols,  has_grid);
-    if (ui->row_fs_rows)    gtk_widget_set_visible(ui->row_fs_rows,    has_fs_rows);
-    if (ui->row_label_pt)   gtk_widget_set_visible(ui->row_label_pt,   TRUE);
-    if (ui->row_search_pos) gtk_widget_set_visible(ui->row_search_pos, has_search);
-    if (ui->chk_show_desc)  gtk_widget_set_visible(ui->chk_show_desc,  has_desc);
-    if (ui->chk_win10_tiles) gtk_widget_set_visible(ui->chk_win10_tiles, st == START_STYLE_WIN10);
-    if (ui->box_cat_group)  gtk_widget_set_visible(ui->box_cat_group,  has_cats);
-    if (ui->box_win7_group) gtk_widget_set_visible(ui->box_win7_group, has_win7);
-    if (ui->box_footer_group) gtk_widget_set_visible(ui->box_footer_group, has_footer);
-
-    ui->syncing = FALSE;
-}
-
 /* one line under the style list: what the short name means */
 static const gchar *start_style_blurb(gint st) {
     static const gchar *b[START_STYLE_COUNT] = {
-        "A single scrolling list of apps with search.",
-        "Two columns like Windows 7: apps and categories left, places and power right.",
-        "Centred like Windows 11: pinned apps grid, All apps list and Recommended.",
-        "Like Whisker Menu: categories down the side, their apps next to them.",
-        "Full screen like macOS: pages of app icons, with a category row if you want one.",
-        "Like Windows 10: A–Z list on the left, resizable pinned tiles on the right.",
-        "Full screen like GNOME: workspace overview on top, pages of apps below.",
+        N_("A single scrolling list of apps with search."),
+        N_("Two columns like Windows 7: apps and categories left, places and power right."),
+        N_("Centred like Windows 11: pinned apps grid, All apps list and Recommended."),
+        N_("Like Whisker Menu: categories down the side, their apps next to them."),
+        N_("Full screen like macOS: pages of app icons, with a category row if you want one."),
+        N_("Like Windows 10: A–Z list on the left, resizable pinned tiles on the right."),
+        N_("Full screen like GNOME: workspace overview on top, pages of apps below."),
     };
-    return b[CLAMP(st, 0, START_STYLE_COUNT - 1)];
+    return _(b[CLAMP(st, 0, START_STYLE_COUNT - 1)]);
 }
 
-static void on_start_style_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->start_style = (StartMenuStyle)gtk_combo_box_get_active(combo);
-    GtkWidget *blurb = g_object_get_data(G_OBJECT(combo), "style-blurb");
-    if (GTK_IS_LABEL(blurb)) gtk_label_set_text(GTK_LABEL(blurb), start_style_blurb(shell->start_style));
-    if (g_start_tab_ui) sync_start_tab_controls(g_start_tab_ui);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_btn_mode_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->start_btn_mode = (StartButtonMode)gtk_combo_box_get_active(combo);
-    start_menu_update_button_appearance(shell);
-    save_settings_to_xfconf(shell);
-}
 
 static void on_start_btn_label_changed(GtkEditable *ed, UltimateShell *shell) {
     g_free(shell->start_btn_label);
@@ -3197,154 +3053,22 @@ static void on_desktop_label_changed(GtkEditable *ed, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-static void on_start_list_icon_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_list_icon[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_grid_icon_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_grid_icon[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_grid_cols_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_grid_cols[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_fs_rows_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    if (shell->start_style == START_STYLE_GNOME) shell->start_gnome_rows = gtk_spin_button_get_value_as_int(spin);
-    else shell->start_style_fs_rows = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_label_pt_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_label_pt[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_search_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_search_pos[st] = (StartSearchPosMode)gtk_combo_box_get_active(combo);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_show_desc_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_show_desc[st] = gtk_toggle_button_get_active(btn);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_cat_mode_changed(GtkComboBox *combo, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    const gint picked = gtk_combo_box_get_active(combo);
-    if (picked < 0) return;
-    shell->start_style_cat_mode[st] = (StartCatDisplayMode)picked;
-    if (g_start_tab_ui) {
-        g_start_tab_ui->syncing = TRUE;
-        sync_cat_mode_combo(g_start_tab_ui, shell, st);
-        g_start_tab_ui->syncing = FALSE;
-    }
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_cat_icon_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_cat_icon[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_cat_pt_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_cat_pt[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_cat_weight_changed(GtkComboBox *combo, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    gint idx = gtk_combo_box_get_active(combo);
-    shell->start_style_cat_weight[st] = (idx == 2) ? 700 : ((idx == 1) ? 600 : 400);
-    shell_apply_theme(shell);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_cat_spacing_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_cat_spacing[st] = gtk_spin_button_get_value_as_int(spin);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_hover_cat_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    if (g_start_tab_ui && g_start_tab_ui->syncing) return;
-    gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-    shell->start_style_hover_cat[st] = gtk_toggle_button_get_active(btn);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_win7_places_weight_changed(GtkComboBox *combo, UltimateShell *shell) {
-    gint idx = gtk_combo_box_get_active(combo);
-    shell->win7_places_weight = (idx == 2) ? 700 : ((idx == 1) ? 600 : 400);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_win7_shortcut_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    const gchar *id = g_object_get_data(G_OBJECT(btn), "win7-id");
-    gboolean act = gtk_toggle_button_get_active(btn);
-    if (g_strcmp0(id, "pic") == 0)       shell->win7_show_pictures = act;
-    else if (g_strcmp0(id, "mus") == 0)  shell->win7_show_music = act;
-    else if (g_strcmp0(id, "vid") == 0)  shell->win7_show_videos = act;
-    else if (g_strcmp0(id, "trsh") == 0) shell->win7_show_trash = act;
-    else if (g_strcmp0(id, "term") == 0) shell->win7_show_terminal = act;
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_footer_btn_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    const gchar *id = g_object_get_data(G_OBJECT(btn), "pwr-id");
-    gboolean act = gtk_toggle_button_get_active(btn);
-    if (g_strcmp0(id, "lock") == 0)      shell->start_show_lock = act;
-    else if (g_strcmp0(id, "out") == 0)  shell->start_show_logout = act;
-    else if (g_strcmp0(id, "reb") == 0)  shell->start_show_restart = act;
-    else if (g_strcmp0(id, "shut") == 0) shell->start_show_shutdown = act;
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_user_hdr_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->start_show_user_header = gtk_toggle_button_get_active(btn);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
 static void on_clock_date_fmt_changed(GtkComboBox *c, UltimateShell *shell) {
     shell->clock_date_fmt = CLAMP(gtk_combo_box_get_active(c), 0, 7);
@@ -3381,66 +3105,15 @@ static void on_net_speed_toggled(GtkToggleButton *b, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-static void on_start_generic_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->start_generic_names = gtk_toggle_button_get_active(btn);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_recommended_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->start_show_recommended = gtk_toggle_button_get_active(btn);
-    GtkWidget *files = g_object_get_data(G_OBJECT(btn), "files-chk");
-    if (files) gtk_widget_set_sensitive(files, shell->start_show_recommended);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
-static void on_win10_tiles_toggled(GtkToggleButton *b, UltimateShell *shell) {
-    shell->win10_show_tiles = gtk_toggle_button_get_active(b);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_whisker_grid_changed(GtkComboBox *c, UltimateShell *shell) {
-    shell->start_whisker_grid = (gtk_combo_box_get_active(c) == 1);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static void on_start_rec_files_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->start_recommend_files = gtk_toggle_button_get_active(btn);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 static void on_start_clear_history_clicked(GtkButton *b, UltimateShell *shell) {
     start_menu_clear_usage_history();
     start_menu_rebuild_style(shell);
 }
 
-static void on_start_hover_fx_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->start_hover_effect = gtk_toggle_button_get_active(btn);
-    start_menu_rebuild_style(shell);
-    save_settings_to_xfconf(shell);
-}
 
-static GtkWidget *create_tracked_spin_row(GtkWidget *parent_vbox, const gchar *label_text,
-                                          gint min_val, gint max_val, gint step_val, gint cur_val,
-                                          GCallback cb, UltimateShell *shell, GtkWidget **out_spin) {
-    GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    GtkWidget *lbl = gtk_label_new(label_text);
-    gtk_widget_set_halign(lbl, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
-
-    GtkWidget *spin = gtk_spin_button_new_with_range(min_val, max_val, step_val);
-    gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(spin), TRUE);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), CLAMP(cur_val, min_val, max_val));
-    gtk_widget_set_size_request(spin, 90, -1);
-    g_signal_connect(spin, "value-changed", cb, shell);
-    gtk_box_pack_end(GTK_BOX(hbox), spin, FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(parent_vbox), hbox, FALSE, FALSE, 0);
-    if (out_spin) *out_spin = spin;
-    return hbox;
-}
 
 static void on_win_layout_changed(GtkComboBox *combo, UltimateShell *shell) {
     shell->win_layout = CLAMP(gtk_combo_box_get_active(combo), 0, 3);
@@ -3866,10 +3539,12 @@ static void on_gm_name_weight_changed(GtkComboBox *c, UltimateShell *shell) {
     shell->gm_name_weight = CLAMP(gtk_combo_box_get_active(c), 0, 2); gm_apply_appearance(shell);
 }
 
+static void start_cards_refill(UltimateShell *shell);
 static void on_dock_launchpad_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->dock_show_launchpad = gtk_toggle_button_get_active(btn);
     dock_window_apply_settings(shell);
     save_settings_to_xfconf(shell);
+    start_cards_refill(shell);      /* its icon is set on the Start Menu page */
 }
 
 static void on_dock_ws_view_toggled(GtkToggleButton *btn, UltimateShell *shell) {
@@ -4495,11 +4170,6 @@ static void apply_dock_launchpad_icon_cb(UltimateShell *shell, const gchar *val)
     save_settings_to_xfconf(shell);
 }
 
-static void on_start_btn_icon_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->start_btn_icon_size = gtk_spin_button_get_value_as_int(spin);
-    start_menu_update_button_appearance(shell);
-    save_settings_to_xfconf(shell);
-}
 
 static void on_mac_apple_icon_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
     shell->mac_apple_icon_size = gtk_spin_button_get_value_as_int(spin);
@@ -4649,6 +4319,273 @@ static void on_reset_page_clicked(GtkButton *btn, UltimateShell *shell) {
         g_hash_table_destroy(props);
     }
     settings_sync_memory_then_restart(shell);
+}
+
+/* ---- Start Menu page: only the options that do something in the chosen menu are listed.
+   Structure changes (another menu, categories hidden, …) rebuild the cards below the first one. ---- */
+static GtkWidget *g_start_cards = NULL;      /* the rebuilt part, NULL while the settings are closed */
+static guint      g_start_cards_idle = 0;
+
+static void start_cards_fill(UltimateShell *shell);
+static void settings_make_shrinkable(GtkWidget *w);
+
+static gboolean start_cards_refill_idle(gpointer p) {
+    g_start_cards_idle = 0;
+    if (g_start_cards) start_cards_fill(p);
+    return G_SOURCE_REMOVE;
+}
+/* later, not now: the caller is usually a control on the very cards that go away */
+static void start_cards_refill(UltimateShell *shell) {
+    if (g_start_cards && !g_start_cards_idle) g_start_cards_idle = g_idle_add(start_cards_refill_idle, shell);
+}
+
+static void after_start_opt(gpointer p) {
+    start_menu_rebuild_style(p);
+    save_settings_to_xfconf(p);
+}
+static void after_start_opt_refill(gpointer p) { after_start_opt(p); start_cards_refill(p); }
+static void after_start_weight(gpointer p)     { shell_apply_theme(p); after_start_opt(p); }
+static void after_start_btn(gpointer p) {
+    start_menu_update_button_appearance(p);
+    save_settings_to_xfconf(p);
+}
+static void after_start_btn_refill(gpointer p) { after_start_btn(p); start_cards_refill(p); }
+static void after_super_key(gpointer p) {
+    save_settings_to_xfconf(p);
+    super_key_apply_settings(p);
+}
+static void after_start_style(gpointer p) {
+    UltimateShell *shell = p;
+    GtkWidget *hint = g_start_cards ? g_object_get_data(G_OBJECT(g_start_cards), "style-hint") : NULL;
+    if (hint) gtk_label_set_text(GTK_LABEL(hint), start_style_blurb(shell->start_style));
+    after_start_opt_refill(shell);
+}
+
+static const gchar *start_style_name(gint st) {
+    static const gchar *n[START_STYLE_COUNT] = {
+        N_("List"), N_("Classic"), N_("Modern"), N_("Categories"), N_("Launchpad"), N_("Tiles"), N_("App Grid")
+    };
+    return _(n[CLAMP(st, 0, START_STYLE_COUNT - 1)]);
+}
+
+/* The same values shell_load_settings falls back to. Pinned apps and tile places are the user's
+   own work, not settings: they stay. */
+static void on_start_reset_menu_clicked(GtkButton *btn, UltimateShell *shell) {
+    const gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
+    gchar *q = g_strdup_printf(_("Reset the “%s” menu?"), start_style_name(st));
+    const gboolean go = settings_confirm(GTK_WIDGET(btn), q,
+        _("Its layout and sizes go back to their defaults. Your pinned apps and the other menus stay as they are."),
+        _("_Reset"));
+    g_free(q);
+    if (!go) return;
+
+    shell->start_style_w[st] = START_DEF_W[st];
+    shell->start_style_h[st] = START_DEF_H[st];
+    shell->start_style_cat_icon[st] = 20;
+    shell->start_style_cat_pt[st] = 10;
+    shell->start_style_cat_weight[st] = 600;
+    shell->start_style_cat_spacing[st] = 4;
+    shell->start_style_list_icon[st] = 28;
+    shell->start_style_grid_icon[st] = (st == START_STYLE_GNOME) ? 48 : 42;
+    shell->start_style_label_pt[st] = 10;
+    shell->start_style_grid_cols[st] = (st == START_STYLE_GNOME) ? 8 : (st == START_STYLE_WIN10) ? 4 : 6;
+    shell->start_style_cat_mode[st] = (st == START_STYLE_FULLSCREEN) ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_ICON_LABEL;
+    shell->start_style_search_pos[st] = START_SEARCH_POS_DEFAULT;
+    shell->start_style_show_desc[st] = TRUE;
+    shell->start_style_hover_cat[st] = TRUE;
+    if (st == START_STYLE_WIN7) {
+        shell->win7_show_pictures = shell->win7_show_music = shell->win7_show_videos = TRUE;
+        shell->win7_show_trash = shell->win7_show_terminal = TRUE;
+        shell->win7_places_weight = 600;
+    }
+    if (st == START_STYLE_WHISKER)    shell->start_whisker_grid = FALSE;
+    if (st == START_STYLE_WIN10)      shell->win10_show_tiles = TRUE;
+    if (st == START_STYLE_FULLSCREEN) shell->start_style_fs_rows = 4;
+    if (st == START_STYLE_GNOME)      shell->start_gnome_rows = 3;
+    shell_apply_theme(shell);
+    after_start_opt_refill(shell);
+}
+
+static void start_cards_picker(GtkWidget *card, const gchar *label, const gchar *icon, const gchar *cur,
+                               IconApplyFunc apply, UltimateShell *shell) {
+    GList *before = gtk_container_get_children(GTK_CONTAINER(card));
+    GtkStyleContext *c = gtk_widget_get_style_context(create_icon_picker_row(card, label, icon, cur, icon, apply, shell));
+    gtk_style_context_add_class(c, "sc-row");
+    if (!before) gtk_style_context_add_class(c, "sc-first");
+    g_list_free(before);
+}
+
+static void start_cards_fill(UltimateShell *shell) {
+    GtkWidget *page = g_start_cards, *c;
+    GList *old = gtk_container_get_children(GTK_CONTAINER(page));
+    g_list_free_full(old, (GDestroyNotify)gtk_widget_destroy);
+
+    const gint st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
+    const gboolean list = st == START_STYLE_DEFAULT, classic = st == START_STYLE_WIN7, modern = st == START_STYLE_WIN11,
+                   cats = st == START_STYLE_WHISKER, pad = st == START_STYLE_FULLSCREEN, tiles = st == START_STYLE_WIN10,
+                   agrid = st == START_STYLE_GNOME;
+    const gboolean cats_grid = cats && shell->start_whisker_grid;
+    const gboolean has_rows  = !pad && !agrid && !cats_grid;          /* apps shown as list rows somewhere */
+    const gboolean has_icons = modern || pad || agrid || cats_grid;   /* apps shown as a grid of icons */
+
+    static const gint WEIGHT[] = { 400, 600, 700 };
+    const gchar *weight_n[] = { _("Regular"), _("Medium"), _("Bold"), NULL };
+
+    /* ---- layout ---- */
+    c = sc_card(page, _("Layout"));
+    if (cats) {
+        const gchar *n[] = { _("List"), _("Icons"), NULL };
+        sc_choice(c, _("Show apps as"), NULL, n, NULL, &shell->start_whisker_grid, after_start_opt_refill, shell);
+    }
+    if (tiles)
+        sc_switch(c, _("Pinned tiles"), _("Off leaves only the list of apps"),
+                  &shell->win10_show_tiles, after_start_opt_refill, shell);
+    if (modern || pad || agrid || cats_grid || (tiles && shell->win10_show_tiles)) {
+        const gint lo = modern ? 3 : (pad || agrid) ? 4 : 2, hi = (pad || agrid) ? 10 : tiles ? 6 : 8;
+        sc_slider(c, tiles ? _("Tiles per row") : _("Columns"), NULL, lo, hi, 1, NULL,
+                  &shell->start_style_grid_cols[st], after_start_opt, shell);
+    }
+    if (pad || agrid)
+        sc_slider(c, _("Rows"), NULL, 2, 6, 1, NULL,
+                  agrid ? &shell->start_gnome_rows : &shell->start_style_fs_rows, after_start_opt, shell);
+    if (!agrid) {
+        const gchar *n[] = { _("Default"), _("Top"), _("Bottom"), NULL };
+        sc_choice(c, _("Search box"), NULL, n, NULL, (gint *)&shell->start_style_search_pos[st], after_start_opt, shell);
+    }
+    if (has_rows)
+        sc_switch(c, _("Descriptions"), _("A short text under each app name"),
+                  &shell->start_style_show_desc[st], after_start_opt, shell);
+
+    /* ---- sizes ---- */
+    c = sc_card(page, _("Sizes"));
+    if (has_icons)
+        sc_slider(c, _("App icons"), NULL, (pad || agrid) ? 32 : 24, (pad || agrid) ? 96 : 64, 2, "px",
+                  &shell->start_style_grid_icon[st], after_start_opt, shell);
+    if (has_rows)
+        sc_slider(c, _("List icons"), NULL, 16, 48, 2, "px",
+                  &shell->start_style_list_icon[st], after_start_opt, shell);
+    sc_slider(c, _("App names"), NULL, 8, 16, 1, "pt", &shell->start_style_label_pt[st], after_start_opt, shell);
+    if (!pad && !agrid)
+        sc_row(c, _("Menu size"), tiles ? _("Open the menu and drag its top or bottom edge; the width follows the tiles")
+                                       : _("Open the menu and drag any of its edges"), NULL);
+
+    /* ---- categories ---- */
+    if (classic || cats || pad) {
+        const gchar *n[] = { _("Icon and name"), _("Icon only"), _("Name only"), pad ? _("Hidden") : NULL, NULL };
+        const gint mode = (gint)shell->start_style_cat_mode[st];
+        c = sc_card(page, _("Categories"));
+        sc_choice(c, _("Show as"), NULL, n, NULL, (gint *)&shell->start_style_cat_mode[st], after_start_opt_refill, shell);
+        if (mode != START_CAT_DISPLAY_HIDDEN) {
+            if (mode != START_CAT_DISPLAY_LABEL_ONLY)
+                sc_slider(c, _("Icons"), NULL, 16, 32, 2, "px", &shell->start_style_cat_icon[st], after_start_opt, shell);
+            if (mode != START_CAT_DISPLAY_ICON_ONLY) {
+                sc_slider(c, _("Names"), NULL, 8, 16, 1, "pt", &shell->start_style_cat_pt[st], after_start_opt, shell);
+                sc_choice(c, _("Name weight"), NULL, weight_n, WEIGHT,
+                          &shell->start_style_cat_weight[st], after_start_weight, shell);
+            }
+            if (!pad)
+                sc_slider(c, _("Spacing"), NULL, 0, 14, 1, "px", &shell->start_style_cat_spacing[st], after_start_opt, shell);
+            if (!classic)
+                sc_switch(c, _("Switch on hover"), _("No click needed to open a category"),
+                          &shell->start_style_hover_cat[st], after_start_opt, shell);
+        }
+    }
+
+    /* ---- Classic: the right side ---- */
+    if (classic) {
+        c = sc_card(page, _("Folders on the right"));
+        sc_switch(c, _("Pictures"), NULL, &shell->win7_show_pictures, after_start_opt, shell);
+        sc_switch(c, _("Music"),    NULL, &shell->win7_show_music,    after_start_opt, shell);
+        sc_switch(c, _("Videos"),   NULL, &shell->win7_show_videos,   after_start_opt, shell);
+        sc_switch(c, _("Trash"),    NULL, &shell->win7_show_trash,    after_start_opt, shell);
+        sc_switch(c, _("Terminal"), NULL, &shell->win7_show_terminal, after_start_opt, shell);
+        if (shell->start_style_cat_mode[st] != START_CAT_DISPLAY_ICON_ONLY)
+            sc_choice(c, _("Name weight"), NULL, weight_n, WEIGHT, &shell->win7_places_weight, after_start_opt, shell);
+    }
+
+    {
+        GtkWidget *reset = gtk_button_new_with_label(_("Reset This Menu"));
+        gtk_widget_set_halign(reset, GTK_ALIGN_END);
+        gtk_widget_set_margin_top(reset, 2);
+        g_signal_connect(reset, "clicked", G_CALLBACK(on_start_reset_menu_clicked), shell);
+        gtk_box_pack_start(GTK_BOX(page), reset, FALSE, FALSE, 0);
+    }
+
+    /* ---- one value shared by all the menus ---- */
+    c = sc_card(page, _("In every menu"));
+    sc_switch(c, _("Generic app names"), _("“Web Browser” instead of “Firefox”"),
+              &shell->start_generic_names, after_start_opt, shell);
+    sc_switch(c, _("Hover effect"), _("Icons grow a little under the pointer"),
+              &shell->start_hover_effect, after_start_opt, shell);
+    if (!agrid) {
+        sc_switch(c, _("Recommended"), _("Most used and newly installed apps"),
+                  &shell->start_show_recommended, after_start_opt_refill, shell);
+        if (shell->start_show_recommended) {
+            sc_switch(c, _("Recent files"), _("Listed with the recommended apps"),
+                      &shell->start_recommend_files, after_start_opt, shell);
+            GtkWidget *clr = gtk_button_new_with_label(_("Clear"));
+            g_signal_connect(clr, "clicked", G_CALLBACK(on_start_clear_history_clicked), shell);
+            sc_row(c, _("App history"), _("Forget how often each app was opened"), clr);
+        }
+    }
+    c = sc_card(page, _("User and power, in every menu"));
+    if (pad || agrid)
+        sc_switch(c, _("User and power buttons"), _("At the bottom of Launchpad and App Grid"),
+                  &shell->start_launcher_bar, after_start_opt_refill, shell);
+    if (!(pad || agrid) || shell->start_launcher_bar) {
+        sc_switch(c, _("User picture"), NULL, &shell->start_show_user_header, after_start_opt, shell);
+        if (list || modern || cats || pad || agrid) {        /* Classic and Tiles have a fixed power button */
+            sc_switch(c, _("Lock button"),      NULL, &shell->start_show_lock,     after_start_opt, shell);
+            sc_switch(c, _("Log out button"),   NULL, &shell->start_show_logout,   after_start_opt, shell);
+            sc_switch(c, _("Restart button"),   NULL, &shell->start_show_restart,  after_start_opt, shell);
+            sc_switch(c, _("Shut down button"), NULL, &shell->start_show_shutdown, after_start_opt, shell);
+        }
+    }
+
+    /* ---- what opens it ---- */
+    if (shell->mode != LAYOUT_MACOS) {
+        const gchar *n[] = { _("Icon and text"), _("Icon only"), _("Text only"), NULL };
+        c = sc_card(page, _("Start button"));
+        sc_choice(c, _("Show as"), NULL, n, NULL, (gint *)&shell->start_btn_mode, after_start_btn_refill, shell);
+        if (shell->start_btn_mode != START_BTN_MODE_ICON_ONLY) {
+            GtkWidget *e = gtk_entry_new();
+            gtk_entry_set_width_chars(GTK_ENTRY(e), 12);
+            gtk_entry_set_text(GTK_ENTRY(e), shell->start_btn_label ? shell->start_btn_label : "Start");
+            g_signal_connect(e, "changed", G_CALLBACK(on_start_btn_label_changed), shell);
+            sc_row(c, _("Text"), NULL, e);
+        }
+        if (shell->start_btn_mode != START_BTN_MODE_LABEL_ONLY) {
+            if (shell->start_btn_icon_size <= 0) shell->start_btn_icon_size = 24;
+            sc_slider(c, _("Icon size"), NULL, 14, 48, 1, "px", &shell->start_btn_icon_size, after_start_btn, shell);
+            start_cards_picker(c, _("Icon"), "open-menu-symbolic", shell->start_btn_icon, apply_win_start_icon_cb, shell);
+        }
+    } else if (shell->dock_show_launchpad) {
+        c = sc_card(page, _("Dock button"));
+        start_cards_picker(c, _("Icon"), "applications-other", shell->dock_launchpad_icon, apply_dock_launchpad_icon_cb, shell);
+    }
+
+    settings_make_shrinkable(page);
+    gtk_widget_show_all(page);
+}
+
+static GtkWidget *build_start_page(UltimateShell *shell) {
+    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    const gchar *names[START_STYLE_COUNT + 1];
+    for (gint i = 0; i < START_STYLE_COUNT; i++) names[i] = start_style_name(i);
+    names[START_STYLE_COUNT] = NULL;
+
+    GtkWidget *c = sc_card(page, NULL);
+    GtkWidget *row = sc_choice(c, _("Style"), start_style_blurb(shell->start_style), names, NULL,
+                               (gint *)&shell->start_style, after_start_style, shell);
+    sc_switch(c, _("Open with the Super key"), _("Super together with another key keeps working"),
+              &shell->super_key_start, after_super_key, shell);
+
+    g_start_cards = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    g_object_add_weak_pointer(G_OBJECT(g_start_cards), (gpointer *)&g_start_cards);
+    g_object_set_data(G_OBJECT(g_start_cards), "style-hint", g_object_get_data(G_OBJECT(row), "sc-hint"));
+    gtk_box_pack_start(GTK_BOX(page), g_start_cards, FALSE, FALSE, 0);
+    start_cards_fill(shell);
+    return page;
 }
 
 static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell);
@@ -8543,7 +8480,6 @@ static const gchar *const RESET_PANELWIN[] = {
 static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", "desktop_label", NULL };
 static const gchar *const RESET_DOCK[]    = { "dock_", NULL };
 static const gchar *const RESET_TASKBAR[] = { "tb_", "show_thumbnails", "show_desktop_enabled", "ind_style", "win_panel_size", "win_layout", NULL };
-static const gchar *const RESET_START[]   = { "start_", "win7_", NULL };
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_style", NULL };
 static const gchar *const RESET_TRAY[]    = { "tray_", NULL };
 static const gchar *const RESET_SOUND[]   = { "audio_", NULL };
@@ -8647,7 +8583,6 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     GtkWidget *vbox_wck      = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     GtkWidget *vbox_gmenu    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     GtkWidget *vbox_wsview   = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *sm_win_box    = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
 
     /* =====================================================================
      * TAB 1: SHELL LAYOUT, TASKBAR & WINDOWCK
@@ -8924,295 +8859,8 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
                          shell->winck_btn_pad, G_CALLBACK(on_winck_pad_spin), shell);
 
 
-    /* =====================================================================
-     * TAB 3: START MENU & LAUNCHPAD CUSTOMIZATION (DYNAMIC PER-STYLE)
-     * ===================================================================== */
-    GtkWidget *vbox_sm = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    StartTabUI *sm_ui = g_new0(StartTabUI, 1);
-    sm_ui->shell = shell;
-    g_start_tab_ui = sm_ui;
-    g_object_set_data_full(G_OBJECT(vbox_sm), "sm-tab-ui", sm_ui, g_free);
-    g_object_add_weak_pointer(G_OBJECT(vbox_sm), (gpointer *)&g_start_tab_ui);
-
-    GtkWidget *lbl_sm = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_sm), _("<b>Start Menu / Application Launcher Style</b>"));
-    gtk_widget_set_halign(lbl_sm, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), lbl_sm, FALSE, FALSE, 0);
-
-    {
-        GtkWidget *sk = gtk_check_button_new_with_label(_("Super (Windows) key opens the Start menu"));
-        gtk_widget_set_tooltip_text(sk, _("A tap on Super opens the menu, and tapping again closes it. "
-                                          "Super held with another key is left alone, so Super+E and the "
-                                          "rest keep working."));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sk), shell->super_key_start);
-        g_signal_connect(sk, "toggled", G_CALLBACK(on_super_key_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_sm), sk, FALSE, FALSE, 0);
-    }
-
-    GtkWidget *combo_sm = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("List"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("Classic"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("Modern"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("Categories"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("Launchpad"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("Tiles"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sm), _("App Grid"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_sm), (gint)shell->start_style);
-    g_signal_connect(combo_sm, "changed", G_CALLBACK(on_start_style_changed), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), combo_sm, FALSE, FALSE, 0);
-    {
-        GtkWidget *blurb = gtk_label_new(start_style_blurb(shell->start_style));
-        gtk_label_set_xalign(GTK_LABEL(blurb), 0.0);
-        gtk_label_set_line_wrap(GTK_LABEL(blurb), TRUE);
-        gtk_label_set_max_width_chars(GTK_LABEL(blurb), 60);
-        gtk_style_context_add_class(gtk_widget_get_style_context(blurb), "dim-label");
-        g_object_set_data(G_OBJECT(combo_sm), "style-blurb", blurb);
-        gtk_box_pack_start(GTK_BOX(vbox_sm), blurb, FALSE, FALSE, 0);
-    }
-
-    GtkWidget *sbm_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(sbm_hbox), gtk_label_new(_("Start Button Display (Windows Mode):")), FALSE, FALSE, 0);
-    GtkWidget *combo_sbm = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sbm), _("Icon + Label"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sbm), _("Icon Only"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_sbm), _("Label Only"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_sbm), (gint)shell->start_btn_mode);
-    g_signal_connect(combo_sbm, "changed", G_CALLBACK(on_start_btn_mode_changed), shell);
-    gtk_box_pack_end(GTK_BOX(sbm_hbox), combo_sbm, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(sm_win_box), sbm_hbox, FALSE, FALSE, 0);
-
-    GtkWidget *sbl_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(sbl_hbox), gtk_label_new(_("Start Button Text Label:")), FALSE, FALSE, 0);
-    GtkWidget *entry_sbl = gtk_entry_new();
-    gtk_entry_set_text(GTK_ENTRY(entry_sbl), shell->start_btn_label ? shell->start_btn_label : "Start");
-    g_signal_connect(entry_sbl, "changed", G_CALLBACK(on_start_btn_label_changed), shell);
-    gtk_box_pack_end(GTK_BOX(sbl_hbox), entry_sbl, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(sm_win_box), sbl_hbox, FALSE, FALSE, 0);
-
-    create_icon_picker_row(sm_win_box,
-                           _("Custom Start Button Icon (Windows Mode):"),
-                           "open-menu-symbolic",
-                           shell->start_btn_icon,
-                           "open-menu-symbolic",
-                           apply_win_start_icon_cb,
-                           shell);
-    add_spin_setting_row(sm_win_box, _("Start Button Icon Size (Windows Mode, 14 – 48 px):"), 14, 48, 1, shell->start_btn_icon_size > 0 ? shell->start_btn_icon_size : 24, G_CALLBACK(on_start_btn_icon_size_spin), shell);
-
-    create_icon_picker_row(vbox_sm,
-                           _("Custom Launchpad Dock Icon:"),
-                           "applications-other",
-                           shell->dock_launchpad_icon,
-                           "applications-other",
-                           apply_dock_launchpad_icon_cb,
-                           shell);
-
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_win_box, FALSE, FALSE, 0);
-    if (shell->mode == LAYOUT_MACOS) {
-        gtk_widget_set_no_show_all(sm_win_box, TRUE);
-        gtk_widget_hide(sm_win_box);
-    }
-
-    gtk_box_pack_start(GTK_BOX(vbox_sm), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-
-    GtkWidget *lbl_st_opts = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_st_opts), _("<b>Selected Style Layout &amp; Sizing Options</b>"));
-    gtk_widget_set_halign(lbl_st_opts, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), lbl_st_opts, FALSE, FALSE, 0);
-    GtkWidget *size_note = gtk_label_new(
-        _("Resize the menu by dragging any of its edges or the ╬ corner; the size is saved for each style.\n"
-          "The Fullscreen style fills the screen but leaves your panel visible, so it can't be resized."));
-    gtk_label_set_line_wrap(GTK_LABEL(size_note), TRUE);
-    gtk_label_set_xalign(GTK_LABEL(size_note), 0.0);
-    gtk_style_context_add_class(gtk_widget_get_style_context(size_note), "dim-label");
-    gtk_box_pack_start(GTK_BOX(vbox_sm), size_note, FALSE, FALSE, 0);
-
-    gint cur_st = CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1);
-
-    sm_ui->row_list_icon = create_tracked_spin_row(
-        vbox_sm, _("Application List Icon Size (16 – 48 px):"), 16, 48, 2,
-        shell->start_style_list_icon[cur_st], G_CALLBACK(on_start_list_icon_spin), shell, &sm_ui->spin_list_icon);
-
-    sm_ui->row_grid_icon = create_tracked_spin_row(
-        vbox_sm, _("Pinned / Grid Icon Size (24 – 72 px):"), 24, 72, 2,
-        shell->start_style_grid_icon[cur_st], G_CALLBACK(on_start_grid_icon_spin), shell, &sm_ui->spin_grid_icon);
-
-    sm_ui->row_grid_cols = create_tracked_spin_row(
-        vbox_sm, _("Grid Columns (3 – 10 columns):"), 3, 10, 1,
-        shell->start_style_grid_cols[cur_st], G_CALLBACK(on_start_grid_cols_spin), shell, &sm_ui->spin_grid_cols);
-
-    sm_ui->row_fs_rows = create_tracked_spin_row(
-        vbox_sm, _("Launchpad Fullscreen Rows (2 – 8 rows):"), 2, 8, 1,
-        shell->start_style_fs_rows, G_CALLBACK(on_start_fs_rows_spin), shell, &sm_ui->spin_fs_rows);
-
-    sm_ui->row_label_pt = create_tracked_spin_row(
-        vbox_sm, _("Application Label Font Size (8 – 16 pt):"), 8, 16, 1,
-        shell->start_style_label_pt[cur_st], G_CALLBACK(on_start_label_pt_spin), shell, &sm_ui->spin_label_pt);
-
-    sm_ui->row_search_pos = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(sm_ui->row_search_pos), gtk_label_new(_("Search Bar Position:")), FALSE, FALSE, 0);
-    sm_ui->combo_search_pos = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_search_pos), _("Default for Style"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_search_pos), _("Top of Menu"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_search_pos), _("Bottom of Menu"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(sm_ui->combo_search_pos), (gint)shell->start_style_search_pos[cur_st]);
-    g_signal_connect(sm_ui->combo_search_pos, "changed", G_CALLBACK(on_start_search_pos_changed), shell);
-    gtk_box_pack_end(GTK_BOX(sm_ui->row_search_pos), sm_ui->combo_search_pos, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->row_search_pos, FALSE, FALSE, 0);
-
-    sm_ui->chk_show_desc = gtk_check_button_new_with_label(_("Show Application Descriptions Under App Names"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sm_ui->chk_show_desc), shell->start_style_show_desc[cur_st]);
-    g_signal_connect(sm_ui->chk_show_desc, "toggled", G_CALLBACK(on_start_show_desc_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->chk_show_desc, FALSE, FALSE, 0);
-
-    sm_ui->chk_win10_tiles = gtk_check_button_new_with_label(_("Show pinned tiles (Windows 10 menu)"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sm_ui->chk_win10_tiles), shell->win10_show_tiles);
-    gtk_widget_set_tooltip_text(sm_ui->chk_win10_tiles, _("Off: just the A–Z list, a narrow menu like Windows 10 with no tiles pinned."));
-    g_signal_connect(sm_ui->chk_win10_tiles, "toggled", G_CALLBACK(on_win10_tiles_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->chk_win10_tiles, FALSE, FALSE, 0);
-
-    /* Category Sidebar / Filter Bar Group (Only for Whisker & Fullscreen Launchpad) */
-    sm_ui->box_cat_group = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
-    GtkWidget *lbl_cat_grp = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_cat_grp), _("<b>Category Sidebar / Filter Bar Options</b>"));
-    gtk_widget_set_halign(lbl_cat_grp, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), lbl_cat_grp, FALSE, FALSE, 0);
-
-    GtkWidget *cat_m_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(cat_m_hbox), gtk_label_new(_("Category Button Display Mode:")), FALSE, FALSE, 0);
-    sm_ui->combo_cat_mode = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_cat_mode), _("Icon + Label"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_cat_mode), _("Icon Only"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_cat_mode), _("Label Only"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(sm_ui->combo_cat_mode), (gint)shell->start_style_cat_mode[cur_st]);
-    g_signal_connect(sm_ui->combo_cat_mode, "changed", G_CALLBACK(on_start_cat_mode_changed), shell);
-    gtk_box_pack_end(GTK_BOX(cat_m_hbox), sm_ui->combo_cat_mode, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), cat_m_hbox, FALSE, FALSE, 0);
-
-    create_tracked_spin_row(sm_ui->box_cat_group, _("Category Icon Size (14 – 36 px):"), 14, 36, 2,
-                            shell->start_style_cat_icon[cur_st], G_CALLBACK(on_start_cat_icon_spin), shell, &sm_ui->spin_cat_icon);
-    create_tracked_spin_row(sm_ui->box_cat_group, _("Category Font Size (8 – 16 pt):"), 8, 16, 1,
-                            shell->start_style_cat_pt[cur_st], G_CALLBACK(on_start_cat_pt_spin), shell, &sm_ui->spin_cat_pt);
-    GtkWidget *cat_w_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(cat_w_hbox), gtk_label_new(_("Category Font Weight:")), FALSE, FALSE, 0);
-    sm_ui->combo_cat_weight = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_cat_weight), _("Regular"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_cat_weight), _("Medium"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(sm_ui->combo_cat_weight), _("Bold"));
-    gint init_cw = shell->start_style_cat_weight[cur_st];
-    gtk_combo_box_set_active(GTK_COMBO_BOX(sm_ui->combo_cat_weight), (init_cw >= 700) ? 2 : ((init_cw >= 500) ? 1 : 0));
-    g_signal_connect(sm_ui->combo_cat_weight, "changed", G_CALLBACK(on_start_cat_weight_changed), shell);
-    gtk_box_pack_end(GTK_BOX(cat_w_hbox), sm_ui->combo_cat_weight, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), cat_w_hbox, FALSE, FALSE, 0);
-    create_tracked_spin_row(sm_ui->box_cat_group, _("Category Item Spacing (0 – 14 px):"), 0, 14, 1,
-                            shell->start_style_cat_spacing[cur_st], G_CALLBACK(on_start_cat_spacing_spin), shell, &sm_ui->spin_cat_spacing);
-
-    sm_ui->chk_hover_cat = gtk_check_button_new_with_label(_("Switch Categories Automatically on Mouse Hover"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sm_ui->chk_hover_cat), shell->start_style_hover_cat[cur_st]);
-    g_signal_connect(sm_ui->chk_hover_cat, "toggled", G_CALLBACK(on_start_hover_cat_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_cat_group), sm_ui->chk_hover_cat, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->box_cat_group, FALSE, FALSE, 0);
-
-    /* Windows 7 Right-Pane Shortcuts Group (Only for Windows 7 Style) */
-    sm_ui->box_win7_group = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_win7_group), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
-    GtkWidget *lbl_w7 = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_w7), _("<b>Windows 7 Right-Pane Places &amp; System Shortcuts</b>"));
-    gtk_widget_set_halign(lbl_w7, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_win7_group), lbl_w7, FALSE, FALSE, 0);
-
-    GtkWidget *w7_wt_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(w7_wt_hbox), gtk_label_new(_("Shortcuts / Places Font Weight:")), FALSE, FALSE, 0);
-    GtkWidget *combo_w7_wt = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_w7_wt), _("Regular"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_w7_wt), _("Medium"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_w7_wt), _("Bold"));
-    gint init_pw = shell->win7_places_weight;
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_w7_wt), (init_pw >= 700) ? 2 : ((init_pw >= 500) ? 1 : 0));
-    g_signal_connect(combo_w7_wt, "changed", G_CALLBACK(on_win7_places_weight_changed), shell);
-    gtk_box_pack_end(GTK_BOX(w7_wt_hbox), combo_w7_wt, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_win7_group), w7_wt_hbox, FALSE, FALSE, 2);
-
-    struct { const gchar *id; const gchar *lbl; gboolean val; } w7_items[] = {
-        { "pic",  "Show Pictures Folder Shortcut", shell->win7_show_pictures },
-        { "mus",  "Show Music Folder Shortcut",    shell->win7_show_music },
-        { "vid",  "Show Videos Folder Shortcut",   shell->win7_show_videos },
-        { "trsh", "Show Trash Bin Shortcut",       shell->win7_show_trash },
-        { "term", "Show Terminal Shortcut",        shell->win7_show_terminal }
-    };
-    for (gsize i = 0; i < G_N_ELEMENTS(w7_items); i++) {
-        GtkWidget *c = gtk_check_button_new_with_label(w7_items[i].lbl);
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c), w7_items[i].val);
-        g_object_set_data(G_OBJECT(c), "win7-id", (gpointer)w7_items[i].id);
-        g_signal_connect(c, "toggled", G_CALLBACK(on_win7_shortcut_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(sm_ui->box_win7_group), c, FALSE, FALSE, 0);
-    }
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->box_win7_group, FALSE, FALSE, 0);
-
-    /* Shared Behavior & Footer Power Buttons */
-    gtk_box_pack_start(GTK_BOX(vbox_sm), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-
-    GtkWidget *gn_chk = gtk_check_button_new_with_label(_("Show Generic Application Names Instead of Package Names"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(gn_chk), shell->start_generic_names);
-    g_signal_connect(gn_chk, "toggled", G_CALLBACK(on_start_generic_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), gn_chk, FALSE, FALSE, 0);
-
-    {   /* Recent & Recommended (optional) */
-        GtkWidget *wrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        gtk_box_pack_start(GTK_BOX(wrow), gtk_label_new(_("Whisker Menu: show applications as")), FALSE, FALSE, 0);
-        GtkWidget *wcb = gtk_combo_box_text_new();
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(wcb), _("List"));
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(wcb), _("Icons (grid)"));
-        gtk_combo_box_set_active(GTK_COMBO_BOX(wcb), shell->start_whisker_grid ? 1 : 0);
-        g_signal_connect(wcb, "changed", G_CALLBACK(on_start_whisker_grid_changed), shell);
-        gtk_box_pack_end(GTK_BOX(wrow), wcb, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_sm), wrow, FALSE, FALSE, 0);
-
-        GtkWidget *rec_chk = gtk_check_button_new_with_label(_("Show Recent & Recommended (most used and newly installed apps)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rec_chk), shell->start_show_recommended);
-        GtkWidget *files_chk = gtk_check_button_new_with_label(_("Include recent files"));
-        gtk_widget_set_margin_start(files_chk, 24);
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(files_chk), shell->start_recommend_files);
-        gtk_widget_set_sensitive(files_chk, shell->start_show_recommended);
-        g_object_set_data(G_OBJECT(rec_chk), "files-chk", files_chk);
-        g_signal_connect(rec_chk, "toggled", G_CALLBACK(on_start_recommended_toggled), shell);
-        g_signal_connect(files_chk, "toggled", G_CALLBACK(on_start_rec_files_toggled), shell);
-        GtkWidget *clr = gtk_button_new_with_label(_("Clear App History"));
-        gtk_widget_set_tooltip_text(clr, _("Forget how often apps were opened (used for \"Most used\")"));
-        gtk_widget_set_halign(clr, GTK_ALIGN_START);
-        gtk_widget_set_margin_start(clr, 24);
-        g_signal_connect(clr, "clicked", G_CALLBACK(on_start_clear_history_clicked), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_sm), rec_chk, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_sm), files_chk, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(vbox_sm), clr, FALSE, FALSE, 0);
-    }
-
-    GtkWidget *hfx_chk = gtk_check_button_new_with_label(_("Enable Highlight Hover Effect on Menu Items"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(hfx_chk), shell->start_hover_effect);
-    g_signal_connect(hfx_chk, "toggled", G_CALLBACK(on_start_hover_fx_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_sm), hfx_chk, FALSE, FALSE, 0);
-
-    sm_ui->box_footer_group = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    GtkWidget *uh_chk = gtk_check_button_new_with_label(_("Show User Avatar & Profile Header in Start Menu"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(uh_chk), shell->start_show_user_header);
-    g_signal_connect(uh_chk, "toggled", G_CALLBACK(on_start_user_hdr_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(sm_ui->box_footer_group), uh_chk, FALSE, FALSE, 0);
-
-    struct { const gchar *id; const gchar *lbl; gboolean val; } pwr_items[] = {
-        { "lock", "Show Lock Screen Button in Footer", shell->start_show_lock },
-        { "out",  "Show Log Out Button in Footer",     shell->start_show_logout },
-        { "reb",  "Show Restart Button in Footer",     shell->start_show_restart },
-        { "shut", "Show Shut Down Button in Footer",   shell->start_show_shutdown }
-    };
-    for (gsize i = 0; i < G_N_ELEMENTS(pwr_items); i++) {
-        GtkWidget *c = gtk_check_button_new_with_label(pwr_items[i].lbl);
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(c), pwr_items[i].val);
-        g_object_set_data(G_OBJECT(c), "pwr-id", (gpointer)pwr_items[i].id);
-        g_signal_connect(c, "toggled", G_CALLBACK(on_start_footer_btn_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(sm_ui->box_footer_group), c, FALSE, FALSE, 0);
-    }
-    gtk_box_pack_start(GTK_BOX(vbox_sm), sm_ui->box_footer_group, FALSE, FALSE, 0);
-
+    /* TAB 3: START MENU */
+    GtkWidget *vbox_sm = build_start_page(shell);
 
     /* =====================================================================
      * TAB 4: CLOCK & CALENDAR CUSTOMIZATION
@@ -9762,7 +9410,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     settings_add_page(GTK_STACK(stack), vbox_panelwin,"panelwin",panel_page_title, PAGE_ANY, shell, RESET_PANELWIN);
     settings_add_page(GTK_STACK(stack), vbox_layout,  "taskbar", "Taskbar",          PAGE_WIN_ONLY, shell, RESET_TASKBAR);
     settings_add_page(GTK_STACK(stack), vbox_ws,      "workspaces", "Workspaces",    PAGE_ANY,      shell, RESET_WS);
-    settings_add_page(GTK_STACK(stack), vbox_sm,      "start",   _("Start Menu"),       PAGE_ANY,      shell, RESET_START);
+    settings_add_page(GTK_STACK(stack), vbox_sm,      "start",   _("Start Menu"),       PAGE_ANY,      shell, NULL);   /* resets per menu */
     settings_add_page(GTK_STACK(stack), vbox_clk,     "clock",   _("Clock & Calendar"), PAGE_ANY,      shell, RESET_CLOCK);
     settings_add_page(GTK_STACK(stack), vbox_tray,    "tray",    _("System Tray"),      PAGE_ANY,      shell, RESET_TRAY);
     settings_add_page(GTK_STACK(stack), vbox_sound,   "sound",   _("Sound"),            PAGE_ANY,      shell, RESET_SOUND);
@@ -9785,7 +9433,6 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     settings_make_shrinkable(stack);                  /* the window can now be made narrow */
     gtk_widget_show_all(dlg);
     g_timeout_add(250, settings_shrink_later, stack);   /* again for rows that pages add after opening */
-    sync_start_tab_controls(sm_ui);
     look_snapshot_reset(shell);                       /* the look as the window opened */
     g_object_set_data_full(G_OBJECT(stack), "prev-page", g_strdup(gtk_stack_get_visible_child_name(GTK_STACK(stack))), g_free);
     g_signal_connect(stack, "notify::visible-child", G_CALLBACK(on_settings_page_switched), shell);

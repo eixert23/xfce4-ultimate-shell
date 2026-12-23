@@ -233,6 +233,7 @@ typedef struct {
     gboolean               start_whisker_grid;       /* Whisker: show apps as icons */
     gboolean               win10_show_tiles;         /* Windows 10 menu: pinned tiles pane */
     gboolean               start_show_user_header;
+    gboolean               start_launcher_bar;       /* user and power buttons in Launchpad / App Grid */
     gboolean               start_show_lock;
     gboolean               start_show_logout;
     gboolean               start_show_restart;

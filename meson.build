@@ -52,6 +52,7 @@ sources = [
   'src/workspace-indicator.c',
   'src/workspace-view.c',
   'src/popup-blur.c',
+  'src/settings-cards.c',
   'src/super-key.c',
   'src/net-speed.c',
     
