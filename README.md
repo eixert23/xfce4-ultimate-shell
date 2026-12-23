@@ -35,12 +35,12 @@ Download the package for your system from
 
 | System | Look for |
 |---|---|
-| Ubuntu / Xubuntu 24.04 | `~noble` |
-| Ubuntu / Xubuntu 26.04 | `~resolute` |
-| Debian 12 | `~bookworm` |
-| Debian 13 | `~trixie` |
-| Debian testing | `~forky` |
-| Fedora 44 / 45 | `.fc44` / `.fc45` |
+| Ubuntu / Xubuntu 24.04 | `noble` |
+| Ubuntu / Xubuntu 26.04 | `resolute` |
+| Debian 12 | `bookworm` |
+| Debian 13 | `trixie` |
+| Debian testing | `forky` |
+| Fedora 44 / 45 | `fc44` / `fc45` |
 
 ```sh
 sudo apt install ./xfce4-ultimate-shell_*.deb     # Debian, Ubuntu
@@ -48,7 +48,9 @@ sudo dnf install ./xfce4-ultimate-shell-*.rpm     # Fedora
 xfce4-panel -r
 ```
 
-On Arch, or to build it yourself, see [Building](docs/BUILDING.md).
+### Build from source
+
+For Arch, or if you want to build it yourself: **[step-by-step instructions](docs/BUILDING.md)**.
 
 ## Add it to your panel
 
