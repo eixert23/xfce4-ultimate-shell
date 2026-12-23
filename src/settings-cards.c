@@ -206,3 +206,50 @@ GtkWidget *sc_choice(GtkWidget *card, const gchar *title, const gchar *hint,
     g_signal_connect_data(c, "changed", G_CALLBACK(on_sc_choice), b, sc_bind_free, 0);
     return sc_row(card, title, hint, c);
 }
+
+typedef struct {
+    gchar      **field;
+    const gchar *def;
+    GtkWidget   *clear;
+    ScAfter      after;
+    gpointer     data;
+} ScColor;
+
+static void sc_color_free(gpointer p, GClosure *c) { (void)c; g_free(p); }
+
+static void on_sc_color_set(GtkColorButton *btn, ScColor *k) {
+    GdkRGBA c;
+    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(btn), &c);
+    g_free(*k->field);
+    *k->field = c.alpha < 0.999 ? gdk_rgba_to_string(&c)
+              : g_strdup_printf("#%02X%02X%02X", (guint)(c.red * 255 + 0.5), (guint)(c.green * 255 + 0.5), (guint)(c.blue * 255 + 0.5));
+    gtk_widget_set_sensitive(k->clear, TRUE);
+    if (k->after) k->after(k->data);
+}
+static void on_sc_color_clear(GtkButton *b, ScColor *k) {
+    (void)b;
+    g_free(*k->field);
+    *k->field = g_strdup(k->def);
+    gtk_widget_set_sensitive(k->clear, FALSE);
+    if (k->after) k->after(k->data);
+}
+
+GtkWidget *sc_color(GtkWidget *card, const gchar *title, const gchar *hint,
+                    gchar **field, const gchar *def, const GdkRGBA *shown, gboolean alpha,
+                    ScAfter after, gpointer data) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *cb = gtk_color_button_new_with_rgba(shown);
+    gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(cb), alpha);
+    gtk_color_button_set_title(GTK_COLOR_BUTTON(cb), title);
+    GtkWidget *clear = gtk_button_new_from_icon_name("edit-clear-symbolic", GTK_ICON_SIZE_BUTTON);
+    gtk_widget_set_tooltip_text(clear, _("Default colour"));
+    gtk_widget_set_sensitive(clear, g_ascii_strcasecmp(*field ? *field : "", def) != 0);
+
+    ScColor *k = g_new0(ScColor, 1);
+    k->field = field; k->def = def; k->clear = clear; k->after = after; k->data = data;
+    g_signal_connect_data(cb, "color-set", G_CALLBACK(on_sc_color_set), k, sc_color_free, 0);
+    g_signal_connect(clear, "clicked", G_CALLBACK(on_sc_color_clear), k);
+    gtk_box_pack_start(GTK_BOX(box), clear, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), cb, FALSE, FALSE, 0);
+    return sc_row(card, title, hint, box);
+}

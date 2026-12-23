@@ -25,6 +25,12 @@ GtkWidget *sc_choice(GtkWidget *card, const gchar *title, const gchar *hint,
                      const gchar *const *names, const gint *values,
                      gint *value, ScAfter after, gpointer data);
 
+/* *field is a colour as text. shown: what it looks like now (an empty text may stand for the accent).
+   A small button puts def back; it is greyed while def is what is stored. */
+GtkWidget *sc_color(GtkWidget *card, const gchar *title, const gchar *hint,
+                    gchar **field, const gchar *def, const GdkRGBA *shown, gboolean alpha,
+                    ScAfter after, gpointer data);
+
 /* A wheel turn over a slider or a list must scroll the page, not change the setting. */
 void       sc_ignore_wheel(GtkWidget *w);
 

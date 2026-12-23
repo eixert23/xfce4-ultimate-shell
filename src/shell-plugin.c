@@ -3218,15 +3218,7 @@ static void indicators_redraw(UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-static void on_dock_ind_style_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->dock_ind_style = gtk_combo_box_get_active(combo);
-    indicators_redraw(shell);
-}
 
-static void on_dock_ind_urgent_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->dock_ind_urgent_pulse = gtk_toggle_button_get_active(btn);
-    indicators_redraw(shell);
-}
 
 static void on_ind_urgent_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->ind_urgent_pulse = gtk_toggle_button_get_active(btn);
@@ -3341,176 +3333,22 @@ static void on_winck_pad_spin(GtkSpinButton *spin, UltimateShell *shell) {
     save_settings_to_xfconf(shell);
 }
 
-/* Dock style: the Ubuntu dock fixes position, full height and zoom; their controls are locked */
 static void ssui_refresh_dock_targets(UltimateShell *shell);
-static void dock_pages_rebuild(GtkWidget *style_combo, UltimateShell *shell);
+static void dock_pages_rebuild(UltimateShell *shell);
 static void ssui_refresh_lists(UltimateShell *shell);
-static GtkWidget *g_dock_style_combo = NULL;   /* the pages hang off it */
+static guint g_dock_rebuild_id = 0;
 
 /* A handler that changes what the page should contain cannot rebuild it from
    inside itself - its own widget would be destroyed mid-signal. */
 static gboolean dock_pages_rebuild_idle(gpointer data) {
-    dock_pages_rebuild(g_dock_style_combo, (UltimateShell *) data);
+    g_dock_rebuild_id = 0;
+    dock_pages_rebuild((UltimateShell *) data);
     return G_SOURCE_REMOVE;
 }
 static void dock_pages_rebuild_later(UltimateShell *shell) {
-    if (GTK_IS_WIDGET(g_dock_style_combo)) g_idle_add(dock_pages_rebuild_idle, shell);
+    if (!g_dock_rebuild_id) g_dock_rebuild_id = g_idle_add(dock_pages_rebuild_idle, shell);
 }
 
-/* Ubuntu dock: strip (0), macOS-style floating shelf (1), panel (2). Panel is
-   only reachable at the bottom; the shelf is the only one with a border. */
-static void on_dock_ubu_mode_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    if (!gtk_toggle_button_get_active(btn)) return;
-    gint mode = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "ubu-mode"));
-    if (mode == shell->dock_ubu_mode) return;
-    shell->dock_ubu_mode  = mode;
-    if (mode == 0)      shell->dock_full_width = TRUE;    /* the strip spans the edge */
-    else if (mode == 1) shell->dock_full_width = FALSE;   /* the shelf floats */
-    /* panel mode keeps whatever Full length is ticked to */
-    dock_window_apply_settings(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-    /* The mode decides whether the dock may carry panel items at all: the
-       layout has to take them back when it may not, and the item and
-       arrangement lists have to stop offering them. */
-    shell_layout_apply_model(shell);
-    dock_window_apply_settings(shell);
-    ssui_refresh_lists(shell);
-    dock_pages_rebuild_later(shell);             /* the options below it change */
-}
-
-static void on_dock_panel_widgets_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->dock_use_panel_widgets = gtk_toggle_button_get_active(btn);
-    save_settings_to_xfconf(shell);
-    shell_layout_apply_model(shell);      /* claimed widgets move in or out */
-    dock_window_apply_settings(shell);
-    ssui_refresh_lists(shell);
-}
-
-static void on_dock_style_changed(GtkComboBox *combo, UltimateShell *shell) {
-    gint st = gtk_combo_box_get_active(combo) == 1 ? 1 : 0;
-    if (st == shell->dock_style) return;
-    dock_settings_save(shell);        /* keep what the style we are leaving looks like */
-    shell->dock_style = st;
-    dock_settings_load(shell);        /* and take up the other style's own settings */
-    dock_pages_rebuild(GTK_WIDGET(combo), shell);   /* the pages are rebuilt from the new values */
-    taskbar_update_icon_sizes(shell);                      /* buttons re-laid for the new style */
-    dock_window_apply_settings(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-    ssui_refresh_dock_targets(shell);
-}
-
-static void on_dock_pos_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->dock_pos = (DockPositionMode) gtk_combo_box_get_active(combo);
-    taskbar_update_icon_sizes(shell);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-    if (shell->dock_style == 1) dock_pages_rebuild_later(shell);   /* Panel is bottom-only */
-}
-
-static void on_dock_hide_changed(GtkComboBox *combo, UltimateShell *shell) {
-    shell->dock_autohide = (DockAutohideMode)gtk_combo_box_get_active(combo);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_tooltips_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->dock_show_tooltips = gtk_toggle_button_get_active(btn);
-    save_settings_to_xfconf(shell);
-    if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
-}
-
-static void on_dock_hide_delay_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_hide_delay_sec = gtk_spin_button_get_value_as_int(spin);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_size_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_icon_size = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_opacity_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_opacity = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_border_w_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_border_w = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_border_color_set(GtkColorButton *btn, UltimateShell *shell) {
-    GdkRGBA c;
-    gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(btn), &c);
-    g_free(shell->dock_border_color);
-    shell->dock_border_color = rgba_to_hex(&c);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_border_opacity_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_border_opacity = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_radius_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_radius_val = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_pad_h_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_pad_h = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_pad_v_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_pad_v = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    shell_apply_theme(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_zoom_scale_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_zoom_scale = gtk_spin_button_get_value_as_int(spin);
-    if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_edge_dist_spin(GtkSpinButton *spin, UltimateShell *shell) {
-    shell->dock_edge_dist = gtk_spin_button_get_value_as_int(spin);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-static void on_dock_icon_shadow_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->dock_icon_shadow = gtk_toggle_button_get_active(btn);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-    if (shell->dock_window) gtk_widget_queue_draw(shell->dock_window);   /* shadow on/off at once */
-}
-
-static void on_dock_mag_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->dock_magnify = gtk_toggle_button_get_active(btn);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-}
-
-
-static void on_dock_full_toggled(GtkToggleButton *btn, UltimateShell *shell) {
-    shell->dock_full_width = gtk_toggle_button_get_active(btn);
-    dock_window_apply_settings(shell);
-    save_settings_to_xfconf(shell);
-    if (shell->dock_style == 1) dock_pages_rebuild_later(shell);   /* borders follow the shape */
-}
 
 static void on_dock_trash_toggled(GtkToggleButton *btn, UltimateShell *shell) {
     shell->dock_show_trash = gtk_toggle_button_get_active(btn);
@@ -6508,181 +6346,256 @@ static void build_general_appearance(GtkWidget *vbox, UltimateShell *shell) {
 
 }
 
-/* Every dock control. Both styles get their own copy and their own stored
-   values; only the macOS dock gets magnification and the floating gap. */
-static void build_dock_page(GtkWidget *vbox_dock, GtkWidget *vbox_apps,
-                            UltimateShell *shell, gboolean mac) {
-    GtkWidget *dpos_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dpos_hbox), gtk_label_new(_("Dock Screen Position:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dpos = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Bottom of Screen"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Left of Screen"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dpos), _("Right of Screen"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dpos), (gint) shell->dock_pos);
-    g_signal_connect(combo_dpos, "changed", G_CALLBACK(on_dock_pos_changed), shell);
-    gtk_box_pack_end(GTK_BOX(dpos_hbox), combo_dpos, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dpos_hbox, FALSE, FALSE, 0);
+/* ---- Dock pages. "Dock" holds what both docks share; the page of the dock in use, and its
+   Docked Apps page, are filled from the live dock fields, which always hold the active style. ---- */
+static GtkWidget *g_dock_common = NULL;                       /* all NULL while the settings are closed */
+static GtkWidget *g_dock_page[2] = { NULL, NULL }, *g_dock_icons[2] = { NULL, NULL };   /* macOS, Ubuntu */
+static GtkWidget *g_dock_border_col = NULL, *g_dock_border_op = NULL;
+static gint       g_dock_style_pick = 0, g_dock_mode_pick = 0;
 
-    GtkWidget *dhide_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dhide_hbox), gtk_label_new(_("Dock Auto-Hide Behavior:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dhide = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Always Visible (Reserves Screen Space / Never Covered)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Intelligent Auto-Hide (Hide When Overlapped)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dhide), _("Always Auto-Hide (Show on Edge Hover)"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dhide), (gint)shell->dock_autohide);
-    g_signal_connect(combo_dhide, "changed", G_CALLBACK(on_dock_hide_changed), shell);
-    gtk_box_pack_end(GTK_BOX(dhide_hbox), combo_dhide, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dhide_hbox, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_dock, _("Dock Auto-Hide Delay (1 – 60 sec):"), 1, 60, 1,
-                         shell->dock_hide_delay_sec, G_CALLBACK(on_dock_hide_delay_spin), shell);
-
-    /* The Ubuntu dock is three looks in one, and each owns what sits under it.
-       Panel needs a horizontal bar, so it is offered only at the bottom. */
-    GtkWidget *shelf_box = NULL;
-    if (!mac) {
-        const gboolean at_bottom = (shell->dock_pos == DOCK_POS_BOTTOM);
-        gint mode = CLAMP(shell->dock_ubu_mode, 0, 2);
-        if (mode == 2 && !at_bottom) mode = 0;     /* it cannot be a panel on its side */
-
-        GtkWidget *mhdr = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(mhdr), _("<b>How the Ubuntu dock behaves</b>"));
-        gtk_widget_set_halign(mhdr, GTK_ALIGN_START);
-        gtk_box_pack_start(GTK_BOX(vbox_dock), mhdr, FALSE, FALSE, 0);
-
-        GtkWidget *r_strip = gtk_radio_button_new_with_label(NULL, _("Ubuntu strip (full length, flat edge)"));
-        GtkWidget *r_dock  = gtk_radio_button_new_with_label_from_widget(
-            GTK_RADIO_BUTTON(r_strip), _("Treat as a macOS dock (floating shelf)"));
-        GtkWidget *r_panel = gtk_radio_button_new_with_label_from_widget(
-            GTK_RADIO_BUTTON(r_strip), _("Treat as a panel (full length / docked)"));
-        gtk_widget_set_sensitive(r_panel, at_bottom);
-        if (!at_bottom)
-            gtk_widget_set_tooltip_text(r_panel,
-                _("Only at the bottom of the screen: the panel's items need a horizontal bar."));
-
-        g_object_set_data(G_OBJECT(r_strip), "ubu-mode", GINT_TO_POINTER(0));
-        g_object_set_data(G_OBJECT(r_dock),  "ubu-mode", GINT_TO_POINTER(1));
-        g_object_set_data(G_OBJECT(r_panel), "ubu-mode", GINT_TO_POINTER(2));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mode == 1 ? r_dock :
-                                                       mode == 2 ? r_panel : r_strip), TRUE);
-        GtkWidget *radios[] = { r_strip, r_dock, r_panel };
-        for (guint i = 0; i < G_N_ELEMENTS(radios); i++) {
-            g_signal_connect(radios[i], "toggled", G_CALLBACK(on_dock_ubu_mode_toggled), shell);
-            gtk_box_pack_start(GTK_BOX(vbox_dock), radios[i], FALSE, FALSE, 0);
-        }
-
-        /* the shelf's own trim: nothing to outline on a full-length bar */
-        shelf_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-        gtk_widget_set_margin_start(shelf_box, 18);
-        /* border, radius and gap are a floating dock's; a full-length bar has none */
-        gtk_widget_set_sensitive(shelf_box, mode == 1 || (mode == 2 && !shell->dock_full_width));
-        gtk_box_pack_start(GTK_BOX(vbox_dock), shelf_box, FALSE, FALSE, 0);
-
-        GtkWidget *fl_chk = gtk_check_button_new_with_label(_("Full length"));
-        gtk_widget_set_margin_start(fl_chk, 18);
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(fl_chk), shell->dock_full_width);
-        gtk_widget_set_sensitive(fl_chk, mode == 2);
-        g_signal_connect(fl_chk, "toggled", G_CALLBACK(on_dock_full_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_dock), fl_chk, FALSE, FALSE, 0);
-
-        GtkWidget *pw_chk = gtk_check_button_new_with_label(_("Use panel widgets"));
-        gtk_widget_set_margin_start(pw_chk, 18);
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(pw_chk), shell->dock_use_panel_widgets);
-        gtk_widget_set_sensitive(pw_chk, mode == 2);
-        g_signal_connect(pw_chk, "toggled", G_CALLBACK(on_dock_panel_widgets_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_dock), pw_chk, FALSE, FALSE, 0);
-    }
-    GtkWidget *trim_box = shelf_box ? shelf_box : vbox_dock;
-
-    GtkWidget *dtip_chk = gtk_check_button_new_with_label(_("Show App Title Pill on Dock Hover"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(dtip_chk), shell->dock_show_tooltips);
-    g_signal_connect(dtip_chk, "toggled", G_CALLBACK(on_dock_tooltips_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_apps), dtip_chk, FALSE, FALSE, 0);
-
-    add_spin_setting_row(vbox_apps, _("Dock Icon Size (24 – 64 px):"), 24, 64, 2,
-                         shell->dock_icon_size, G_CALLBACK(on_dock_size_spin), shell);
-    add_spin_setting_row(vbox_dock, _("Dock Background Opacity (10 – 100 %):"), 10, 100, 5,
-                         shell->dock_opacity, G_CALLBACK(on_dock_opacity_spin), shell);
-    add_spin_setting_row(trim_box, _("Dock Border Thickness (0 – 8 px):"), 0, 8, 1,
-                         shell->dock_border_w, G_CALLBACK(on_dock_border_w_spin), shell);
-
-    GtkWidget *dbc_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    GtkWidget *dbc_lbl = gtk_label_new(_("Dock Border Color:"));
-    gtk_widget_set_halign(dbc_lbl, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(dbc_hbox), dbc_lbl, TRUE, TRUE, 0);
-    GdkRGBA init_dbc = { 0.22, 0.58, 1.0, 1.0 };
-    if (shell->dock_border_color) gdk_rgba_parse(&init_dbc, shell->dock_border_color);
-    GtkWidget *dbc_btn = gtk_color_button_new_with_rgba(&init_dbc);
-    g_signal_connect(dbc_btn, "color-set", G_CALLBACK(on_dock_border_color_set), shell);
-    gtk_box_pack_end(GTK_BOX(dbc_hbox), dbc_btn, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(trim_box), dbc_hbox, FALSE, FALSE, 0);
-
-    add_spin_setting_row(trim_box, _("Dock Border Opacity (0 – 100 %):"), 0, 100, 5,
-                         shell->dock_border_opacity, G_CALLBACK(on_dock_border_opacity_spin), shell);
-    add_spin_setting_row(trim_box, _("Dock Rounded Border Radius (0 – 32 px):"), 0, 32, 2,
-                         shell->dock_radius_val, G_CALLBACK(on_dock_radius_spin), shell);
-    if (!mac)
-        add_spin_setting_row(trim_box, _("Edge distance (0 – 64 px):"), 0, 64, 2,
-                             shell->dock_edge_dist, G_CALLBACK(on_dock_edge_dist_spin), shell);
-    add_spin_setting_row(vbox_apps, _("Dock Horizontal Icon Padding (0 – 32 px):"), 0, 32, 2,
-                         shell->dock_pad_h, G_CALLBACK(on_dock_pad_h_spin), shell);
-    add_spin_setting_row(vbox_apps, _("Dock Vertical Icon Padding (0 – 20 px):"), 0, 20, 1,
-                         shell->dock_pad_v, G_CALLBACK(on_dock_pad_v_spin), shell);
-    if (mac) {
-        add_spin_setting_row(vbox_apps, _("Dock Icon Peak Zoom Scale (115 – 200 %):"), 115, 200, 5,
-                             shell->dock_zoom_scale, G_CALLBACK(on_dock_zoom_scale_spin), shell);
-        add_spin_setting_row(vbox_dock, _("Dock Distance from Screen Edge (0 – 64 px):"), 0, 64, 1,
-                             shell->dock_edge_dist, G_CALLBACK(on_dock_edge_dist_spin), shell);
-
-        GtkWidget *mag_chk = gtk_check_button_new_with_label(_("Enable Dock Icon Magnification on Hover"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mag_chk), shell->dock_magnify);
-        g_signal_connect(mag_chk, "toggled", G_CALLBACK(on_dock_mag_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_apps), mag_chk, FALSE, FALSE, 0);
-
-        GtkWidget *full_chk = gtk_check_button_new_with_label(_("Expand Dock to Full Screen Width (Panel Mode)"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(full_chk), shell->dock_full_width);
-        g_signal_connect(full_chk, "toggled", G_CALLBACK(on_dock_full_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_dock), full_chk, FALSE, FALSE, 0);
-
-    } else {
-        /* The previews are the Ubuntu dock's, but their switch lives on the
-           Taskbar page, which the macOS layout never shows - so the dock had
-           no way to turn them off. Same value, reachable from here too. */
-        GtkWidget *prev_chk = gtk_check_button_new_with_label(
-            _("Show Window Thumbnail Previews on Hover"));
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(prev_chk), shell->show_thumbnails);
-        g_signal_connect(prev_chk, "toggled", G_CALLBACK(on_thumbnails_toggled), shell);
-        gtk_box_pack_start(GTK_BOX(vbox_apps), prev_chk, FALSE, FALSE, 0);
+static void after_dock(gpointer p) {
+    dock_window_apply_settings(p);
+    save_settings_to_xfconf(p);
+}
+static void after_dock_refill(gpointer p) { after_dock(p); dock_pages_rebuild_later(p); }
+static void after_dock_draw(gpointer p) {                     /* nothing to lay out again */
+    UltimateShell *shell = p;
+    if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
+    save_settings_to_xfconf(shell);
+}
+static void after_dock_shadow(gpointer p) {
+    UltimateShell *shell = p;
+    after_dock(shell);
+    if (shell->dock_window) gtk_widget_queue_draw(shell->dock_window);
+}
+static void after_dock_space(gpointer p) {
+    dock_window_apply_settings(p);
+    shell_apply_theme(p);
+    save_settings_to_xfconf(p);
+}
+static void after_dock_pos(gpointer p) {
+    taskbar_update_icon_sizes(p);
+    after_dock_refill(p);
+}
+static void dock_border_rows_sync(UltimateShell *shell) {     /* not a refill: the slider is still held */
+    const gboolean on = shell->dock_border_w > 0;
+    GtkWidget *rows[] = { g_dock_border_col, g_dock_border_op };
+    for (guint i = 0; i < G_N_ELEMENTS(rows); i++) {
+        if (!rows[i]) continue;
+        gtk_widget_set_no_show_all(rows[i], TRUE);            /* the window's own show_all must not undo this */
+        gtk_widget_set_visible(rows[i], on);
     }
 }
+static void after_dock_border(gpointer p) { after_dock(p); dock_border_rows_sync(p); }
+static void after_dock_ind_refill(gpointer p) { indicators_redraw(p); dock_pages_rebuild_later(p); }
+static void after_dock_save(gpointer p)       { save_settings_to_xfconf(p); }
 
-/* Both dock pages are built from the shell's live dock fields, and those hold
-   whichever style is active - so after a switch the pages still show the style
-   you left. Rather than refilling control by control (which quietly stopped
-   working once, and has to be extended for every setting added since), throw
-   the pages away and build them again from the values just loaded. The page
-   you can reach is the active one, so it is the one that comes out right. */
-static void dock_pages_rebuild(GtkWidget *style_combo, UltimateShell *shell) {
-    if (!GTK_IS_WIDGET(style_combo) || shell == NULL) return;
-    GtkWidget *dm = g_object_get_data(G_OBJECT(style_combo), "box-dock-mac");
-    GtkWidget *du = g_object_get_data(G_OBJECT(style_combo), "box-dock-ubu");
-    GtkWidget *am = g_object_get_data(G_OBJECT(style_combo), "box-apps-mac");
-    GtkWidget *au = g_object_get_data(G_OBJECT(style_combo), "box-apps-ubu");
-    if (!GTK_IS_CONTAINER(dm) || !GTK_IS_CONTAINER(du) ||
-        !GTK_IS_CONTAINER(am) || !GTK_IS_CONTAINER(au)) return;
+/* The shape decides whether the dock may carry panel items at all: the layout has to take them
+   back when it may not, and the item and arrangement lists have to stop offering them. */
+static void dock_shape_changed(UltimateShell *shell) {
+    dock_window_apply_settings(shell);
+    shell_apply_theme(shell);
+    save_settings_to_xfconf(shell);
+    shell_layout_apply_model(shell);
+    dock_window_apply_settings(shell);
+    ssui_refresh_lists(shell);
+    dock_pages_rebuild_later(shell);
+}
+static void after_dock_mode(gpointer p) {
+    UltimateShell *shell = p;
+    shell->dock_ubu_mode = g_dock_mode_pick;
+    if (g_dock_mode_pick == 0)      shell->dock_full_width = TRUE;    /* the strip spans the edge */
+    else if (g_dock_mode_pick == 1) shell->dock_full_width = FALSE;   /* the shelf floats */
+    dock_shape_changed(shell);                                        /* a panel keeps its Full length */
+}
+static void after_dock_widgets(gpointer p) { dock_shape_changed(p); }
 
-    GtkWidget *boxes[] = { dm, du, am, au };
-    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++) {    /* handlers go with them */
-        GList *kids = gtk_container_get_children(GTK_CONTAINER(boxes[i]));
-        for (GList *l = kids; l != NULL; l = l->next)
-            gtk_widget_destroy(GTK_WIDGET(l->data));
-        g_list_free(kids);
+static void after_dock_style(gpointer p) {
+    UltimateShell *shell = p;
+    if (g_dock_style_pick == shell->dock_style) return;
+    dock_settings_save(shell);        /* keep what the style we are leaving looks like */
+    shell->dock_style = g_dock_style_pick;
+    dock_settings_load(shell);        /* and take up the other style's own settings */
+    taskbar_update_icon_sizes(shell);
+    dock_window_apply_settings(shell);
+    shell_apply_theme(shell);
+    save_settings_to_xfconf(shell);
+    ssui_refresh_dock_targets(shell);
+    dock_pages_rebuild_later(shell);
+}
+
+static void on_dock_reset_common_clicked(GtkButton *btn, UltimateShell *shell) {
+    if (!settings_confirm(GTK_WIDGET(btn), _("Reset this page?"),
+            _("The shadow and the running-app marks go back to their defaults. Your dock and its apps stay as they are."),
+            _("_Reset"))) return;
+    shell->dock_icon_shadow = TRUE;
+    shell->dock_ind_style = DOCK_IND_PILL;
+    shell->dock_ind_urgent_pulse = TRUE;
+    gchar **col[] = { &shell->dock_ind_color, &shell->dock_ind_inactive_color, &shell->dock_ind_urgent_color };
+    for (guint i = 0; i < G_N_ELEMENTS(col); i++) { g_free(*col[i]); *col[i] = g_strdup(""); }
+    after_dock_shadow(shell);
+    after_dock_ind_refill(shell);
+}
+
+/* The values dock_settings_load gives a dock that was never touched */
+static void on_dock_reset_clicked(GtkButton *btn, UltimateShell *shell) {
+    const gboolean ubu = shell->dock_style == 1;
+    if (!settings_confirm(GTK_WIDGET(btn), ubu ? _("Reset the Ubuntu dock?") : _("Reset the macOS dock?"),
+            _("Its place, look and icon sizes go back to their defaults. Its apps and their order, and the other dock, stay as they are."),
+            _("_Reset"))) return;
+    shell->dock_pos            = ubu ? DOCK_POS_LEFT : DOCK_POS_BOTTOM;
+    shell->dock_autohide       = ubu ? DOCK_HIDE_NEVER : DOCK_HIDE_INTELLIGENT;
+    shell->dock_full_width     = ubu;
+    shell->dock_magnify        = !ubu;
+    shell->dock_edge_dist      = ubu ? 0 : 6;
+    shell->dock_hide_delay_sec = 10;
+    shell->dock_icon_size      = 36;
+    shell->dock_opacity        = shell->bar_blur ? BLUR_BAR_OPACITY : 100;
+    shell->dock_border_w       = 1;
+    shell->dock_border_opacity = 65;
+    shell->dock_radius_val     = 16;
+    shell->dock_pad_h          = 12;
+    shell->dock_pad_v          = 6;
+    shell->dock_zoom_scale     = 148;
+    shell->dock_show_tooltips  = FALSE;
+    g_free(shell->dock_border_color);
+    shell->dock_border_color   = g_strdup("#3894FF");
+    if (ubu) { shell->dock_ubu_mode = 0; shell->dock_use_panel_widgets = FALSE; }
+    taskbar_update_icon_sizes(shell);
+    dock_shape_changed(shell);
+}
+
+static void dock_reset_button(GtkWidget *page, const gchar *label, GCallback cb, UltimateShell *shell) {
+    GtkWidget *b = gtk_button_new_with_label(label);
+    gtk_widget_set_halign(b, GTK_ALIGN_END);
+    gtk_widget_set_margin_top(b, 2);
+    g_signal_connect(b, "clicked", cb, shell);
+    gtk_box_pack_start(GTK_BOX(page), b, FALSE, FALSE, 0);
+}
+
+static void dock_fill_common(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, NULL);
+    const gchar *styles[] = { _("macOS dock"), _("Ubuntu dock"), NULL };
+    g_dock_style_pick = shell->dock_style;
+    sc_choice(c, _("Style"), shell->dock_style == 1 ? _("Along a screen edge, icons keep their size")
+                                                    : _("Floats at the edge, icons grow under the pointer"),
+              styles, NULL, &g_dock_style_pick, after_dock_style, shell);
+    sc_switch(c, _("Shadow"), _("Under the icons and the dock"), &shell->dock_icon_shadow, after_dock_shadow, shell);
+
+    GdkRGBA act, ina, urg;
+    shell_dock_indicator_colors(shell, &act, &ina, &urg);
+    const gchar *marks[] = { _("Dot"), _("Pill"), _("One dot per window"), _("Line"), _("None"), NULL };
+    c = sc_card(page, _("Running apps"));
+    sc_choice(c, _("Mark"), shell->dock_ind_style == DOCK_IND_PILL ? _("Wider on the active app") : NULL,
+              marks, NULL, &shell->dock_ind_style, after_dock_ind_refill, shell);
+    if (shell->dock_ind_style != DOCK_IND_NONE) {
+        sc_color(c, _("Active app"),    NULL, &shell->dock_ind_color, "", &act, TRUE, after_dock_ind_refill, shell);
+        sc_color(c, _("Other apps"),    NULL, &shell->dock_ind_inactive_color, "", &ina, TRUE, after_dock_ind_refill, shell);
     }
+    sc_switch(c, _("Point out apps that need attention"), _("Their mark pulses"),
+              &shell->dock_ind_urgent_pulse, after_dock_ind_refill, shell);
+    if (shell->dock_ind_urgent_pulse)
+        sc_color(c, _("Attention"), NULL, &shell->dock_ind_urgent_color, "", &urg, TRUE, after_dock_ind_refill, shell);
 
-    build_dock_page(dm, am, shell, TRUE);
-    build_dock_page(du, au, shell, FALSE);
-    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++)
-        gtk_widget_show_all(boxes[i]);
+    dock_reset_button(page, _("Reset This Page"), G_CALLBACK(on_dock_reset_common_clicked), shell);
+}
+
+static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
+    const gboolean ubu = shell->dock_style == 1, bottom = shell->dock_pos == DOCK_POS_BOTTOM;
+    const gboolean floats = !shell->dock_full_width;      /* a full-length bar has no border, corners or gap */
+
+    GtkWidget *c = sc_card(page, _("Place"));
+    const gchar *pos[] = { _("Bottom"), _("Left"), _("Right"), NULL };
+    sc_choice(c, _("Screen edge"), NULL, pos, NULL, (gint *)&shell->dock_pos, after_dock_pos, shell);
+    if (ubu) {
+        /* a panel needs a horizontal bar; on its side it is a strip or a shelf, whichever it looks like */
+        gint m = CLAMP(shell->dock_ubu_mode, 0, 2);
+        if (m == 2 && !bottom) m = floats ? 1 : 0;
+        g_dock_mode_pick = m;
+        const gchar *shape[] = { _("Strip"), _("Floating"), bottom ? _("Panel") : NULL, NULL };
+        const gchar *hint[]  = { _("Full length, flat against the edge"), _("A shelf like the macOS dock"),
+                                 _("Can also hold the panel's items") };
+        sc_choice(c, _("Shape"), hint[m], shape, NULL, &g_dock_mode_pick, after_dock_mode, shell);
+        if (m == 2)
+            sc_switch(c, _("Panel items"), _("The dock can hold the clock, the tray and others"),
+                      &shell->dock_use_panel_widgets, after_dock_widgets, shell);
+    }
+    if (!ubu || (bottom && shell->dock_ubu_mode == 2))
+        sc_switch(c, _("Full length"), _("From one side of the screen to the other"),
+                  &shell->dock_full_width, after_dock_refill, shell);
+    if (floats)
+        sc_slider(c, _("Gap to the edge"), NULL, 0, 64, 1, "px", &shell->dock_edge_dist, after_dock, shell);
+
+    c = sc_card(page, _("Hiding"));
+    const gchar *hide[] = { _("Never"), _("When covered"), _("Always"), NULL };
+    const gchar *hide_h[] = { _("Windows leave room for it"), _("Slides away when a window reaches it"),
+                              _("Shows when the pointer touches the edge") };
+    sc_choice(c, _("Hide the dock"), hide_h[CLAMP((gint)shell->dock_autohide, 0, 2)], hide, NULL,
+              (gint *)&shell->dock_autohide, after_dock_refill, shell);
+    if (shell->dock_autohide == DOCK_HIDE_ALWAYS)
+        sc_slider(c, _("Hide after"), _("Sooner when a window covers it"), 1, 60, 1, "s",
+                  &shell->dock_hide_delay_sec, after_dock_save, shell);
+
+    c = sc_card(page, _("Look"));
+    sc_slider(c, _("Opacity"), NULL, 10, 100, 5, "%", &shell->dock_opacity, after_dock, shell);
+    if (floats) {
+        GdkRGBA b = { 0.22, 0.58, 1.0, 1.0 };
+        if (shell->dock_border_color) gdk_rgba_parse(&b, shell->dock_border_color);
+        sc_slider(c, _("Rounded corners"), NULL, 0, 32, 1, "px", &shell->dock_radius_val, after_dock, shell);
+        sc_slider(c, _("Border"), NULL, 0, 8, 1, "px", &shell->dock_border_w, after_dock_border, shell);
+        g_dock_border_col = sc_color(c, _("Border colour"), NULL, &shell->dock_border_color, "#3894FF", &b, FALSE,
+                                     after_dock_refill, shell);
+        g_dock_border_op = sc_slider(c, _("Border opacity"), NULL, 0, 100, 5, "%",
+                                     &shell->dock_border_opacity, after_dock, shell);
+        g_object_add_weak_pointer(G_OBJECT(g_dock_border_col), (gpointer *)&g_dock_border_col);
+        g_object_add_weak_pointer(G_OBJECT(g_dock_border_op), (gpointer *)&g_dock_border_op);
+    }
+    dock_reset_button(page, _("Reset This Dock"), G_CALLBACK(on_dock_reset_clicked), shell);
+}
+
+static void dock_fill_icons(GtkWidget *page, UltimateShell *shell) {
+    const gboolean ubu = shell->dock_style == 1;
+    GtkWidget *c = sc_card(page, _("Icons"));
+    sc_slider(c, _("Size"), NULL, 24, 64, 2, "px", &shell->dock_icon_size, after_dock, shell);
+    sc_slider(c, _("Space between icons"), NULL, 0, 32, 1, "px", &shell->dock_pad_h, after_dock_space, shell);
+    sc_slider(c, _("Space around icons"), _("Makes the dock thicker"), 0, 20, 1, "px",
+              &shell->dock_pad_v, after_dock_space, shell);
+
+    c = sc_card(page, _("Under the pointer"));
+    if (!ubu) {
+        sc_switch(c, _("Magnify"), NULL, &shell->dock_magnify, after_dock_refill, shell);
+        if (shell->dock_magnify)
+            sc_slider(c, _("Largest size"), NULL, 115, 200, 5, "%", &shell->dock_zoom_scale, after_dock_draw, shell);
+    }
+    sc_switch(c, _("App name"), NULL, &shell->dock_show_tooltips, after_dock_draw, shell);
+    if (ubu)
+        sc_switch(c, _("Window previews"), NULL, &shell->show_thumbnails, after_dock_save, shell);
+}
+
+static void dock_pages_rebuild(UltimateShell *shell) {
+    if (!g_dock_common || !shell) return;
+    GtkWidget *all[] = { g_dock_common, g_dock_page[0], g_dock_page[1], g_dock_icons[0], g_dock_icons[1] };
+    const gint st = shell->dock_style == 1 ? 1 : 0;
+    for (guint i = 0; i < G_N_ELEMENTS(all); i++)
+        if (all[i]) g_list_free_full(gtk_container_get_children(GTK_CONTAINER(all[i])), (GDestroyNotify)gtk_widget_destroy);
+    dock_fill_common(g_dock_common, shell);
+    if (g_dock_page[st])  dock_fill_page(g_dock_page[st], shell);
+    if (g_dock_icons[st]) dock_fill_icons(g_dock_icons[st], shell);
+    for (guint i = 0; i < G_N_ELEMENTS(all); i++)
+        if (all[i]) { settings_make_shrinkable(all[i]); gtk_widget_show_all(all[i]); }
+    dock_border_rows_sync(shell);
+}
+
+static void dock_pages_init(GtkWidget *common, GtkWidget *mac, GtkWidget *ubu,
+                            GtkWidget *mac_icons, GtkWidget *ubu_icons, UltimateShell *shell) {
+    GtkWidget *w[] = { common, mac, ubu, mac_icons, ubu_icons };
+    GtkWidget **slot[] = { &g_dock_common, &g_dock_page[0], &g_dock_page[1], &g_dock_icons[0], &g_dock_icons[1] };
+    for (guint i = 0; i < G_N_ELEMENTS(w); i++) {
+        gtk_box_set_spacing(GTK_BOX(w[i]), 8);
+        *slot[i] = w[i];
+        g_object_add_weak_pointer(G_OBJECT(w[i]), (gpointer *)slot[i]);
+    }
+    dock_pages_rebuild(shell);
 }
 
 /* Panel-wide looks: pulled out of General, they belong to the Panel group. */
@@ -8478,7 +8391,6 @@ static const gchar *const RESET_PANELWIN[] = {
     NULL
 };
 static const gchar *const RESET_TOPBAR[]  = { "mac_apple_icon", "mac_panel_size", "winck_", "titlebar_btn_side", "desktop_label", NULL };
-static const gchar *const RESET_DOCK[]    = { "dock_", NULL };
 static const gchar *const RESET_TASKBAR[] = { "tb_", "show_thumbnails", "show_desktop_enabled", "ind_style", "win_panel_size", "win_layout", NULL };
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_style", NULL };
 static const gchar *const RESET_TRAY[]    = { "tray_", NULL };
@@ -8755,72 +8667,9 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
 
 
-    /* =====================================================================
-     * TAB 2: MACOS DOCK CUSTOMIZATION
-     * ===================================================================== */
-    GtkWidget *vbox_dock = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-
-    GtkWidget *lbl_dock = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(lbl_dock), _("<b>Which dock the macOS layout uses</b>"));
-    gtk_widget_set_halign(lbl_dock, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), lbl_dock, FALSE, FALSE, 0);
-
-    GtkWidget *dstyle_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dstyle_hbox), gtk_label_new(_("Dock Style:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dstyle = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dstyle), _("macOS Dock (floating, magnification)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dstyle), _("Ubuntu Dock (left edge, full height, no zoom)"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dstyle), shell->dock_style == 1 ? 1 : 0);
-    gtk_box_pack_end(GTK_BOX(dstyle_hbox), combo_dstyle, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dstyle_hbox, FALSE, FALSE, 0);
-
-    /* Shared by both docks, so it belongs with the style choice, not on either page */
-    GtkWidget *dsh_chk = gtk_check_button_new_with_label(_("Enable Icon & Dock Drop Shadow"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(dsh_chk), shell->dock_icon_shadow);
-    g_signal_connect(dsh_chk, "toggled", G_CALLBACK(on_dock_icon_shadow_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dsh_chk, FALSE, FALSE, 0);
-
-    /* ---- and the dock keeps its own, on the Dock heading ---- */
-    GtkWidget *dsep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dsep, FALSE, FALSE, 6);
-    GtkWidget *dind_hdr = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(dind_hdr), _("<b>Running-app indicator</b>"));
-    gtk_widget_set_halign(dind_hdr, GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dind_hdr, FALSE, FALSE, 0);
-
-    GtkWidget *dk_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(dk_row), gtk_label_new(_("Style:")), FALSE, FALSE, 0);
-    GtkWidget *combo_dk = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("macOS Dot"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("Pill (wider when active)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("One Dot per Window (up to 3)"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("Line"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_dk), _("None"));
-    gtk_combo_box_set_active(GTK_COMBO_BOX(combo_dk), CLAMP(shell->dock_ind_style, 0, 4));
-    g_signal_connect(combo_dk, "changed", G_CALLBACK(on_dock_ind_style_changed), shell);
-    gtk_box_pack_end(GTK_BOX(dk_row), combo_dk, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), dk_row, FALSE, FALSE, 0);
-
-    GtkWidget *durg_chk = gtk_check_button_new_with_label(_("Pulse orange on apps that need attention"));
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(durg_chk), shell->dock_ind_urgent_pulse);
-    g_signal_connect(durg_chk, "toggled", G_CALLBACK(on_dock_ind_urgent_toggled), shell);
-    gtk_box_pack_start(GTK_BOX(vbox_dock), durg_chk, FALSE, FALSE, 0);
-
-    GdkRGBA d_act, d_ina, d_urg;
-    shell_dock_indicator_colors(shell, &d_act, &d_ina, &d_urg);
-    add_ind_color_row(vbox_dock, _("Active app:"),      "Use the accent colour", &shell->dock_ind_color,          &d_act, shell);
-    add_ind_color_row(vbox_dock, _("Inactive app:"),    "Same as active",        &shell->dock_ind_inactive_color, &d_ina, shell);
-    add_ind_color_row(vbox_dock, _("Needs attention:"), "Orange",                &shell->dock_ind_urgent_color,   &d_urg, shell);
-
-    g_signal_connect(combo_dstyle, "changed", G_CALLBACK(on_dock_style_changed), shell);
-
-    g_dock_style_combo = combo_dstyle;
-    g_object_set_data(G_OBJECT(combo_dstyle), "box-dock-mac", vbox_dockmac);
-    g_object_set_data(G_OBJECT(combo_dstyle), "box-dock-ubu", vbox_dockubu);
-    g_object_set_data(G_OBJECT(combo_dstyle), "box-apps-mac", vbox_appsmac);
-    g_object_set_data(G_OBJECT(combo_dstyle), "box-apps-ubu", vbox_appsubu);
-    build_dock_page(vbox_dockmac, vbox_appsmac, shell, TRUE);
-    build_dock_page(vbox_dockubu, vbox_appsubu, shell, FALSE);
+    /* TAB 2: DOCK */
+    GtkWidget *vbox_dock = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    dock_pages_init(vbox_dock, vbox_dockmac, vbox_dockubu, vbox_appsmac, vbox_appsubu, shell);
 
     create_icon_picker_row(vbox_apple,
                            _("Custom Top-Bar System Menu Icon:"),
@@ -9398,7 +9247,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     settings_add_page(GTK_STACK(stack), vbox_wck,     "winck",   _("Windowck Buttons"), PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_gmenu,   "globalmenu", _("Global Menu"), PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_wsview,  "wsview",  _("Workspace View Button"), PAGE_ANY, shell, NULL);
-    settings_add_page(GTK_STACK(stack), vbox_dock,    "dock",    _("Dock"),             PAGE_MAC_ONLY, shell, RESET_DOCK);
+    settings_add_page(GTK_STACK(stack), vbox_dock,    "dock",    _("Dock"),             PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_dockmac, "dockmac", _("macOS Dock"),       PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_dockubu, "dockubu", _("Ubuntu Dock"),      PAGE_MAC_ONLY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_appsmac, "dockapps",  _("Docked Apps"),     PAGE_MAC_ONLY, shell, NULL);
