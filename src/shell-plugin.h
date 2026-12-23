@@ -102,7 +102,8 @@ typedef enum {
 typedef enum {
     DOCK_HIDE_NEVER       = 0,
     DOCK_HIDE_INTELLIGENT = 1,
-    DOCK_HIDE_ALWAYS      = 2
+    DOCK_HIDE_ALWAYS      = 2,
+    DOCK_HIDE_GRID        = 3     /* out of sight, except in the full-screen launchers (vanilla GNOME) */
 } DockAutohideMode;
 
 typedef enum {

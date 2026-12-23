@@ -5749,6 +5749,41 @@ static void on_dock_popup_size_allocate(GtkWidget *popup_win, GdkRectangle *allo
 /* Super key (xfce4-panel --plugin-event=ultimateshell:popup:bool:true): the same start menu the
    button opens - from the Start button in Windows mode, from the dock's Show Apps / Launchpad
    button in macOS and GNOME mode (the top-bar button there is the Apple menu / absent) */
+gboolean start_menu_is_launcher(UltimateShell *shell) { return shell && sm_style_fullscreen(shell); }
+gboolean start_menu_launcher_open(UltimateShell *shell) {
+    return start_menu_is_launcher(shell) && g_start_ui && g_start_ui->popup_win && shell_popup_is_open(g_start_ui->popup_win);
+}
+
+static void on_held_menu_item(GtkMenuItem *mi, GtkWidget *menu) {
+    (void)mi;
+    g_object_set_data(G_OBJECT(menu), "launcher-chosen", GINT_TO_POINTER(1));
+}
+static void held_menu_watch(GtkWidget *w, gpointer menu) {
+    GtkWidget *sub = GTK_IS_MENU_ITEM(w) ? gtk_menu_item_get_submenu(GTK_MENU_ITEM(w)) : NULL;
+    if (sub) gtk_container_foreach(GTK_CONTAINER(sub), held_menu_watch, menu);
+    else if (GTK_IS_MENU_ITEM(w)) g_signal_connect_object(w, "activate", G_CALLBACK(on_held_menu_item), menu, 0);
+}
+static gboolean held_menu_over(gpointer data) {
+    GtkWidget *menu = data;
+    const gboolean chosen = g_object_get_data(G_OBJECT(menu), "launcher-chosen") != NULL;
+    g_object_unref(menu);
+    if (!g_start_ui || !GTK_IS_WIDGET(g_start_ui->popup_win)) return G_SOURCE_REMOVE;
+    if (!chosen) return clear_context_menu_guard_idle(g_start_ui->popup_win);       /* focus back to the launcher */
+    g_object_set_data(G_OBJECT(g_start_ui->popup_win), "context-menu-open", GINT_TO_POINTER(0));
+    if (shell_popup_is_open(g_start_ui->popup_win)) start_popup_close(g_start_ui);
+    return G_SOURCE_REMOVE;
+}
+static void on_held_menu_deactivate(GtkMenuShell *ms, gpointer d) {
+    (void)d;
+    g_timeout_add(120, held_menu_over, g_object_ref(ms));                          /* after "activate" of the item */
+}
+void start_menu_hold_for_menu(GtkWidget *menu) {
+    if (!g_start_ui || !start_menu_launcher_open(g_start_ui->shell)) return;
+    g_object_set_data(G_OBJECT(g_start_ui->popup_win), "context-menu-open", GINT_TO_POINTER(1));
+    gtk_container_foreach(GTK_CONTAINER(menu), held_menu_watch, menu);
+    g_signal_connect(menu, "deactivate", G_CALLBACK(on_held_menu_deactivate), NULL);
+}
+
 void start_menu_toggle_from_key(UltimateShell *shell) {
     if (!shell || !g_start_ui || !g_start_ui->popup_win) return;
 

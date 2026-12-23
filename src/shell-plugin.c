@@ -1231,6 +1231,7 @@ gboolean shell_place_popup_at_button(GtkWidget *btn, gint pw, gint ph, gboolean 
 /* Public: pop a GtkMenu up next to a bar button, by the same rule */
 void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *ev) {
     ShellBarAnchor a;
+    start_menu_hold_for_menu(GTK_WIDGET(menu));
     GtkWidget *top = btn ? gtk_widget_get_toplevel(btn) : NULL;
     if (!top || !gtk_widget_get_window(top) || !shell_bar_anchor(btn, &a)) {
         gtk_menu_popup_at_pointer(menu, ev);
@@ -3695,11 +3696,13 @@ static void after_start_btn_refill(gpointer p) { after_start_btn(p); start_cards
 static void after_super_key(gpointer p) {
     save_settings_to_xfconf(p);
     super_key_apply_settings(p);
+    dock_pages_rebuild_later(p);              /* "Only in App Grid" says what it needs */
 }
 static void after_start_style(gpointer p) {
     UltimateShell *shell = p;
     GtkWidget *hint = g_start_cards ? g_object_get_data(G_OBJECT(g_start_cards), "style-hint") : NULL;
     if (hint) gtk_label_set_text(GTK_LABEL(hint), start_style_blurb(shell->start_style));
+    dock_pages_rebuild_later(shell);
     after_start_opt_refill(shell);
 }
 
@@ -5608,10 +5611,17 @@ static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
         sc_slider(c, _("Gap to the edge"), NULL, 0, 64, 1, "px", &shell->dock_edge_dist, after_dock, shell);
 
     c = sc_card(page, _("Hiding"));
-    const gchar *hide[] = { _("Never"), _("When covered"), _("Always"), NULL };
+    const gchar *hide[] = { _("Never"), _("When covered"), _("Always"), _("Only in App Grid"), NULL };
     const gchar *hide_h[] = { _("Windows leave room for it"), _("Slides away when a window reaches it"),
-                              _("Shows when the pointer touches the edge") };
-    sc_choice(c, _("Hide the dock"), hide_h[CLAMP((gint)shell->dock_autohide, 0, 2)], hide, NULL,
+                              _("Shows when the pointer touches the edge"),
+                              !start_menu_is_launcher(shell)
+                                  ? _("Needs App Grid or Launchpad as the start menu; until then it shows at the edge")
+                              : !shell->super_key_start
+                                  ? _("Also shows at the edge, as the Super key does not open the menu")
+                              : shell->start_style == START_STYLE_FULLSCREEN
+                                  ? _("Hidden on the desktop; press Super for Launchpad and the dock")
+                                  : _("Hidden on the desktop; press Super for the App Grid and the dock") };
+    sc_choice(c, _("Hide the dock"), hide_h[CLAMP((gint)shell->dock_autohide, 0, 3)], hide, NULL,
               (gint *)&shell->dock_autohide, after_dock_refill, shell);
     if (shell->dock_autohide == DOCK_HIDE_ALWAYS)
         sc_slider(c, _("Hide after"), _("Sooner when a window covers it"), 1, 60, 1, "s",

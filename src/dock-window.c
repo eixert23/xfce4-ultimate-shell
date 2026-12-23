@@ -1717,13 +1717,16 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     gboolean fs_launchpad_open = FALSE;
     gboolean popup_open = is_any_shell_popup_open(shell, &fs_launchpad_open);
     gboolean want_hide = FALSE;
-    gboolean window_overlaps_dock = fs_launchpad_open;
+    const gboolean grid_only = shell->dock_autohide == DOCK_HIDE_GRID;
+    const gboolean grid_open = grid_only && start_menu_launcher_open(shell);
+    /* over the open launcher there is only the wallpaper behind the dock, never a window */
+    gboolean window_overlaps_dock = fs_launchpad_open && !grid_only;
 
     /* Intelligent hide = "window dodge": hide when ANY real window on this workspace
        intersects the dock's rectangle. The rectangle is the shelf in its shown position,
        stretched to the screen edge, so a window that is merely low on the screen, or on
        another monitor, no longer counts - only one that really covers the dock. */
-    if (!window_overlaps_dock && gtk_widget_get_window(shell->dock_window)) {
+    if (!window_overlaps_dock && !grid_open && gtk_widget_get_window(shell->dock_window)) {
         cairo_rectangle_int_t hr;
         gint ox = 0, oy = 0;
         gdk_window_get_origin(gtk_widget_get_window(shell->dock_window), &ox, &oy);
@@ -1777,6 +1780,12 @@ static gboolean dock_autohide_tick(gpointer user_data) {
         want_hide = !(near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
     } else if (shell->dock_autohide == DOCK_HIDE_INTELLIGENT) {
         want_hide = window_overlaps_dock && !(near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
+    } else if (grid_only) {
+        /* The screen edge does nothing, unless that is the only way left to reach the dock: another
+           kind of start menu is chosen, or the Super key does not open it. */
+        const gboolean edge_too = !start_menu_is_launcher(shell) || !shell->super_key_start;
+        const gboolean in_use   = !g_dock_should_hide && popup_open;                /* one of its own menus */
+        want_hide = !(grid_open || in_use || (edge_too && (near_edge || cursor_in_shelf || g_dock_hovered)));
     }
 
     gint64 now_us = g_get_monotonic_time();
@@ -1792,6 +1801,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
                even when the dock is set to Auto-Hide (DOCK_HIDE_ALWAYS)! */
             gint64 delay_ms = (shell->dock_autohide == DOCK_HIDE_ALWAYS && !window_overlaps_dock)
                 ? (CLAMP(shell->dock_hide_delay_sec > 0 ? shell->dock_hide_delay_sec : 10, 1, 60) * 1000LL)
+                : (grid_only && fs_launchpad_open) ? 0LL              /* leaves together with the launcher */
                 : 380LL;
             gint64 target_deadline = now_us + (delay_ms * G_TIME_SPAN_MILLISECOND);
 
@@ -1991,6 +2001,10 @@ static void on_dock_icon_theme_changed(GtkIconTheme *theme, UltimateShell *shell
 }
 
 void dock_window_init(UltimateShell *shell) {
+    if (shell->dock_autohide == DOCK_HIDE_GRID) {          /* not a glimpse of it at login */
+        g_dock_should_hide = TRUE;
+        g_dock_hide_progress = 1.0;
+    }
     shell->dock_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(shell->dock_window, "ultimate-macos-dock");
     g_object_set_data(G_OBJECT(shell->dock_window), "ultimate-dock-shell", shell);

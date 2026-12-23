@@ -20,4 +20,11 @@ void     start_menu_popup_quick_menu(GtkWidget *anchor, GdkEventButton *ev);
 
 void     start_menu_clear_usage_history(void);
 
+/* App Grid or Launchpad: is it the chosen menu, and is it open (not on its way out)? */
+gboolean start_menu_is_launcher(UltimateShell *shell);
+gboolean start_menu_launcher_open(UltimateShell *shell);
+/* A menu of the dock or the panel is about to open: an open launcher waits for it. Choosing
+   something then closes the launcher, dismissing the menu does not. */
+void     start_menu_hold_for_menu(GtkWidget *menu);
+
 #endif
