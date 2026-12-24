@@ -103,7 +103,7 @@ typedef enum {
     DOCK_HIDE_NEVER       = 0,
     DOCK_HIDE_INTELLIGENT = 1,
     DOCK_HIDE_ALWAYS      = 2,
-    DOCK_HIDE_GRID        = 3     /* out of sight, except in the full-screen launchers (vanilla GNOME) */
+    DOCK_HIDE_GRID        = 3     /* out of sight, except in the App Grid (vanilla GNOME) */
 } DockAutohideMode;
 
 typedef enum {
@@ -234,7 +234,7 @@ typedef struct {
     gboolean               start_whisker_grid;       /* Whisker: show apps as icons */
     gboolean               win10_show_tiles;         /* Windows 10 menu: pinned tiles pane */
     gboolean               start_show_user_header;
-    gboolean               start_launcher_bar;       /* user and power buttons in Launchpad / App Grid */
+    gint                   start_launcher_buttons;   /* user and power buttons in Launchpad / App Grid: 0 = as the layout needs, 1 = show, 2 = hide */
     gboolean               start_show_lock;
     gboolean               start_show_logout;
     gboolean               start_show_restart;
@@ -438,6 +438,8 @@ gboolean    shell_dock_claims            (UltimateShell *shell, const gchar *id)
 
 gboolean shell_layout_model_is_empty (UltimateShell *shell);
 gboolean shell_slot_is_placed        (UltimateShell *shell, const gchar *id);
+gboolean     shell_os_is_like        (const gchar *id);   /* "debian", "ubuntu", "fedora"… */
+const gchar *shell_appmenu_help      (void);   /* how to get the app-menu helper on this system */
 
 GtkWidget *shell_create_popup_window(GtkWidget *toggle_btn, gint width, gint height, gboolean resizable);
 void shell_toggle_popup_window(GtkToggleButton *btn, GtkWidget *popup_win);

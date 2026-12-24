@@ -700,7 +700,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_whisker_grid", shell->start_whisker_grid);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/win10_show_tiles", shell->win10_show_tiles);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_user_header", shell->start_show_user_header);
-    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_launcher_bar", shell->start_launcher_bar);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/start_launcher_buttons", shell->start_launcher_buttons);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_lock", shell->start_show_lock);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_logout", shell->start_show_logout);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_restart", shell->start_show_restart);
@@ -971,7 +971,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->start_whisker_grid = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_whisker_grid", FALSE) : FALSE;
     shell->win10_show_tiles = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/win10_show_tiles", TRUE) : TRUE;
     shell->start_show_user_header = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_user_header", TRUE) : TRUE;
-    shell->start_launcher_bar = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_launcher_bar", TRUE) : TRUE;
+    shell->start_launcher_buttons = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_launcher_buttons", 0), 0, 2) : 0;
     shell->start_show_lock = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_lock", TRUE) : TRUE;
     shell->start_show_logout = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_logout", TRUE) : TRUE;
     shell->start_show_restart = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_restart", TRUE) : TRUE;
@@ -1724,16 +1724,34 @@ static gboolean appmenu_module_installed(void) {
     return FALSE;
 }
 
+/* What to do about the missing helper on this system. Asks os-release and not which tools are
+   there: Fedora has an "apt" package too. */
+gboolean shell_os_is_like(const gchar *id) {
+    gchar *a = g_get_os_info(G_OS_INFO_KEY_ID), *b = g_get_os_info("ID_LIKE");
+    gchar *all = g_strdup_printf(" %s %s ", a ? a : "", b ? b : ""), *want = g_strdup_printf(" %s ", id);
+    const gboolean yes = strstr(all, want) != NULL;
+    g_free(a); g_free(b); g_free(all); g_free(want);
+    return yes;
+}
+const gchar *shell_appmenu_help(void) {
+    if (shell_os_is_like("debian") || shell_os_is_like("ubuntu"))
+        return _("Install it, then log out and back in:\nsudo apt install appmenu-gtk3-module appmenu-gtk2-module");
+    if (shell_os_is_like("fedora"))
+        return _("Fedora has no package for it, so these apps keep their menus in their own window.");
+    return _("Install your system's appmenu-gtk-module package, then log out and back in.");
+}
+
 static void notify_appmenu_missing_once(void) {
     static gboolean shown = FALSE;
-    if (shown) return;
+    if (shown || shell_os_is_like("fedora")) return;      /* nothing the user could do about it there */
     shown = TRUE;
+    gchar *text = g_strconcat("GTK apps (Thunar, Mousepad, GIMP…) need the app-menu helper to show their menus in the top bar. ",
+                              shell_appmenu_help(), NULL);
     gchar *argv[] = { "notify-send", "-a", _("Ultimate Shell"), "-i", "dialog-information",
-        "Global menus for GTK apps",
-        "Install the app-menu helper so GTK apps (Thunar, Mousepad, GIMP…) show their menus in the top bar:\n"
-        "sudo apt install appmenu-gtk3-module appmenu-gtk2-module\nThen log out and back in.", NULL };
+        "Global menus for GTK apps", text, NULL };
     g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
                   NULL, NULL, NULL, NULL);
+    g_free(text);
 }
 
 /* Firefox / Thunderbird (and forks) have their own switch for the global menu:
@@ -2277,6 +2295,7 @@ gboolean shell_dock_claims(UltimateShell *shell, const gchar *id) {
 
 static gboolean shell_panel_claims(UltimateShell *shell, const gchar *id) {
     if (shell == NULL || id == NULL) return FALSE;
+    if (!shell_slot_enabled(shell, id)) return FALSE;      /* switched off: the list only remembers its spot */
     const ShellArrangement arr = shell_arrangement(shell);
     for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
         const gchar *str = shell->layout_slots[arr][sec];
@@ -2396,6 +2415,7 @@ static void ssui_sync_visibility(UltimateShell *shell, ShellArrangement arr) {
     }
     shell_sync_global_menu_owner(shell);
     windowck_apply_settings(shell);
+    start_menu_launcher_bar_sync(shell);
 }
 
 /* Place the built-ins from the model. Anything the model does not name is
@@ -3687,6 +3707,11 @@ static void after_start_opt(gpointer p) {
     save_settings_to_xfconf(p);
 }
 static void after_start_opt_refill(gpointer p) { after_start_opt(p); start_cards_refill(p); }
+static gboolean g_pick_launcher_bar;
+static void after_launcher_bar(gpointer p) {      /* from here on the user's own choice, whatever the layout */
+    ((UltimateShell *)p)->start_launcher_buttons = g_pick_launcher_bar ? 1 : 2;
+    after_start_opt_refill(p);
+}
 static void after_start_weight(gpointer p)     { shell_apply_theme(p); after_start_opt(p); }
 static void after_start_btn(gpointer p) {
     start_menu_update_button_appearance(p);
@@ -3874,10 +3899,12 @@ static void start_cards_fill(UltimateShell *shell) {
         }
     }
     c = sc_card(page, _("User and power, in every menu"));
-    if (pad || agrid)
+    if (pad || agrid) {
+        g_pick_launcher_bar = start_menu_launcher_bar_shown(shell);
         sc_switch(c, _("User and power buttons"), _("At the bottom of Launchpad and App Grid"),
-                  &shell->start_launcher_bar, after_start_opt_refill, shell);
-    if (!(pad || agrid) || shell->start_launcher_bar) {
+                  &g_pick_launcher_bar, after_launcher_bar, shell);
+    }
+    if (!(pad || agrid) || start_menu_launcher_bar_shown(shell)) {
         sc_switch(c, _("User picture"), NULL, &shell->start_show_user_header, after_start_opt, shell);
         if (list || modern || cats || pad || agrid) {        /* Classic and Tiles have a fixed power button */
             sc_switch(c, _("Lock button"),      NULL, &shell->start_show_lock,     after_start_opt, shell);
@@ -4917,6 +4944,15 @@ static void set_dock_shadow(gboolean on) {
         xfconf_channel_set_bool(wm, "/general/show_dock_shadow", on);
 }
 
+/* back to the panel's normal (theme) background */
+static void restore_panel_frame(UltimateShell *shell) {
+    if (!shell->channel) return;
+    set_dock_shadow(TRUE);
+    const gchar *panels[] = { "/panels/panel-1/background-style", "/panels/panel-0/background-style" };
+    for (gsize i = 0; i < G_N_ELEMENTS(panels); i++)
+        if (xfconf_channel_has_property(shell->channel, panels[i])) xfconf_channel_set_uint(shell->channel, panels[i], 0);
+}
+
 static void win_panel_update_defloat(UltimateShell *shell) {
     if (!shell || !shell->tracker || !shell->tracker->screen) return;
     gboolean want = FALSE;
@@ -5442,6 +5478,11 @@ static void after_dock(gpointer p) {
     save_settings_to_xfconf(p);
 }
 static void after_dock_refill(gpointer p) { after_dock(p); dock_pages_rebuild_later(p); }
+static gint g_pick_dock_hide;
+static void after_dock_hide(gpointer p) {
+    ((UltimateShell *)p)->dock_autohide = (DockAutohideMode) g_pick_dock_hide;
+    after_dock_refill(p);
+}
 static void after_dock_draw(gpointer p) {                     /* nothing to lay out again */
     UltimateShell *shell = p;
     if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
@@ -5611,18 +5652,18 @@ static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
         sc_slider(c, _("Gap to the edge"), NULL, 0, 64, 1, "px", &shell->dock_edge_dist, after_dock, shell);
 
     c = sc_card(page, _("Hiding"));
-    const gchar *hide[] = { _("Never"), _("When covered"), _("Always"), _("Only in App Grid"), NULL };
+    const gboolean grid = shell->gnome_style;                 /* GNOME's own way, so only in its layout */
+    const gchar *hide[] = { _("Never"), _("When covered"), _("Always"), grid ? _("Only in App Grid") : NULL, NULL };
     const gchar *hide_h[] = { _("Windows leave room for it"), _("Slides away when a window reaches it"),
                               _("Shows when the pointer touches the edge"),
-                              !start_menu_is_launcher(shell)
-                                  ? _("Needs App Grid or Launchpad as the start menu; until then it shows at the edge")
-                              : !shell->super_key_start
-                                  ? _("Also shows at the edge, as the Super key does not open the menu")
-                              : shell->start_style == START_STYLE_FULLSCREEN
-                                  ? _("Hidden on the desktop; press Super for Launchpad and the dock")
-                                  : _("Hidden on the desktop; press Super for the App Grid and the dock") };
-    sc_choice(c, _("Hide the dock"), hide_h[CLAMP((gint)shell->dock_autohide, 0, 3)], hide, NULL,
-              (gint *)&shell->dock_autohide, after_dock_refill, shell);
+                              !dock_can_hide_for_grid(shell)
+                                  ? _("Needs App Grid as the start menu; until then it hides when covered")
+                              : shell->super_key_start
+                                  ? _("Hidden on the desktop; press Super for the App Grid and the dock")
+                                  : _("Also shows at the edge, as the Super key does not open the menu") };
+    g_pick_dock_hide = grid ? shell->dock_autohide : dock_hide_mode(shell);
+    sc_choice(c, _("Hide the dock"), hide_h[CLAMP(g_pick_dock_hide, 0, 3)], hide, NULL,
+              &g_pick_dock_hide, after_dock_hide, shell);
     if (shell->dock_autohide == DOCK_HIDE_ALWAYS)
         sc_slider(c, _("Hide after"), _("Sooner when a window covers it"), 1, 60, 1, "s",
                   &shell->dock_hide_delay_sec, after_dock_save, shell);
@@ -6557,12 +6598,36 @@ static void ssui_refresh_lists(UltimateShell *shell) {
 
 /* A panel item ticked for the dock joins the last section, the same way a
    panel item joins a panel's; unticking takes it out of whichever it is in. */
+/* The dock takes an item the panel only remembers the spot of: one place each */
+static void ssui_panel_forget(UltimateShell *shell, const gchar *id) {
+    const ShellArrangement arr = shell_arrangement(shell);
+    gboolean changed = FALSE;
+    for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++) {
+        const gchar *str = shell->layout_slots[arr][sec];
+        if (str == NULL || str[0] == '\0') continue;
+        GString *keep = g_string_new(NULL);
+        gchar **e = g_strsplit(str, ";", -1);
+        for (gint k = 0; e[k] != NULL; k++) {
+            gchar *eid = ssui_entry_id(e[k], NULL, NULL);
+            if (g_strcmp0(eid, id) == 0) changed = TRUE;
+            else if (e[k][0] != '\0') g_string_append_printf(keep, "%s%s", keep->len ? ";" : "", e[k]);
+            g_free(eid);
+        }
+        g_strfreev(e);
+        g_free(shell->layout_slots[arr][sec]);
+        shell->layout_slots[arr][sec] = g_string_free(keep, FALSE);
+    }
+    if (changed) ssui_store_arr(shell, arr);
+}
 static void on_ssui_dock_slot_toggled(GtkToggleButton *chk, SsUI *ui) {
     if (ui->updating || ui->kind != SS_TARGET_DOCK) return;
     const gchar *id = g_object_get_data(G_OBJECT(chk), "slot-id");
     if (id == NULL) return;
+    const gboolean on = gtk_toggle_button_get_active(chk);
 
-    if (gtk_toggle_button_get_active(chk)) {
+    if (on) {
+        ssui_panel_forget(ui->shell, id);
+        ssui_feature_sync(chk, id, ui->shell);       /* placed but switched off would show nothing */
         GtkWidget *row = ssui_section_row(id, FALSE, 0);
         gtk_list_box_insert(GTK_LIST_BOX(ui->sect[SHELL_SEC_RIGHT]), row, -1);
         gtk_widget_show_all(row);
@@ -6576,6 +6641,7 @@ static void on_ssui_dock_slot_toggled(GtkToggleButton *chk, SsUI *ui) {
         }
     }
     ssui_commit(ui);
+    if (!on) ssui_feature_sync(chk, id, ui->shell);  /* after the commit, which keeps the spot of what is off */
     shell_layout_apply_model(ui->shell);     /* the widget moves with the entry */
     ssui_set_selection(ui, id);
 }
@@ -7768,14 +7834,8 @@ static void after_bar_blur(gpointer p) { bar_blur_changed(p); cards_refill(CP_PA
 static void after_frameless(gpointer p) {
     UltimateShell *shell = p;
     save_settings_to_xfconf(shell);
-    if (shell->ui_panel_frameless) {
-        apply_panel_frame(shell);
-    } else if (shell->channel) {                  /* back to the panel's normal (theme) background */
-        set_dock_shadow(TRUE);
-        const gchar *panels[] = { "/panels/panel-1/background-style", "/panels/panel-0/background-style" };
-        for (gsize i = 0; i < G_N_ELEMENTS(panels); i++)
-            if (xfconf_channel_has_property(shell->channel, panels[i])) xfconf_channel_set_uint(shell->channel, panels[i], 0);
-    }
+    if (shell->ui_panel_frameless) apply_panel_frame(shell);
+    else restore_panel_frame(shell);
     panel_shadow_update(shell);
     cards_refill(CP_PANELGRP, shell);
 }
@@ -7807,6 +7867,16 @@ static void after_panel_pos(gpointer p) {
     shell_apply_appearance_css(shell);
     if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
 }
+/* "Dock when a window is maximized": only a panel that floats or is shorter has something to dock */
+static GtkWidget *g_panel_defloat_row;
+static void panel_defloat_row_sync(UltimateShell *shell) {      /* not a refill: a slider may be held */
+    if (!g_panel_defloat_row) return;
+    const gint pa = (gint)shell_arrangement(shell);
+    gtk_widget_set_no_show_all(g_panel_defloat_row, TRUE);
+    gtk_widget_set_visible(g_panel_defloat_row, shell->win_panel_edge_dist[pa] > 0 ||
+                           shell->win_panel_radius[pa] > 0 || shell->panel_length[pa] < 100);
+}
+static void after_panel_length(gpointer p) { after_panel_size(p); panel_defloat_row_sync(p); }
 static void after_panel_defloat(gpointer p) {
     save_settings_to_xfconf(p);
     win_panel_update_defloat(p);
@@ -7816,7 +7886,9 @@ static void after_panel_edge(gpointer p) {
     after_panel_size(p);
     shell_apply_theme(p);
     panel_gap_update(p);
+    panel_defloat_row_sync(p);
 }
+static void after_panel_radius(gpointer p) { shell_apply_theme(p); save_settings_to_xfconf(p); panel_defloat_row_sync(p); }
 static void after_theme_save(gpointer p) { shell_apply_theme(p); save_settings_to_xfconf(p); }
 static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
     const gint pa = (gint)shell_arrangement(shell);
@@ -7828,14 +7900,17 @@ static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
     }
     sc_slider(c, _("Height"), NULL, mac ? 22 : 32, mac ? 48 : 64, 1, "px",
               mac ? &shell->mac_panel_size : &shell->win_panel_size, after_panel_size, shell);
-    sc_slider(c, _("Length"), _("The panel stays centred"), 10, 100, 1, "%", &shell->panel_length[pa], after_panel_size, shell);
+    sc_slider(c, _("Length"), _("The panel stays centred"), 10, 100, 1, "%", &shell->panel_length[pa], after_panel_length, shell);
     sc_switch(c, _("Grow when full"), _("Longer when its items need more room"), &shell->win_panel_expand[pa], after_panel_size, shell);
 
     c = sc_card(page, _("Floating panel"));
     sc_slider(c, _("Gap to the edge"), NULL, 0, 64, 1, "px", &shell->win_panel_edge_dist[pa], after_panel_edge, shell);
-    sc_slider(c, _("Rounded corners"), NULL, 0, 24, 1, "px", &shell->win_panel_radius[pa], after_theme_save, shell);
-    sc_switch(c, _("Dock when a window is maximized"), _("Full length and flat against the edge until it is not"),
+    sc_slider(c, _("Rounded corners"), NULL, 0, 24, 1, "px", &shell->win_panel_radius[pa], after_panel_radius, shell);
+    GtkWidget *row = sc_switch(c, _("Dock when a window is maximized"), _("Full length and flat against the edge until it is not"),
               &shell->win_panel_defloat_max[pa], after_panel_defloat, shell);
+    gtk_widget_show_all(row);
+    g_set_weak_pointer(&g_panel_defloat_row, row);
+    panel_defloat_row_sync(shell);
 }
 
 /* ---- Taskbar ---- */
@@ -7946,14 +8021,10 @@ static void fill_gmenu(GtkWidget *page, UltimateShell *shell) {
     if (appmenu_module_installed()) {
         sc_row(c, _("Helper installed"), _("Ctrl+Alt+M opens the menu bar. Help ▸ Search Menus… finds any item."), NULL);
     } else {
-        gchar *apt = g_find_program_in_path("apt");
-        GtkWidget *row = sc_row(c, _("Helper not installed"),
-            apt ? _("Thunar, Mousepad and other GTK apps can't show their menus. Install it, then log out and back in:\n"
-                    "sudo apt install appmenu-gtk3-module appmenu-gtk2-module")
-                : _("Thunar, Mousepad and other GTK apps can't show their menus. Install your system's appmenu-gtk-module "
-                    "package, then log out and back in."), NULL);
+        gchar *hint = g_strconcat(_("Thunar, Mousepad and other GTK apps can't show their menus."), " ", shell_appmenu_help(), NULL);
+        GtkWidget *row = sc_row(c, _("Helper not installed"), hint, NULL);
         gtk_label_set_selectable(GTK_LABEL(g_object_get_data(G_OBJECT(row), "sc-hint")), TRUE);
-        g_free(apt);
+        g_free(hint);
     }
 }
 
@@ -8064,6 +8135,8 @@ static void after_bat_always(gpointer p) {
 static void after_qs(gpointer p) {
     save_settings_to_xfconf(p);
     systray_quick_settings_changed(p);
+    start_menu_launcher_bar_sync(p);          /* its power button may be the one that replaces the launcher's */
+    start_cards_refill(p);
     cards_refill(CP_TRAY, p);
 }
 static void after_qs_style(gpointer p) {
@@ -8310,6 +8383,25 @@ static void on_shell_composited_changed(GdkScreen *scr, UltimateShell *shell) {
     if (shell->bar_blur) workspace_view_bar_invalidate();
 }
 
+/* The user removed the plugin (not: the panel quits). A fresh panel lets go of everything it took over
+   - notifications, the tray, the menus, key shortcuts - so the system's own can have it back. The
+   library itself stays loaded until then, see "nodelete" in meson.build, and so do the widgets: window
+   and tray news still arrive until the restart and may not find them destroyed. */
+static void on_plugin_removed(XfcePanelPlugin *plugin, UltimateShell *shell) {
+    if (GTK_IS_WIDGET(shell->dock_window)) gtk_widget_hide(shell->dock_window);   /* no more drawing */
+    if (gtk_widget_get_parent(shell->root_box) == GTK_WIDGET(plugin)) {
+        g_object_ref(shell->root_box);
+        gtk_container_remove(GTK_CONTAINER(plugin), shell->root_box);
+    }
+    /* The user keeps the panel and the apps: a background to see it on, and menus in their windows */
+    if (shell->ui_panel_frameless) restore_panel_frame(shell);
+    if (shell->mode == LAYOUT_MACOS) apply_appmenu_xsettings(xfconf_channel_get("xsettings"), FALSE);
+    /* On a slow start the new panel can find the old one still leaving, and give up. The second call
+       does nothing when a panel is running. */
+    gchar *argv[] = { "/bin/sh", "-c", "xfce4-panel --restart; sleep 4; exec xfce4-panel", NULL };
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, NULL, NULL);
+}
+
 static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
     g_signal_handlers_disconnect_by_func(gdk_screen_get_default(), G_CALLBACK(on_shell_composited_changed), shell);
     if (g_pshadow_idle != 0) {          /* queued with shell as its data: it must not outlive it */
@@ -8509,6 +8601,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     g_signal_connect(plugin, "size-changed", G_CALLBACK(on_size_changed), shell);
     g_signal_connect(plugin, "size-changed", G_CALLBACK(on_plugin_size_changed), shell);
     g_signal_connect(plugin, "free-data", G_CALLBACK(on_plugin_free_data), shell);
+    g_signal_connect(plugin, "removed", G_CALLBACK(on_plugin_removed), shell);
 }
 
 XFCE_PANEL_PLUGIN_REGISTER(ultimate_shell_construct);

@@ -4,6 +4,10 @@
 #include "shell-plugin.h"
 
 void dock_window_init(UltimateShell *shell);
+/* "Only in App Grid" needs the GNOME layout with the App Grid as its start menu */
+gboolean         dock_can_hide_for_grid(UltimateShell *shell);
+/* the hiding in effect: "Only in App Grid" is kept, but acts like "When covered" while it cannot work */
+DockAutohideMode dock_hide_mode(UltimateShell *shell);
 GtkWidget *dock_window_launchpad_btn(void);   /* the dock's start menu (Show Apps) button */
 void dock_window_reposition(UltimateShell *shell);
 void dock_window_apply_settings(UltimateShell *shell);

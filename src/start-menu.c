@@ -2,6 +2,7 @@
 #include "shell-plugin.h"
 void shell_save_layout_and_theme(UltimateShell *shell);
 #include "start-menu.h"
+#include "systray.h"
 #include "workspace-view.h"
 #include "taskbar.h"
 #include "dock-window.h"
@@ -1998,6 +1999,14 @@ static void on_session_cmd(GtkButton *btn, const gchar *cmd) {
 /* =========================================================================
  * Item 9: Confirmation Dialog for Log Out, Restart, and Shut Down
  * ========================================================================= */
+static const gchar *power_command(const gchar *action) {
+    if (g_strcmp0(action, "restart") == 0)  return "xfce4-session-logout --reboot || systemctl reboot";
+    if (g_strcmp0(action, "shutdown") == 0) return "xfce4-session-logout --halt || systemctl poweroff";
+    if (g_strcmp0(action, "suspend") == 0)  /* the session's own way first: it locks the screen when the user asked for that */
+        return "xfce4-session-logout --suspend || systemctl suspend";
+    return "xfce4-session-logout --logout";
+}
+
 static void on_confirm_power_action(GtkButton *btn, const gchar *action_type) {
     if (g_start_ui) {
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g_start_ui->btn), FALSE);
@@ -2006,23 +2015,20 @@ static void on_confirm_power_action(GtkButton *btn, const gchar *action_type) {
     const gchar *title = "Session Confirmation";
     const gchar *msg   = "Are you sure you want to continue?";
     const gchar *ok_lbl = "_Confirm";
-    const gchar *cmd   = "xfce4-session-logout";
+    const gchar *cmd   = power_command(action_type);
 
     if (g_strcmp0(action_type, "logout") == 0) {
         title  = "Confirm Log Out";
         msg    = "Are you sure you want to log out of your current XFCE session?";
         ok_lbl = "_Log Out";
-        cmd    = "xfce4-session-logout --logout";
     } else if (g_strcmp0(action_type, "restart") == 0) {
         title  = "Confirm Restart";
         msg    = "Are you sure you want to restart your computer now?";
         ok_lbl = "_Restart";
-        cmd    = "xfce4-session-logout --reboot || systemctl reboot";
     } else if (g_strcmp0(action_type, "shutdown") == 0) {
         title  = "Confirm Shut Down";
         msg    = "Are you sure you want to shut down your computer now?";
         ok_lbl = "_Shut Down";
-        cmd    = "xfce4-session-logout --halt || systemctl poweroff";
     }
 
     GtkWidget *dlg = gtk_message_dialog_new(
@@ -3790,6 +3796,12 @@ static void on_win10_power_clicked(GtkButton *b, StartMenuUI *ui) {
     gtk_menu_popup_at_widget(GTK_MENU(menu), GTK_WIDGET(b), GDK_GRAVITY_NORTH_EAST, GDK_GRAVITY_SOUTH_WEST, NULL);
 }
 
+void start_menu_power_action(const gchar *action) {
+    if (g_strcmp0(action, "switch") == 0) { on_win10_power_item(NULL, action); return; }
+    gchar *argv[] = { "/bin/sh", "-c", (gchar *)power_command(action), NULL };
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+}
+
 /* Classic (Windows 7): [ Shut down ][ ▸ ] - the arrow opens the other session actions */
 static void on_classic_power_more(GtkButton *b, StartMenuUI *ui) {
     g_object_set_data(G_OBJECT(ui->popup_win), "context-menu-open", GINT_TO_POINTER(1));
@@ -4365,6 +4377,7 @@ static void on_start_popup_show(GtkWidget *win, StartMenuUI *ui) {
     if (ui && sm_style_fullscreen(ui->shell)) gnome_play_intro(ui);    /* Launchpad + GNOME: icons grow in */
 }
 
+static gboolean g_launcher_bar_built = TRUE;     /* the open launcher has the user and power buttons */
 void start_menu_rebuild_style(UltimateShell *shell) {
     if (!g_start_ui) return;
     StartMenuUI *ui = g_start_ui;
@@ -4577,11 +4590,12 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         g_signal_connect(ui->fs_dots_da, "scroll-event", G_CALLBACK(on_fs_deck_scroll), ui);
 
         GtkWidget *bottom_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        if (show_user && shell->start_launcher_bar) {
+        const gboolean user_power = g_launcher_bar_built = start_menu_launcher_bar_shown(shell);
+        if (show_user && user_power) {
             gtk_box_pack_start(GTK_BOX(bottom_bar), create_user_avatar_chip(34), FALSE, FALSE, 4);
         }
         gtk_box_set_center_widget(GTK_BOX(bottom_bar), ui->fs_dots_da);
-        if (shell->start_launcher_bar)
+        if (user_power)
             gtk_box_pack_end(GTK_BOX(bottom_bar), create_action_buttons_box(ui, FALSE), FALSE, FALSE, 0);
 
         if (search_top) {
@@ -4616,7 +4630,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         if (!search_top) {
             gtk_box_pack_start(GTK_BOX(ui->root_container), search_center_box, FALSE, FALSE, 0);
         }
-        if (shell->start_launcher_bar)
+        if (user_power)
             gtk_box_pack_start(GTK_BOX(ui->root_container), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
         gtk_box_pack_start(GTK_BOX(ui->root_container), bottom_bar, FALSE, FALSE, 0);
 
@@ -5750,6 +5764,20 @@ static void on_dock_popup_size_allocate(GtkWidget *popup_win, GdkRectangle *allo
    button opens - from the Start button in Windows mode, from the dock's Show Apps / Launchpad
    button in macOS and GNOME mode (the top-bar button there is the Apple menu / absent) */
 gboolean start_menu_is_launcher(UltimateShell *shell) { return shell && sm_style_fullscreen(shell); }
+/* Like the originals, macOS and GNOME have no such row - as long as the panel really offers another
+   way out: the logo menu at its start, or the power button in Quick Settings. In the Windows layout the launcher
+   is the Start menu, so it keeps them. The user's own choice always wins. */
+gboolean start_menu_launcher_bar_shown(UltimateShell *shell) {
+    if (!shell) return TRUE;
+    if (shell->start_launcher_buttons) return shell->start_launcher_buttons == 1;
+    if (shell->mode != LAYOUT_MACOS) return TRUE;
+    if (!shell->layout_model || shell_slot_is_placed(shell, "start")) return FALSE;
+    return !(shell_slot_is_placed(shell, "systray") && systray_has_power_button(shell));
+}
+void start_menu_launcher_bar_sync(UltimateShell *shell) {
+    if (!g_start_ui || !start_menu_is_launcher(shell)) return;
+    if (start_menu_launcher_bar_shown(shell) != g_launcher_bar_built) start_menu_rebuild_style(shell);
+}
 gboolean start_menu_launcher_open(UltimateShell *shell) {
     return start_menu_is_launcher(shell) && g_start_ui && g_start_ui->popup_win && shell_popup_is_open(g_start_ui->popup_win);
 }

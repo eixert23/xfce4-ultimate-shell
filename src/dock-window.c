@@ -58,6 +58,28 @@ gint dock_window_shelf_extent(UltimateShell *shell) {
     return get_plank_shelf_thickness(shell) + shell_dock_edge_gap(shell);
 }
 
+/* The dock's window reaches through the edge gap to the edge of the screen: sliding in and out the
+   shelf crosses the gap, and a window that ended above it cut the shelf off there. The strip is
+   see-through and takes no clicks. Its content sits in dock_inner_box, which keeps the gap as margin
+   but may draw over it. */
+static void dock_apply_gap(UltimateShell *shell) {
+    const gint gap = shell_dock_edge_gap(shell);
+    GtkWidget *b = shell->dock_inner_box;
+    const gint l = shell->dock_pos == DOCK_POS_LEFT  ? gap : 0;
+    const gint r = shell->dock_pos == DOCK_POS_RIGHT ? gap : 0;
+    const gint m = (l || r || shell->dock_pos != DOCK_POS_BOTTOM) ? 0 : gap;
+    if (gtk_widget_get_margin_start(b) != l || gtk_widget_get_margin_end(b) != r || gtk_widget_get_margin_bottom(b) != m)
+        g_object_set(b, "margin-start", l, "margin-end", r, "margin-bottom", m, NULL);
+}
+static void on_dock_inner_allocate(GtkWidget *w, GdkRectangle *a, UltimateShell *shell) {
+    const gint gap = shell_dock_edge_gap(shell);
+    GtkAllocation c = *a;
+    if (shell->dock_pos == DOCK_POS_LEFT)       { c.x -= gap; c.width += gap; }
+    else if (shell->dock_pos == DOCK_POS_RIGHT) c.width += gap;
+    else                                        c.height += gap;
+    gtk_widget_set_clip(w, &c);
+}
+
 static gint get_plank_shelf_thickness(UltimateShell *shell) {
     gint base_icon = CLAMP(shell->dock_icon_size, 24, 64);
     gint pad_v     = CLAMP(shell->dock_pad_v, 0, 24);
@@ -1259,14 +1281,15 @@ static gboolean dock_hit_rect(UltimateShell *shell, gboolean with_zoom_room, cai
         }
     }
     if (along_hi <= along_lo) along_hi = MIN(along_max, along_lo + 24);
+    const gint gap = shell_dock_edge_gap(shell);           /* the window's strip at the edge is not the dock */
     if (vert) {
-        rect->width = MIN(ww, band);
-        rect->x = (shell->dock_pos == DOCK_POS_RIGHT) ? MAX(0, ww - rect->width) : 0;
+        rect->width = MAX(1, MIN(ww - gap, band));
+        rect->x = (shell->dock_pos == DOCK_POS_RIGHT) ? MAX(0, ww - gap - rect->width) : gap;
         rect->y = along_lo;
         rect->height = MAX(1, along_hi - along_lo);
     } else {
-        rect->height = MIN(wh, band);
-        rect->y = MAX(0, wh - rect->height);
+        rect->height = MAX(1, MIN(wh - gap, band));
+        rect->y = MAX(0, wh - gap - rect->height);
         rect->x = along_lo;
         rect->width = MAX(1, along_hi - along_lo);
     }
@@ -1298,10 +1321,11 @@ static void update_dock_input_shape(UltimateShell *shell) {
 
     cairo_rectangle_int_t rect;
     if (zoomed) {
-        rect.x = 0;
+        const gint gap = shell_dock_edge_gap(shell);
+        rect.x = shell->dock_pos == DOCK_POS_LEFT ? gap : 0;
         rect.y = 0;
-        rect.width = ww;
-        rect.height = wh;
+        rect.width  = MAX(1, shell->dock_pos == DOCK_POS_BOTTOM ? ww : ww - gap);
+        rect.height = MAX(1, shell->dock_pos == DOCK_POS_BOTTOM ? wh - gap : wh);
     } else if (!dock_hit_rect(shell, FALSE, &rect)) {
         return;
     }
@@ -1325,7 +1349,8 @@ void dock_window_reposition(UltimateShell *shell) {
     gdk_monitor_get_geometry(monitor, &geom);
 
     gint buf_thick = get_plank_buffer_thickness(shell);
-    gint edge_px   = shell_dock_edge_gap(shell);
+    gint win_thick = buf_thick + shell_dock_edge_gap(shell);   /* with the strip up to the edge */
+    dock_apply_gap(shell);
     gboolean vert_full = shell->dock_full_width && shell->dock_pos != DOCK_POS_BOTTOM;
     /* full height: from under the top bar to the bottom of the screen */
     GdkRectangle wa = geom;
@@ -1362,16 +1387,16 @@ void dock_window_reposition(UltimateShell *shell) {
         /* pin the thickness: the window cannot be resized, so an over-wide box
            would otherwise decide its width - and on the right edge that width
            is what pushes the dock off the screen */
-        gtk_widget_set_size_request(shell->dock_window, buf_thick, vert_full ? full_h : -1);
+        gtk_widget_set_size_request(shell->dock_window, win_thick, vert_full ? full_h : -1);
         if (vert_full) {
-            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, full_h);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), win_thick, full_h);
         } else {
             GtkRequisition nat;
             gtk_widget_get_preferred_size(shell->dock_window, NULL, &nat);
             req.height = MAX(buf_thick, nat.height);
-            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, req.height);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), win_thick, req.height);
         }
-        x = geom.x + edge_px;
+        x = geom.x;
         y = vert_full ? full_top : geom.y + (geom.height - req.height) / 2;
     } else if (shell->dock_pos == DOCK_POS_RIGHT) {
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->dock_inner_box), GTK_ORIENTATION_VERTICAL);
@@ -1380,30 +1405,30 @@ void dock_window_reposition(UltimateShell *shell) {
         /* pin the thickness: the window cannot be resized, so an over-wide box
            would otherwise decide its width - and on the right edge that width
            is what pushes the dock off the screen */
-        gtk_widget_set_size_request(shell->dock_window, buf_thick, vert_full ? full_h : -1);
+        gtk_widget_set_size_request(shell->dock_window, win_thick, vert_full ? full_h : -1);
         if (vert_full) {
-            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, full_h);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), win_thick, full_h);
         } else {
             GtkRequisition nat;
             gtk_widget_get_preferred_size(shell->dock_window, NULL, &nat);
             req.height = MAX(buf_thick, nat.height);
-            gtk_window_resize(GTK_WINDOW(shell->dock_window), buf_thick, req.height);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), win_thick, req.height);
         }
-        gint win_w = buf_thick, win_h = 0;
+        gint win_w = win_thick, win_h = 0;
         gtk_window_get_size(GTK_WINDOW(shell->dock_window), &win_w, &win_h);
-        x = geom.x + geom.width - MAX(buf_thick, win_w) - edge_px;
+        x = geom.x + geom.width - MAX(win_thick, win_w);
         y = vert_full ? full_top : geom.y + (geom.height - req.height) / 2;
     } else {
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->dock_inner_box), GTK_ORIENTATION_HORIZONTAL);
         gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->taskbar_box), GTK_ORIENTATION_HORIZONTAL);
         gtk_widget_set_size_request(shell->dock_inner_box, -1, buf_thick);
         if (shell->dock_full_width) {
-            gtk_widget_set_size_request(shell->dock_window, geom.width, buf_thick);
-            gtk_window_resize(GTK_WINDOW(shell->dock_window), geom.width, buf_thick);
+            gtk_widget_set_size_request(shell->dock_window, geom.width, win_thick);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), geom.width, win_thick);
             x = geom.x;
-            y = geom.y + geom.height - buf_thick;
+            y = geom.y + geom.height - win_thick;
         } else {
-            gtk_widget_set_size_request(shell->dock_window, -1, buf_thick);
+            gtk_widget_set_size_request(shell->dock_window, -1, win_thick);
             /* A size request alone does not shrink a window that has been wider -
                after full width, or with more apps open - and the leftover width is
                what the section gaps spread, pushing the icons off centre. Resize it
@@ -1411,9 +1436,9 @@ void dock_window_reposition(UltimateShell *shell) {
             GtkRequisition nat;
             gtk_widget_get_preferred_size(shell->dock_window, NULL, &nat);
             gint dw = MAX(120, nat.width);
-            gtk_window_resize(GTK_WINDOW(shell->dock_window), dw, buf_thick);
+            gtk_window_resize(GTK_WINDOW(shell->dock_window), dw, win_thick);
             x = geom.x + (geom.width - dw) / 2;
-            y = geom.y + geom.height - buf_thick - edge_px;
+            y = geom.y + geom.height - win_thick;
         }
     }
 
@@ -1633,6 +1658,14 @@ static gboolean is_any_shell_popup_open(UltimateShell *shell, gboolean *out_fs_l
     return popup_open;
 }
 
+gboolean dock_can_hide_for_grid(UltimateShell *shell) {
+    return shell->mode == LAYOUT_MACOS && shell->gnome_style && shell->start_style == START_STYLE_GNOME;
+}
+DockAutohideMode dock_hide_mode(UltimateShell *shell) {
+    if (shell->dock_autohide == DOCK_HIDE_GRID && !dock_can_hide_for_grid(shell)) return DOCK_HIDE_INTELLIGENT;
+    return shell->dock_autohide;
+}
+
 static gboolean dock_autohide_tick(gpointer user_data) {
     UltimateShell *shell = (UltimateShell *)user_data;
     if (shell->mode != LAYOUT_MACOS || !shell->dock_window) return G_SOURCE_CONTINUE;
@@ -1677,7 +1710,8 @@ static gboolean dock_autohide_tick(gpointer user_data) {
         dock_window_reposition(shell);
     }
 
-    if (shell->dock_autohide == DOCK_HIDE_NEVER) {
+    const DockAutohideMode hide_mode = dock_hide_mode(shell);
+    if (hide_mode == DOCK_HIDE_NEVER) {
         g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
         g_dock_hide_deadline_us = 0;
         if (g_dock_should_hide || g_dock_hide_progress > 0.0) {
@@ -1717,7 +1751,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     gboolean fs_launchpad_open = FALSE;
     gboolean popup_open = is_any_shell_popup_open(shell, &fs_launchpad_open);
     gboolean want_hide = FALSE;
-    const gboolean grid_only = shell->dock_autohide == DOCK_HIDE_GRID;
+    const gboolean grid_only = hide_mode == DOCK_HIDE_GRID;
     const gboolean grid_open = grid_only && start_menu_launcher_open(shell);
     /* over the open launcher there is only the wallpaper behind the dock, never a window */
     gboolean window_overlaps_dock = fs_launchpad_open && !grid_only;
@@ -1776,14 +1810,14 @@ static gboolean dock_autohide_tick(gpointer user_data) {
         gtk_widget_queue_draw(shell->dock_window);
     }
 
-    if (shell->dock_autohide == DOCK_HIDE_ALWAYS) {
+    if (hide_mode == DOCK_HIDE_ALWAYS) {
         want_hide = !(near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
-    } else if (shell->dock_autohide == DOCK_HIDE_INTELLIGENT) {
+    } else if (hide_mode == DOCK_HIDE_INTELLIGENT) {
         want_hide = window_overlaps_dock && !(near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
     } else if (grid_only) {
-        /* The screen edge does nothing, unless that is the only way left to reach the dock: another
-           kind of start menu is chosen, or the Super key does not open it. */
-        const gboolean edge_too = !start_menu_is_launcher(shell) || !shell->super_key_start;
+        /* The screen edge does nothing, unless that is the only way left to reach the dock: the
+           Super key does not open the App Grid. */
+        const gboolean edge_too = !shell->super_key_start;
         const gboolean in_use   = !g_dock_should_hide && popup_open;                /* one of its own menus */
         want_hide = !(grid_open || in_use || (edge_too && (near_edge || cursor_in_shelf || g_dock_hovered)));
     }
@@ -1799,7 +1833,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
         if (!g_dock_should_hide) {
             /* Use the snappy 380ms Intel-Hide delay whenever a window or Launchpad is maximized/overlapping,
                even when the dock is set to Auto-Hide (DOCK_HIDE_ALWAYS)! */
-            gint64 delay_ms = (shell->dock_autohide == DOCK_HIDE_ALWAYS && !window_overlaps_dock)
+            gint64 delay_ms = (hide_mode == DOCK_HIDE_ALWAYS && !window_overlaps_dock)
                 ? (CLAMP(shell->dock_hide_delay_sec > 0 ? shell->dock_hide_delay_sec : 10, 1, 60) * 1000LL)
                 : (grid_only && fs_launchpad_open) ? 0LL              /* leaves together with the launcher */
                 : 380LL;
@@ -2001,7 +2035,7 @@ static void on_dock_icon_theme_changed(GtkIconTheme *theme, UltimateShell *shell
 }
 
 void dock_window_init(UltimateShell *shell) {
-    if (shell->dock_autohide == DOCK_HIDE_GRID) {          /* not a glimpse of it at login */
+    if (dock_hide_mode(shell) == DOCK_HIDE_GRID) {          /* not a glimpse of it at login */
         g_dock_should_hide = TRUE;
         g_dock_hide_progress = 1.0;
     }
@@ -2028,6 +2062,7 @@ void dock_window_init(UltimateShell *shell) {
     gtk_widget_set_name(shell->dock_inner_box, "ultimate-dock-box");
     gtk_widget_set_app_paintable(shell->dock_inner_box, TRUE);
     g_signal_connect(shell->dock_inner_box, "draw", G_CALLBACK(on_draw_dock_shelf_bg), shell);
+    g_signal_connect(shell->dock_inner_box, "size-allocate", G_CALLBACK(on_dock_inner_allocate), shell);
     gtk_container_add(GTK_CONTAINER(shell->dock_window), shell->dock_inner_box);
 
     g_dock_launchpad_btn = gtk_button_new();

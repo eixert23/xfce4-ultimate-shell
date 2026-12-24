@@ -8,6 +8,7 @@
 #include "settings-cards.h"
 #include "systray.h"
 #include "notifications.h"
+#include "start-menu.h"
 #include <gtk/gtkx.h>
 #include <gdk/gdkx.h>
 #include <X11/Xlib.h>
@@ -1109,12 +1110,12 @@ static GList *parse_pulse_port_choices(const gchar *pactl_cmd, const gchar *bloc
     gchar **blocks = g_strsplit(out, block_prefix, -1);
     gint valid_devs = 0;
 
-    for (int i = 1; blocks && blocks[i]; i++) {
+    for (int i = 1; blocks && blocks[0] && blocks[i]; i++) {
         if (is_source && is_monitor_source_block(blocks[i])) continue;
         valid_devs++;
     }
 
-    for (int i = 1; blocks && blocks[i]; i++) {
+    for (int i = 1; blocks && blocks[0] && blocks[i]; i++) {
         if (is_source && is_monitor_source_block(blocks[i])) continue;
 
         gchar *dev_name = NULL;
@@ -3007,7 +3008,7 @@ static void on_pa_refresh_done(GObject *src, GAsyncResult *res, gpointer user_da
         gint recs = 0;
         GString *names = g_string_new("");
         gchar **blocks = g_strsplit(s_rec, "Source Output #", -1);
-        for (gint i = 1; blocks && blocks[i]; i++) {
+        for (gint i = 1; blocks && blocks[0] && blocks[i]; i++) {
             gchar *nm = NULL; gboolean peak = FALSE;
             gchar **lines = g_strsplit(blocks[i], "\n", -1);
             for (gint l = 0; lines && lines[l]; l++) {
@@ -3317,7 +3318,7 @@ static GList *pa_parse_apps(const gchar *txt) {
     GList *apps = NULL;
     if (!txt || !txt[0]) return NULL;
     gchar **blocks = g_strsplit(txt, "Sink Input #", -1);
-    for (gint i = 1; blocks && blocks[i]; i++) {
+    for (gint i = 1; blocks && blocks[0] && blocks[i]; i++) {
         PaAppInfo *a = g_new0(PaAppInfo, 1);
         a->vol = 100;
         a->id = g_strdup_printf("%d", atoi(blocks[i]));
@@ -5420,6 +5421,7 @@ typedef struct {
     gint       style;                               /* 0 = Windows 11 look, 1 = macOS look, 2 = GNOME look */
     GtkWidget *pm_cell, *pm_lbl;                    /* GNOME look: the Power Mode pill and its subtitle */
     GtkWidget *bat_btn, *bat_icon, *bat_lbl;
+    GtkWidget *pow_armed; guint pow_timer; gint64 pow_armed_at;   /* GNOME look, Power Off page: the button waiting for its second click */
     GtkWidget *sound_slot, *mixer_slot, *net_slot, *bt_slot, *bat_slot;
     GtkWidget *net_content, *bt_content, *bat_content;
     GtkWidget *players_home; gint players_pos;      /* where the players card lives in the sound popup */
@@ -5437,8 +5439,10 @@ static gint qs_eff_style(UltimateShell *sh) {
     if (sh->tray_qs_style == 1) return 0;
     if (sh->tray_qs_style == 2) return 1;
     if (sh->tray_qs_style == 3) return 2;
-    return sh->mode == LAYOUT_MACOS ? 1 : 0;
+    return sh->mode == LAYOUT_MACOS ? (sh->gnome_style ? 2 : 1) : 0;
 }
+
+gboolean systray_has_power_button(UltimateShell *shell) { return shell && shell->tray_quick_settings && qs_eff_style(shell) == 2; }
 
 static void qs_css(void) {
     static GtkCssProvider *css = NULL;
@@ -5483,7 +5487,12 @@ static void qs_css(void) {
         ".qs-gsub { font-size: smaller; }"
         ".qs-ghead button { background-color: alpha(@theme_bg_color, 0.85); background-image: none; border: 1px solid alpha(@theme_fg_color, 0.10); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); border-radius: 99px; min-width: 34px; min-height: 34px; padding: 0; }"
         ".qs-ghead button:hover { background-color: @theme_bg_color; }"
-        ".qs-ghead button.qs-gbat { padding: 0 14px; }", -1, NULL);
+        ".qs-ghead button.qs-gbat { padding: 0 14px; }"
+        /* the Power Off page: a plain list, its text below the page title */
+        ".qs-glist button { background: transparent; background-image: none; border: none; box-shadow: none; border-radius: 8px; padding: 7px 12px 7px 41px; min-height: 0; }"
+        ".qs-glist button:hover { background-color: alpha(@theme_fg_color, 0.10); }"
+        ".qs-glist button.qs-on { background-color: @theme_selected_bg_color; }"
+        ".qs-glist button.qs-on label { color: @theme_selected_fg_color; }", -1, NULL);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css),
                                               GTK_STYLE_PROVIDER_PRIORITY_USER + 120);
 }
@@ -5937,8 +5946,10 @@ static void on_qs_power_more(GtkButton *b, QuickSettings *q) {
     pwr_sync_brightness_slider(q->tray);
     qs_show_page(q, "power");
 }
+static void qs_power_disarm(QuickSettings *q);
 static void on_qs_back(GtkButton *b, QuickSettings *q) {
     bt_scan_stop(q->tray);
+    qs_power_disarm(q);
     gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "main");
     gtk_widget_set_size_request(q->stack, -1, -1);
     qs_sync(q);
@@ -5951,6 +5962,69 @@ static void on_tray_shot_clicked(GtkButton *b, SystrayWidget *tray) {
 }
 
 static void on_qs_screenshot(GtkButton *b, QuickSettings *q) { shell_popup_hide(q->win); g_spawn_command_line_async("xfce4-screenshooter", NULL); }
+/* ---- GNOME look: the Power Off page. What ends the session is confirmed on its own button:
+   the first click asks, a second one within a few seconds does it. ---- */
+static void qs_power_disarm(QuickSettings *q) {
+    if (q->pow_timer) { g_source_remove(q->pow_timer); q->pow_timer = 0; }
+    if (!q->pow_armed) return;
+    gtk_label_set_text(GTK_LABEL(g_object_get_data(G_OBJECT(q->pow_armed), "label")),
+                       g_object_get_data(G_OBJECT(q->pow_armed), "name"));
+    gtk_style_context_remove_class(gtk_widget_get_style_context(q->pow_armed), "qs-on");
+    q->pow_armed = NULL;
+}
+static gboolean qs_power_disarm_later(gpointer data) {
+    QuickSettings *q = data;
+    q->pow_timer = 0;
+    qs_power_disarm(q);
+    return G_SOURCE_REMOVE;
+}
+static void on_qs_power_item(GtkButton *b, QuickSettings *q) {
+    const gchar *ask = g_object_get_data(G_OBJECT(b), "ask");
+    if (ask && q->pow_armed != GTK_WIDGET(b)) {
+        qs_power_disarm(q);
+        q->pow_armed = GTK_WIDGET(b);
+        gtk_label_set_text(GTK_LABEL(g_object_get_data(G_OBJECT(b), "label")), ask);
+        gtk_style_context_add_class(gtk_widget_get_style_context(GTK_WIDGET(b)), "qs-on");
+        q->pow_armed_at = g_get_monotonic_time();
+        q->pow_timer = g_timeout_add_seconds(4, qs_power_disarm_later, q);
+        return;
+    }
+    if (ask && g_get_monotonic_time() - q->pow_armed_at < 400000) return;   /* a double click is not a "yes" */
+    qs_power_disarm(q);
+    shell_popup_hide(q->win);
+    start_menu_power_action(g_object_get_data(G_OBJECT(b), "action"));
+}
+static void on_qs_power(GtkButton *b, QuickSettings *q) { qs_show_page(q, "off"); }
+static void qs_power_fill(QuickSettings *q, GtkWidget *box) {
+    gtk_style_context_add_class(gtk_widget_get_style_context(box), "qs-glist");
+    g_object_set(box, "margin-start", 8, "margin-end", 8, "margin-bottom", 8, NULL);
+    gchar *dm = g_find_program_in_path("dm-tool");      /* only LightDM can switch users for us */
+    const struct { const gchar *lbl, *ask, *act; } it[] = {
+        { _("Suspend"),      NULL,                          "suspend"  },
+        { _("Restart…"),     _("Click again to restart"),   "restart"  },
+        { _("Power Off…"),   _("Click again to power off"), "shutdown" },
+        { _("Log Out…"),     _("Click again to log out"),   "logout"   },
+        { _("Switch User…"), NULL,                          dm ? "switch" : NULL } };
+    g_free(dm);
+    for (guint i = 0; i < G_N_ELEMENTS(it); i++) {
+        if (!it[i].act) continue;
+        if (!g_strcmp0(it[i].act, "logout")) {          /* the computer above, the session below */
+            GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+            g_object_set(sep, "margin-top", 6, "margin-bottom", 6, "margin-start", 6, "margin-end", 6, NULL);
+            gtk_box_pack_start(GTK_BOX(box), sep, FALSE, FALSE, 0);
+        }
+        GtkWidget *b = gtk_button_new(), *l = gtk_label_new(it[i].lbl);
+        gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
+        gtk_widget_set_halign(l, GTK_ALIGN_START);
+        gtk_container_add(GTK_CONTAINER(b), l);
+        g_object_set_data(G_OBJECT(b), "label", l);
+        g_object_set_data_full(G_OBJECT(b), "name", g_strdup(it[i].lbl), g_free);
+        g_object_set_data_full(G_OBJECT(b), "ask", g_strdup(it[i].ask), g_free);
+        g_object_set_data(G_OBJECT(b), "action", (gpointer)it[i].act);
+        g_signal_connect(b, "clicked", G_CALLBACK(on_qs_power_item), q);
+        gtk_box_pack_start(GTK_BOX(box), b, FALSE, FALSE, 0);
+    }
+}
 static void on_qs_shell_settings(GtkButton *b, QuickSettings *q) {
     shell_popup_hide(q->win);
     if (q->tray->shell && q->tray->shell->plugin) g_signal_emit_by_name(q->tray->shell->plugin, "configure-plugin");
@@ -5960,6 +6034,7 @@ static void on_qs_unmap(GtkWidget *w, QuickSettings *q) {
        which used to end the scan the moment the user clicked another window. */
     gtk_stack_set_visible_child_name(GTK_STACK(q->stack), "main");
     gtk_widget_set_size_request(q->stack, -1, -1);
+    qs_power_disarm(q);
     if (g_ap && g_ap->pos_timer) { g_source_remove(g_ap->pos_timer); g_ap->pos_timer = 0; }
 }
 
@@ -6222,8 +6297,6 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         g_signal_connect(bmix, "clicked", G_CALLBACK(on_qs_mixer), q);
         gtk_box_pack_start(GTK_BOX(foot), bmix, FALSE, FALSE, 0);
     }
-    gtk_box_pack_end(GTK_BOX(foot), bsys, FALSE, FALSE, 0);
-    gtk_box_pack_end(GTK_BOX(foot), bsh, FALSE, FALSE, 0);
     /* screenshot: only when xfce4-screenshooter is installed */
     GtkWidget *bshot = gtk_button_new_from_icon_name("camera-photo-symbolic", GTK_ICON_SIZE_MENU);
     gtk_widget_set_tooltip_text(bshot, _("Screenshot"));
@@ -6233,6 +6306,15 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_widget_set_no_show_all(bshot, TRUE);
     gtk_widget_set_visible(bshot, shooter != NULL);
     g_free(shooter);
+    if (q->style == 2) {   /* GNOME look: the power button comes last (macOS has the Apple menu for that, Windows the Start menu) */
+        GtkWidget *bpow = gtk_button_new_from_icon_name("system-shutdown-symbolic", GTK_ICON_SIZE_MENU);
+        gtk_widget_set_tooltip_text(bpow, _("Power Off"));
+        gtk_button_set_relief(GTK_BUTTON(bpow), GTK_RELIEF_NONE);
+        g_signal_connect(bpow, "clicked", G_CALLBACK(on_qs_power), q);
+        gtk_box_pack_end(GTK_BOX(foot), bpow, FALSE, FALSE, 0);
+    }
+    gtk_box_pack_end(GTK_BOX(foot), bsys, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(foot), bsh, FALSE, FALSE, 0);
     gtk_box_pack_end(GTK_BOX(foot), bshot, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(q->main), foot, FALSE, FALSE, 0);
     if (q->style == 2) gtk_box_reorder_child(GTK_BOX(q->main), foot, 0);   /* GNOME look: the row goes on top */
@@ -6250,6 +6332,11 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_stack_add_named(GTK_STACK(q->stack), q->mixer_slot, "mixer");
     gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Displays"), &q->bright_slot), "bright");
     gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, "Power", &q->bat_slot), "power");
+    if (q->style == 2) {
+        GtkWidget *off = NULL;
+        gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Power Off"), &off), "off");
+        qs_power_fill(q, off);
+    }
     gtk_container_add(GTK_CONTAINER(q->win), q->stack);
     return q;
 }
@@ -8044,8 +8131,12 @@ static gchar *bt_friendly_error(const GError *err) {
     if (g_str_has_suffix(r, "AlreadyConnected") || g_str_has_suffix(r, "AlreadyExists")) {
         out = NULL;
     } else if (g_strstr_len(m, -1, "profile-unavailable")) {
-        out = g_strdup(_("No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
-                       "(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect."));
+        /* Debian and Ubuntu ship the Bluetooth part on its own, others with PipeWire itself */
+        out = g_strdup(shell_os_is_like("debian") || shell_os_is_like("ubuntu")
+                       ? _("No Bluetooth audio service is running. Install the PipeWire Bluetooth plugin "
+                           "(libspa-0.2-bluetooth) or pulseaudio-module-bluetooth, then reconnect.")
+                       : _("No Bluetooth audio service is running. Check that PipeWire and WirePlumber are "
+                           "installed and running, then reconnect."));
     } else if (g_str_has_suffix(r, "AuthenticationCanceled") || g_str_has_suffix(r, "Canceled")) {
         out = g_strdup(_("Pairing was cancelled."));
     } else if (g_str_has_suffix(r, "AuthenticationRejected") || g_str_has_suffix(r, "Rejected")) {
@@ -9950,6 +10041,8 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     g_signal_connect(tray->chevron_btn, "toggled", G_CALLBACK(on_chevron_toggled), tray);
 
     gtk_box_pack_start(GTK_BOX(tray->root_box), tray->chevron_btn, FALSE, FALSE, 0);
+    gtk_widget_show(tray->chevron_img);
+    gtk_widget_set_no_show_all(tray->chevron_btn, TRUE);   /* only the layout decides: no arrow without hidden icons */
     gtk_box_pack_start(GTK_BOX(tray->root_box), tray->visible_box, FALSE, FALSE, 0);
 
     /* Built-in Network */
@@ -10508,6 +10601,11 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
     gtk_box_pack_start(GTK_BOX(tray->root_box), tray->xembed_box, FALSE, FALSE, 0);
     qs_group_create(tray);
     relayout_tray_containers(tray);
+    qs_group_sync(tray);   /* the call above does nothing when the layout is as before: the new button was left out */
+    tray_hide_empty_boxes(tray);
+    /* the panel shows everything once at start: an empty box must stay out, or its spacing leaves a gap */
+    gtk_widget_set_no_show_all(tray->visible_box, TRUE);
+    gtk_widget_set_no_show_all(tray->xembed_box, TRUE);
 
     /* Everything the dock handler touches now exists: take the windows that arrived meanwhile. */
     tray->xembed_ready = TRUE;

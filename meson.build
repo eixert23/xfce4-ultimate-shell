@@ -68,6 +68,8 @@ shared_module('ultimateshell',
     panel_dep, ui_dep, util_dep, xfconf_dep,
     wnck_dep, x11_dep, xtst_dep, dbusmenu_dep, gmodule_dep
   ],
+  # The panel unloads a plugin that is removed, while timers and event filters still point into it
+  link_args: ['-Wl,-z,nodelete'],
   install: true,
   install_dir: plugin_dir
 )

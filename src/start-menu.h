@@ -23,8 +23,14 @@ void     start_menu_clear_usage_history(void);
 /* App Grid or Launchpad: is it the chosen menu, and is it open (not on its way out)? */
 gboolean start_menu_is_launcher(UltimateShell *shell);
 gboolean start_menu_launcher_open(UltimateShell *shell);
+/* the user and power buttons at the bottom of a launcher: shown? / rebuild it when the answer changed */
+gboolean start_menu_launcher_bar_shown(UltimateShell *shell);
+void     start_menu_launcher_bar_sync(UltimateShell *shell);
 /* A menu of the dock or the panel is about to open: an open launcher waits for it. Choosing
    something then closes the launcher, dismissing the menu does not. */
 void     start_menu_hold_for_menu(GtkWidget *menu);
+
+/* "suspend", "logout", "restart", "shutdown" or "switch", done at once: the caller has asked already */
+void     start_menu_power_action(const gchar *action);
 
 #endif

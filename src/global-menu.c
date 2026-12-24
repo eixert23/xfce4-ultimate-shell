@@ -1,5 +1,6 @@
 #include "i18n.h"
 #include "global-menu.h"
+#include "shell-plugin.h"
 #include "app-identity.h"
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
@@ -1716,9 +1717,9 @@ static void on_fallback_hint_activate(GtkMenuItem *mi, gpointer data) {
         _("This app doesn't share its menus"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
         "GTK apps (e.g. Firefox, LibreOffice) need the app-menu helper to show their menus in the top bar.\n\n"
-        "Install it, then log out and back in:\n"
-        "    sudo apt install appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar\n\n"
-        "Some apps (GTK4, many Electron apps) never share their menus; their own menus stay inside the window.");
+        "%s\n\n"
+        "Some apps (GTK4, many Electron apps) never share their menus; their own menus stay inside the window.",
+        shell_appmenu_help());
     g_signal_connect_swapped(d, "response", G_CALLBACK(gtk_widget_destroy), d);
     gtk_widget_show(d);
 }
