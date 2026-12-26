@@ -680,6 +680,8 @@ void clock_widget_rebuild_style(UltimateShell *shell) {
     gtk_style_context_add_class(gtk_widget_get_style_context(cw->popup_root), "qs-card");
     gtk_container_add(GTK_CONTAINER(cw->popup_win), cw->popup_root);
     gtk_widget_show_all(cw->popup_root);
+    /* a window that was open keeps its size: down to what this style needs */
+    gtk_window_resize(GTK_WINDOW(cw->popup_win), 1, 1);
     cal_go_today(cw);
     if (cw->notif_list) fill_notification_list(cw);
     clock_tick(cw);
