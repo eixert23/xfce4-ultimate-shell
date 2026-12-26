@@ -35,6 +35,7 @@
   an icon's menu.
 - App Grid and Launchpad fill bigger screens: icons, names and the space between them grow with
   the screen. You can set your own spacing in the Start Menu settings.
+- The dock is always there in Launchpad and App Grid, also when it is set to hide.
 - App Grid and Launchpad stay open when you right-click a dock icon.
 - A hiding dock slides all the way to the screen edge.
 - Show Desktop and Network Speed can go in the Ubuntu dock.

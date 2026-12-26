@@ -1759,7 +1759,7 @@ static gboolean is_any_shell_popup_open(UltimateShell *shell, gboolean *out_fs_l
         if (!gtk_widget_get_visible(w)) continue;
         if (shell && (w == shell->dock_window || w == GTK_WIDGET(shell->plugin))) continue;
 
-        /* If the Fullscreen Launchpad is open, treat it like a maximized window, NOT a dock-locking popup! */
+        /* The launcher is no popup at the dock: dock_autohide_tick() asks for it by itself */
         if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "is-fullscreen-start")) == 1) {
             if (out_fs_launchpad) *out_fs_launchpad = TRUE;
             continue;
@@ -1894,15 +1894,16 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     gboolean popup_open = is_any_shell_popup_open(shell, &fs_launchpad_open);
     gboolean want_hide = FALSE;
     const gboolean grid_only = hide_mode == DOCK_HIDE_GRID;
-    const gboolean grid_open = grid_only && start_menu_launcher_open(shell);
-    /* over the open launcher there is only the wallpaper behind the dock, never a window */
-    gboolean window_overlaps_dock = fs_launchpad_open && !grid_only;
+    /* Launchpad and App Grid bring the dock along, however it hides (as on a Mac and in GNOME).
+       Over them there is only the wallpaper behind the dock, never a window. */
+    const gboolean grid_open = start_menu_launcher_open(shell);
+    gboolean window_overlaps_dock = FALSE;
 
     /* Intelligent hide = "window dodge": hide when ANY real window on this workspace
        intersects the dock's rectangle. The rectangle is the shelf in its shown position,
        stretched to the screen edge, so a window that is merely low on the screen, or on
        another monitor, no longer counts - only one that really covers the dock. */
-    if (!window_overlaps_dock && !grid_open && gtk_widget_get_window(shell->dock_window)) {
+    if (!grid_open && gtk_widget_get_window(shell->dock_window)) {
         cairo_rectangle_int_t hr;
         gint ox = 0, oy = 0;
         gdk_window_get_origin(gtk_widget_get_window(shell->dock_window), &ox, &oy);
@@ -1953,7 +1954,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     }
 
     if (hide_mode == DOCK_HIDE_ALWAYS) {
-        want_hide = !(near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
+        want_hide = !(grid_open || near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
     } else if (hide_mode == DOCK_HIDE_INTELLIGENT) {
         want_hide = window_overlaps_dock && !(near_edge || cursor_in_shelf || g_dock_hovered || popup_open);
     } else if (grid_only) {
@@ -1973,11 +1974,10 @@ static gboolean dock_autohide_tick(gpointer user_data) {
         }
     } else {
         if (!g_dock_should_hide) {
-            /* Use the snappy 380ms Intel-Hide delay whenever a window or Launchpad is maximized/overlapping,
-               even when the dock is set to Auto-Hide (DOCK_HIDE_ALWAYS)! */
-            gint64 delay_ms = (hide_mode == DOCK_HIDE_ALWAYS && !window_overlaps_dock)
+            /* The short delay when a window covers it, also when the dock is set to always hide */
+            gint64 delay_ms = fs_launchpad_open ? 0LL                 /* leaves together with the launcher */
+                : (hide_mode == DOCK_HIDE_ALWAYS && !window_overlaps_dock)
                 ? (CLAMP(shell->dock_hide_delay_sec > 0 ? shell->dock_hide_delay_sec : 10, 1, 60) * 1000LL)
-                : (grid_only && fs_launchpad_open) ? 0LL              /* leaves together with the launcher */
                 : 380LL;
             gint64 target_deadline = now_us + (delay_ms * G_TIME_SPAN_MILLISECOND);
 
