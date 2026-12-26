@@ -6,11 +6,13 @@
 /* What is behind a popup or menu, blurred and drawn under it. X11 with a compositor only:
    anywhere else the popups simply look the way they do with this off. */
 void popup_blur_set_enabled(gboolean on);
-void popup_blur_shutdown(void);
 
-/* The whole screen as it is now, shrunk and blurred; NULL without a compositor.
-   *shrink = screen pixels per picture pixel. The caller owns it. */
-cairo_surface_t *popup_blur_capture(gint *shrink);
+/* How soft: a box of this radius on a picture shrunk to 1/8, or to 1/16 on a 4K screen, so that it
+   looks the same there. */
+#define BLUR_RADIUS 3
+#define BLUR_REACH  56           /* how far what is next to a spot still shows in it */
+gint popup_blur_shrink(gint lines);      /* for a screen this many lines tall */
+void popup_blur_shutdown(void);
 
 /* Fill the current path with a picture whose (0,0) is at (-ox, -oy) here and whose pixels
    are kx by ky large. Consumes the path. */

@@ -11,7 +11,6 @@
 #include <string.h>
 
 #define PB_DATA     "popup-blur-top"
-#define PB_RADIUS   3
 #define PB_FADE_US  (300 * 1000)
 
 typedef struct {
@@ -26,7 +25,7 @@ static gulong           g_pb_hook    = 0;
 static GList           *g_pb_mapped  = NULL;    /* PbTop, newest first */
 static cairo_surface_t *g_pb_last    = NULL;    /* picture of the one closed last ... */
 static gint64           g_pb_last_us = 0;       /* ... and when */
-static gint             g_pb_shrink  = 8;       /* screen pixels per picture pixel */
+static const cairo_user_data_key_t PB_SHRINK;   /* on a picture: screen pixels per picture pixel */
 
 /* one box pass over n pixels, step apart; the edge pixel stands in for what is outside */
 static void pb_box_line(guint8 *p, gint n, gint step, gint r, guint8 *tmp) {
@@ -41,6 +40,8 @@ static void pb_box_line(guint8 *p, gint n, gint step, gint r, guint8 *tmp) {
         }
     }
 }
+
+gint popup_blur_shrink(gint lines) { return lines > 1500 ? 16 : 8; }
 
 void popup_blur_surface(cairo_surface_t *s, gint r) {
     cairo_surface_flush(s);
@@ -69,18 +70,18 @@ static cairo_surface_t *pb_capture(void) {
         gdk_x11_display_error_trap_pop_ignored(disp);
         return NULL;
     }
-    gint tallest = 0;                                    /* same softness on a 4K screen */
+    gint tallest = 0;
     for (gint i = 0; i < gdk_display_get_n_monitors(disp); i++) {
         GdkRectangle g;
         GdkMonitor *m = gdk_display_get_monitor(disp, i);
         gdk_monitor_get_geometry(m, &g);
         tallest = MAX(tallest, g.height * gdk_monitor_get_scale_factor(m));
     }
-    const gint halvings = tallest > 1500 ? 4 : 3;
+    const gint shrink = popup_blur_shrink(tallest);
 
     gint w = at.width, h = at.height;
     cairo_surface_t *cur = cairo_xlib_surface_create(dpy, root, at.visual, w, h);
-    for (gint i = 0; i < halvings; i++) {                /* halving is an exact average of 2 x 2 */
+    for (gint k = shrink; k > 1; k /= 2) {               /* halving is an exact average of 2 x 2 */
         const gint nw = MAX(1, (w + 1) / 2), nh = MAX(1, (h + 1) / 2);
         cairo_surface_t *next = cairo_surface_create_similar(cur, CAIRO_CONTENT_COLOR, nw, nh);
         cairo_t *cr = cairo_create(next);
@@ -107,16 +108,12 @@ static cairo_surface_t *pb_capture(void) {
         cairo_surface_destroy(out);
         return NULL;
     }
-    popup_blur_surface(out, PB_RADIUS);
-    g_pb_shrink = 1 << halvings;
+    popup_blur_surface(out, BLUR_RADIUS);
+    cairo_surface_set_user_data(out, &PB_SHRINK, GINT_TO_POINTER(shrink), NULL);
     return out;
 }
 
-cairo_surface_t *popup_blur_capture(gint *shrink) {
-    cairo_surface_t *s = pb_capture();
-    if (shrink) *shrink = g_pb_shrink;
-    return s;
-}
+static gint pb_shrink_of(cairo_surface_t *s) { return GPOINTER_TO_INT(cairo_surface_get_user_data(s, &PB_SHRINK)); }
 
 void popup_blur_paint(cairo_t *cr, cairo_surface_t *pic, gdouble ox, gdouble oy, gdouble kx, gdouble ky) {
     cairo_save(cr);
@@ -161,7 +158,7 @@ static gboolean on_pb_draw(GtkWidget *top, cairo_t *cr, PbTop *t) {
     gtk_style_context_get(sc, gtk_style_context_get_state(sc), GTK_STYLE_PROPERTY_BORDER_RADIUS, &radius, NULL);
     const gdouble r = CLAMP(radius, 0, MIN(w, h) / 2);
     gdk_window_get_origin(gtk_widget_get_window(top), &ox, &oy);
-    const gdouble k = (gdouble)g_pb_shrink / gtk_widget_get_scale_factor(top);
+    const gdouble k = (gdouble)pb_shrink_of(t->snap) / gtk_widget_get_scale_factor(top);
 
     cairo_new_sub_path(cr);
     cairo_arc(cr, x + w - r, y + r, r, -G_PI / 2, 0);

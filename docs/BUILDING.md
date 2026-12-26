@@ -11,19 +11,20 @@ You need XFCE 4.18 or newer (developed on 4.20), GTK 3.24 and X11.
 ```sh
 sudo apt install build-essential meson ninja-build pkg-config gettext \
   libgtk-3-dev libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
-  libwnck-3-dev libx11-dev libxtst-dev libdbusmenu-gtk3-dev
+  libwnck-3-dev libx11-dev libxtst-dev libxcomposite-dev libxdamage-dev libdbusmenu-gtk3-dev
 ```
 
 **Fedora**
 ```sh
 sudo dnf install gcc meson ninja-build gettext gtk3-devel xfce4-panel-devel libxfce4ui-devel \
-  libxfce4util-devel xfconf-devel libwnck3-devel libX11-devel libXtst-devel libdbusmenu-gtk3-devel
+  libxfce4util-devel xfconf-devel libwnck3-devel libX11-devel libXtst-devel \
+  libXcomposite-devel libXdamage-devel libdbusmenu-gtk3-devel
 ```
 
 **Arch**
 ```sh
 sudo pacman -S --needed base-devel meson ninja gettext gtk3 xfce4-panel libxfce4ui libxfce4util \
-  xfconf libwnck3 libx11 libxtst libdbusmenu-gtk3
+  xfconf libwnck3 libx11 libxtst libxcomposite libxdamage libdbusmenu-gtk3
 ```
 
 ## 2. Build and install

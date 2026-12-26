@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-ultimate-shell 0.7.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 11:20+0800\n"
+"POT-Creation-Date: 2026-12-26 15:05+0800\n"
 "PO-Revision-Date: 2026-11-29 10:00+0100\n"
 "Last-Translator: Nestor Diaz <nestor@freepress.coop>\n"
 "Language-Team: French <traduc@traduc.org>\n"
@@ -44,7 +44,7 @@ msgstr "<span font_desc='34' weight='300'>%s</span>"
 msgid "<span size='large'>%s</span>"
 msgstr "<span size='large'>%s</span>"
 
-#: src/clock-widget.c:305 src/shell-plugin.c:7696 src/start-menu.c:5387
+#: src/clock-widget.c:305 src/shell-plugin.c:7701 src/start-menu.c:5387
 #: src/systray.c:2820
 #, c-format
 msgid "<span size='x-large' weight='bold'>%s</span>"
@@ -72,32 +72,32 @@ msgstr "Aller à aujourd'hui"
 msgid "<span size='large'>No Notifications</span>"
 msgstr "<span size='large'>Aucune notification</span>"
 
-#: src/clock-widget.c:618 src/notifications.c:820 src/shell-plugin.c:8436
+#: src/clock-widget.c:618 src/notifications.c:820 src/shell-plugin.c:8441
 #: src/systray.c:6140 src/systray.c:6176
 msgid "Do Not Disturb"
 msgstr "Ne pas déranger"
 
-#: src/clock-widget.c:633 src/shell-plugin.c:3997 src/systray.c:4231
+#: src/clock-widget.c:633 src/shell-plugin.c:3998 src/systray.c:4231
 #: src/systray.c:10388
 msgid "Clear"
 msgstr "Effacer"
 
-#: src/dock-window.c:408 src/shell-plugin.c:3818 src/shell-plugin.c:6092
-#: src/shell-plugin.c:6927
+#: src/dock-window.c:416 src/shell-plugin.c:3819 src/shell-plugin.c:6097
+#: src/shell-plugin.c:6932
 msgid "Launchpad"
 msgstr "Lanceur"
 
-#: src/dock-window.c:414 src/workspace-view.c:2496
+#: src/dock-window.c:422 src/workspace-view.c:2496
 msgid "Workspace View"
 msgstr "Vue des espaces de travail"
 
-#: src/dock-window.c:427 src/global-menu.c:2135 src/shell-plugin.c:3971
-#: src/shell-plugin.c:6095 src/shell-plugin.c:6933 src/start-menu.c:4828
+#: src/dock-window.c:435 src/global-menu.c:2135 src/shell-plugin.c:3972
+#: src/shell-plugin.c:6100 src/shell-plugin.c:6938 src/start-menu.c:4828
 msgid "Trash"
 msgstr "Corbeille"
 
-#: src/dock-window.c:1933 src/global-menu.c:455 src/global-menu.c:602
-#: src/global-menu.c:3365 src/notifications.c:710 src/shell-plugin.c:1778
+#: src/dock-window.c:1944 src/global-menu.c:455 src/global-menu.c:602
+#: src/global-menu.c:3365 src/notifications.c:710 src/shell-plugin.c:1779
 #: src/systray.c:2338 src/systray.c:2977 src/windowck.c:69
 msgid "Ultimate Shell"
 msgstr "Ultimate Shell"
@@ -231,7 +231,7 @@ msgstr "Aller à"
 msgid "Home"
 msgstr "Dossier personnel"
 
-#: src/global-menu.c:2132 src/shell-plugin.c:8241 src/start-menu.c:5415
+#: src/global-menu.c:2132 src/shell-plugin.c:8246 src/start-menu.c:5415
 msgid "Desktop"
 msgstr "Bureau"
 
@@ -290,8 +290,8 @@ msgstr "Retirer"
 msgid "Notifications (Do Not Disturb)"
 msgstr "Notifications (Ne pas déranger)"
 
-#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:2000
-#: src/shell-plugin.c:8566
+#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:2001
+#: src/shell-plugin.c:8571
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -317,7 +317,7 @@ msgstr "Aucune notification"
 msgid "Default colour"
 msgstr "Couleur par défaut"
 
-#: src/shell-plugin.c:1400
+#: src/shell-plugin.c:1401
 #, c-format
 msgid ""
 "button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
@@ -330,7 +330,7 @@ msgstr ""
 ".ap-icon-btn, scale slider, switch, switch slider { transition-duration: "
 "%dms; transition-timing-function: ease-out; }"
 
-#: src/shell-plugin.c:1766
+#: src/shell-plugin.c:1767
 msgid ""
 "Install it, then log out and back in:\n"
 "sudo apt install appmenu-gtk3-module appmenu-gtk2-module"
@@ -338,7 +338,7 @@ msgstr ""
 "Installez-le, puis déconnectez-vous et reconnectez-vous :\n"
 "sudo apt install appmenu-gtk3-module appmenu-gtk2-module"
 
-#: src/shell-plugin.c:1768
+#: src/shell-plugin.c:1769
 msgid ""
 "Fedora has no package for it, so these apps keep their menus in their own "
 "window."
@@ -346,14 +346,14 @@ msgstr ""
 "Fedora n'a pas de paquet pour cela ; ces applications gardent donc leurs "
 "menus dans leur propre fenêtre."
 
-#: src/shell-plugin.c:1769
+#: src/shell-plugin.c:1770
 msgid ""
 "Install your system's appmenu-gtk-module package, then log out and back in."
 msgstr ""
 "Installez le paquet appmenu-gtk-module de votre système, puis déconnectez-"
 "vous et reconnectez-vous."
 
-#: src/shell-plugin.c:1776
+#: src/shell-plugin.c:1777
 msgid ""
 "GTK apps (Thunar, Mousepad, GIMP…) need the app-menu helper to show their "
 "menus in the top bar."
@@ -361,61 +361,61 @@ msgstr ""
 "Les applications GTK (Thunar, Mousepad, GIMP…) ont besoin de l'assistant de "
 "menus pour afficher leurs menus dans la barre supérieure."
 
-#: src/shell-plugin.c:1779
+#: src/shell-plugin.c:1780
 msgid "Global menus for GTK apps"
 msgstr "Menus globaux pour les applications GTK"
 
-#: src/shell-plugin.c:1989 src/shell-plugin.c:8561
+#: src/shell-plugin.c:1990 src/shell-plugin.c:8566
 msgid "Start Menu"
 msgstr "Menu Démarrer"
 
-#: src/shell-plugin.c:1990 src/shell-plugin.c:8546
+#: src/shell-plugin.c:1991 src/shell-plugin.c:8551
 msgid "Windowck Buttons"
 msgstr "Boutons de fenêtre Windowck"
 
-#: src/shell-plugin.c:1991 src/shell-plugin.c:8547
+#: src/shell-plugin.c:1992 src/shell-plugin.c:8552
 msgid "Global Menu"
 msgstr "Menu global"
 
-#: src/shell-plugin.c:1992
+#: src/shell-plugin.c:1993
 msgid "Application Title"
 msgstr "Titre de l'application"
 
-#: src/shell-plugin.c:1993 src/shell-plugin.c:8559
+#: src/shell-plugin.c:1994 src/shell-plugin.c:8564
 msgid "Taskbar"
 msgstr "Barre des tâches"
 
-#: src/shell-plugin.c:1994
+#: src/shell-plugin.c:1995
 msgid "Workspace Indicator"
 msgstr "Indicateur d'espaces de travail"
 
-#: src/shell-plugin.c:1995 src/shell-plugin.c:6094 src/shell-plugin.c:6931
-#: src/shell-plugin.c:8548
+#: src/shell-plugin.c:1996 src/shell-plugin.c:6099 src/shell-plugin.c:6936
+#: src/shell-plugin.c:8553
 msgid "Workspace View Button"
 msgstr "Bouton de vue des espaces de travail"
 
-#: src/shell-plugin.c:1996 src/shell-plugin.c:9016
+#: src/shell-plugin.c:1997 src/shell-plugin.c:9022
 msgid "Show Desktop"
 msgstr "Afficher le bureau"
 
-#: src/shell-plugin.c:1997 src/shell-plugin.c:8563
+#: src/shell-plugin.c:1998 src/shell-plugin.c:8568
 msgid "Network Speed"
 msgstr "Débit réseau"
 
-#: src/shell-plugin.c:1998 src/shell-plugin.c:8564
+#: src/shell-plugin.c:1999 src/shell-plugin.c:8569
 msgid "System Tray"
 msgstr "Zone de notification"
 
-#: src/shell-plugin.c:1999 src/shell-plugin.c:8562
+#: src/shell-plugin.c:2000 src/shell-plugin.c:8567
 msgid "Clock & Calendar"
 msgstr "Horloge et calendrier"
 
-#: src/shell-plugin.c:2941
+#: src/shell-plugin.c:2942
 #, c-format
 msgid "Switch to saved shell \"%s\"?"
 msgstr "Passer au shell enregistré « %s » ?"
 
-#: src/shell-plugin.c:2943
+#: src/shell-plugin.c:2944
 msgid ""
 "Your current Ultimate Shell settings will be replaced by this saved shell. "
 "The panel restarts to apply them."
@@ -423,15 +423,15 @@ msgstr ""
 "Vos réglages actuels d'Ultimate Shell seront remplacés par ce shell "
 "enregistré. Le panneau redémarre pour les appliquer."
 
-#: src/shell-plugin.c:2944
+#: src/shell-plugin.c:2945
 msgid "_Switch"
 msgstr "_Changer"
 
-#: src/shell-plugin.c:2987
+#: src/shell-plugin.c:2988
 msgid "Switch Desktop Shell Paradigm & Log Out?"
 msgstr "Changer de paradigme de bureau et se déconnecter ?"
 
-#: src/shell-plugin.c:2991
+#: src/shell-plugin.c:2992
 #, c-format
 msgid ""
 "Switching to %s requires logging out of your session so Global Menu modules, "
@@ -442,55 +442,55 @@ msgstr ""
 "global, les marges X11 et les dispositions du panneau s'initialisent "
 "correctement. Enregistrez les documents ouverts avant de continuer."
 
-#: src/shell-plugin.c:2994
+#: src/shell-plugin.c:2995
 msgid "GNOME Top Bar + Bottom Dock Layout"
 msgstr "Disposition barre du haut GNOME + dock en bas"
 
-#: src/shell-plugin.c:2996
+#: src/shell-plugin.c:2997
 msgid "macOS Menu Bar + Bottom Dock Layout"
 msgstr "Disposition barre de menus macOS + dock en bas"
 
-#: src/shell-plugin.c:2997
+#: src/shell-plugin.c:2998
 msgid "Windows 11 / 10 / Plasma Taskbar Layout"
 msgstr "Disposition barre des tâches Windows 11 / 10 / Plasma"
 
-#: src/shell-plugin.c:3001 src/shell-plugin.c:3358 src/shell-plugin.c:3453
-#: src/shell-plugin.c:3513 src/shell-plugin.c:3726 src/shell-plugin.c:4267
-#: src/shell-plugin.c:4323 src/shell-plugin.c:4356 src/shell-plugin.c:4408
-#: src/shell-plugin.c:4429 src/shell-plugin.c:5405 src/shell-plugin.c:5493
-#: src/shell-plugin.c:5509 src/start-menu.c:2034 src/start-menu.c:5481
+#: src/shell-plugin.c:3002 src/shell-plugin.c:3359 src/shell-plugin.c:3454
+#: src/shell-plugin.c:3514 src/shell-plugin.c:3727 src/shell-plugin.c:4268
+#: src/shell-plugin.c:4324 src/shell-plugin.c:4357 src/shell-plugin.c:4409
+#: src/shell-plugin.c:4430 src/shell-plugin.c:5410 src/shell-plugin.c:5498
+#: src/shell-plugin.c:5514 src/start-menu.c:2034 src/start-menu.c:5481
 #: src/systray.c:8370 src/taskbar.c:1193 src/workspace-view.c:1586
 msgid "_Cancel"
 msgstr "A_nnuler"
 
-#: src/shell-plugin.c:3002
+#: src/shell-plugin.c:3003
 msgid "_Switch & Log Out"
 msgstr "Changer et se dé_connecter"
 
-#: src/shell-plugin.c:3036
+#: src/shell-plugin.c:3037
 msgid "A single scrolling list of apps with search."
 msgstr "Une seule liste d'applications avec recherche."
 
-#: src/shell-plugin.c:3037
+#: src/shell-plugin.c:3038
 msgid ""
 "Two columns like Windows 7: apps and categories left, places and power right."
 msgstr ""
 "Deux colonnes comme Windows 7 : applications et catégories à gauche, "
 "emplacements et arrêt à droite."
 
-#: src/shell-plugin.c:3038
+#: src/shell-plugin.c:3039
 msgid ""
 "Centred like Windows 11: pinned apps grid, All apps list and Recommended."
 msgstr ""
 "Centré comme Windows 11 : grille d'applications épinglées, liste de toutes "
 "les applications et recommandations."
 
-#: src/shell-plugin.c:3039
+#: src/shell-plugin.c:3040
 msgid "Like Whisker Menu: categories down the side, their apps next to them."
 msgstr ""
 "Comme Whisker Menu : les catégories sur le côté, leurs applications à côté."
 
-#: src/shell-plugin.c:3040
+#: src/shell-plugin.c:3041
 msgid ""
 "Full screen like macOS: pages of app icons, with a category row if you want "
 "one."
@@ -498,96 +498,96 @@ msgstr ""
 "Plein écran comme macOS : des pages d'icônes, avec une rangée de catégories "
 "si vous le souhaitez."
 
-#: src/shell-plugin.c:3041
+#: src/shell-plugin.c:3042
 msgid ""
 "Like Windows 10: A–Z list on the left, resizable pinned tiles on the right."
 msgstr ""
 "Comme Windows 10 : liste de A à Z à gauche, tuiles épinglées "
 "redimensionnables à droite."
 
-#: src/shell-plugin.c:3042
+#: src/shell-plugin.c:3043
 msgid "Full screen like GNOME: workspace overview on top, pages of apps below."
 msgstr ""
 "Plein écran comme GNOME : espaces de travail en haut, pages d'applications en"
 " dessous."
 
-#: src/shell-plugin.c:3356 src/shell-plugin.c:3497 src/shell-plugin.c:3510
+#: src/shell-plugin.c:3357 src/shell-plugin.c:3498 src/shell-plugin.c:3511
 msgid "Select an Icon"
 msgstr "Choisir une icône"
 
-#: src/shell-plugin.c:3452
+#: src/shell-plugin.c:3453
 msgid "Select Image File"
 msgstr "Sélectionner un fichier image"
 
-#: src/shell-plugin.c:3453
+#: src/shell-plugin.c:3454
 msgid "_Open"
 msgstr "_Ouvrir"
 
-#: src/shell-plugin.c:3455
+#: src/shell-plugin.c:3456
 msgid "Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"
 msgstr "Fichiers d'icônes et d'images (*.svg, *.png, *.xpm, *.ico)"
 
-#: src/shell-plugin.c:3528
+#: src/shell-plugin.c:3529
 msgid "Select icon from:"
 msgstr "Choisir l'icône parmi :"
 
-#: src/shell-plugin.c:3530
+#: src/shell-plugin.c:3531
 msgid "All Icons (Top 90 Matches)"
 msgstr "Toutes les icônes (90 meilleures correspondances)"
 
-#: src/shell-plugin.c:3531
+#: src/shell-plugin.c:3532
 msgid "Application Icons"
 msgstr "Icônes d'applications"
 
-#: src/shell-plugin.c:3532
+#: src/shell-plugin.c:3533
 msgid "Distributor Logos, Places & System Icons"
 msgstr "Logos de distribution, emplacements et icônes système"
 
-#: src/shell-plugin.c:3533
+#: src/shell-plugin.c:3534
 msgid "Category Icons"
 msgstr "Icônes de catégorie"
 
-#: src/shell-plugin.c:3534
+#: src/shell-plugin.c:3535
 msgid "Action Icons"
 msgstr "Icônes d'action"
 
-#: src/shell-plugin.c:3535
+#: src/shell-plugin.c:3536
 msgid "Image Files on Disk (.svg / .png)..."
 msgstr "Fichiers d'images sur le disque (.svg / .png)…"
 
-#: src/shell-plugin.c:3541
+#: src/shell-plugin.c:3542
 msgid "Search icon:"
 msgstr "Rechercher une icône :"
 
-#: src/shell-plugin.c:3543
+#: src/shell-plugin.c:3544
 msgid ""
 "Type to filter (e.g. debian, distributor-logo, start-here, launchpad)..."
 msgstr ""
 "Saisissez pour filtrer (p. ex. debian, distributor-logo, start-here, "
 "launchpad)…"
 
-#: src/shell-plugin.c:3654
+#: src/shell-plugin.c:3655
 msgid "Choose Icon..."
 msgstr "Choisir une icône…"
 
-#: src/shell-plugin.c:3655
+#: src/shell-plugin.c:3656
 msgid "Open visual icon chooser"
 msgstr "Ouvrir le sélecteur d'icônes"
 
-#: src/shell-plugin.c:3659
+#: src/shell-plugin.c:3660
 msgid "Reset to default icon"
 msgstr "Rétablir l'icône par défaut"
 
-#: src/shell-plugin.c:3737
+#: src/shell-plugin.c:3738
 #, c-format
 msgid "Reset “%s” to defaults?"
 msgstr "Rétablir les valeurs par défaut de « %s » ?"
 
-#: src/shell-plugin.c:3737
+#: src/shell-plugin.c:3738
 msgid "this page"
 msgstr "cette page"
 
-#: src/shell-plugin.c:3739
+#: src/shell-plugin.c:3740
 msgid ""
 "Only the settings on this page go back to their defaults. The panel restarts "
 "to apply them."
@@ -595,36 +595,36 @@ msgstr ""
 "Seuls les réglages de cette page reviennent à leurs valeurs par défaut. Le "
 "tableau de bord redémarre pour les appliquer."
 
-#: src/shell-plugin.c:3818 src/shell-plugin.c:3897
+#: src/shell-plugin.c:3819 src/shell-plugin.c:3898
 msgid "List"
 msgstr "Liste"
 
-#: src/shell-plugin.c:3818
+#: src/shell-plugin.c:3819
 msgid "Classic"
 msgstr "Classique"
 
-#: src/shell-plugin.c:3818
+#: src/shell-plugin.c:3819
 msgid "Modern"
 msgstr "Moderne"
 
-#: src/shell-plugin.c:3818 src/shell-plugin.c:3947
+#: src/shell-plugin.c:3819 src/shell-plugin.c:3948
 msgid "Categories"
 msgstr "Catégories"
 
-#: src/shell-plugin.c:3818
+#: src/shell-plugin.c:3819
 msgid "Tiles"
 msgstr "Tuiles"
 
-#: src/shell-plugin.c:3818
+#: src/shell-plugin.c:3819
 msgid "App Grid"
 msgstr "Grille d'applications"
 
-#: src/shell-plugin.c:3827
+#: src/shell-plugin.c:3828
 #, c-format
 msgid "Reset the “%s” menu?"
 msgstr "Réinitialiser le menu « %s » ?"
 
-#: src/shell-plugin.c:3829
+#: src/shell-plugin.c:3830
 msgid ""
 "Its layout and sizes go back to their defaults. Your pinned apps and the "
 "other menus stay as they are."
@@ -632,349 +632,349 @@ msgstr ""
 "Sa disposition et ses tailles reviennent aux valeurs par défaut. Vos "
 "applications épinglées et les autres menus ne changent pas."
 
-#: src/shell-plugin.c:3830 src/shell-plugin.c:5734 src/shell-plugin.c:5749
+#: src/shell-plugin.c:3831 src/shell-plugin.c:5739 src/shell-plugin.c:5754
 msgid "_Reset"
 msgstr "_Réinitialiser"
 
-#: src/shell-plugin.c:3873 src/shell-plugin.c:6716
+#: src/shell-plugin.c:3874 src/shell-plugin.c:6721
 msgid "Auto"
 msgstr "Automatique"
 
-#: src/shell-plugin.c:3892 src/shell-plugin.c:8230 src/shell-plugin.c:8326
+#: src/shell-plugin.c:3893 src/shell-plugin.c:8235 src/shell-plugin.c:8331
 msgid "Regular"
 msgstr "Normal"
 
-#: src/shell-plugin.c:3892 src/shell-plugin.c:8230 src/shell-plugin.c:8326
+#: src/shell-plugin.c:3893 src/shell-plugin.c:8235 src/shell-plugin.c:8331
 #: src/start-menu.c:3738
 msgid "Medium"
 msgstr "Moyenne"
 
-#: src/shell-plugin.c:3892 src/shell-plugin.c:8230 src/shell-plugin.c:8326
+#: src/shell-plugin.c:3893 src/shell-plugin.c:8235 src/shell-plugin.c:8331
 msgid "Bold"
 msgstr "Gras"
 
-#: src/shell-plugin.c:3895 src/shell-plugin.c:8304
+#: src/shell-plugin.c:3896 src/shell-plugin.c:8309
 msgid "Layout"
 msgstr "Disposition"
 
-#: src/shell-plugin.c:3897 src/shell-plugin.c:3951 src/shell-plugin.c:5877
-#: src/shell-plugin.c:7990 src/shell-plugin.c:8167
+#: src/shell-plugin.c:3898 src/shell-plugin.c:3952 src/shell-plugin.c:5882
+#: src/shell-plugin.c:7995 src/shell-plugin.c:8172
 msgid "Icons"
 msgstr "Icônes"
 
-#: src/shell-plugin.c:3898
+#: src/shell-plugin.c:3899
 msgid "Show apps as"
 msgstr "Afficher les applications en"
 
-#: src/shell-plugin.c:3901
+#: src/shell-plugin.c:3902
 msgid "Pinned tiles"
 msgstr "Tuiles épinglées"
 
-#: src/shell-plugin.c:3901
+#: src/shell-plugin.c:3902
 msgid "Off leaves only the list of apps"
 msgstr "Désactivé, il ne reste que la liste des applications"
 
-#: src/shell-plugin.c:3905
+#: src/shell-plugin.c:3906
 msgid "Tiles per row"
 msgstr "Tuiles par rangée"
 
-#: src/shell-plugin.c:3905
+#: src/shell-plugin.c:3906
 msgid "Columns"
 msgstr "Colonnes"
 
-#: src/shell-plugin.c:3909
+#: src/shell-plugin.c:3910
 msgid "Rows"
 msgstr "Rangées"
 
-#: src/shell-plugin.c:3912 src/windowck.c:534 src/windowck.c:538
+#: src/shell-plugin.c:3913 src/windowck.c:534 src/windowck.c:538
 msgid "Default"
 msgstr "Par défaut"
 
-#: src/shell-plugin.c:3912 src/shell-plugin.c:7042 src/shell-plugin.c:8132
+#: src/shell-plugin.c:3913 src/shell-plugin.c:7047 src/shell-plugin.c:8137
 msgid "Top"
 msgstr "Haut"
 
-#: src/shell-plugin.c:3912 src/shell-plugin.c:5819 src/shell-plugin.c:7042
-#: src/shell-plugin.c:8132
+#: src/shell-plugin.c:3913 src/shell-plugin.c:5824 src/shell-plugin.c:7047
+#: src/shell-plugin.c:8137
 msgid "Bottom"
 msgstr "Bas"
 
-#: src/shell-plugin.c:3913
+#: src/shell-plugin.c:3914
 msgid "Search box"
 msgstr "Champ de recherche"
 
-#: src/shell-plugin.c:3916
+#: src/shell-plugin.c:3917
 msgid "Descriptions"
 msgstr "Descriptions"
 
-#: src/shell-plugin.c:3916
+#: src/shell-plugin.c:3917
 msgid "A short text under each app name"
 msgstr "Un court texte sous le nom de chaque application"
 
-#: src/shell-plugin.c:3920
+#: src/shell-plugin.c:3921
 msgid "Sizes"
 msgstr "Tailles"
 
-#: src/shell-plugin.c:3923
+#: src/shell-plugin.c:3924
 msgid "App icons"
 msgstr "Icônes des applications"
 
-#: src/shell-plugin.c:3928
+#: src/shell-plugin.c:3929
 msgid "List icons"
 msgstr "Icônes de la liste"
 
-#: src/shell-plugin.c:3930
+#: src/shell-plugin.c:3931
 msgid "App names"
 msgstr "Noms des applications"
 
-#: src/shell-plugin.c:3934
+#: src/shell-plugin.c:3935
 msgid "Space across"
 msgstr "Espace horizontal"
 
-#: src/shell-plugin.c:3934
+#: src/shell-plugin.c:3935
 msgid "Less when it would not fit"
 msgstr "Moins si la place manque"
 
-#: src/shell-plugin.c:3936
+#: src/shell-plugin.c:3937
 msgid "Space down"
 msgstr "Espace vertical"
 
-#: src/shell-plugin.c:3940
+#: src/shell-plugin.c:3941
 msgid "Menu size"
 msgstr "Taille du menu"
 
-#: src/shell-plugin.c:3940
+#: src/shell-plugin.c:3941
 msgid ""
 "Open the menu and drag its top or bottom edge; the width follows the tiles"
 msgstr ""
 "Ouvrez le menu et faites glisser son bord supérieur ou inférieur ; la largeur"
 " suit les tuiles"
 
-#: src/shell-plugin.c:3941
+#: src/shell-plugin.c:3942
 msgid "Open the menu and drag any of its edges"
 msgstr "Ouvrez le menu et faites glisser l'un de ses bords"
 
-#: src/shell-plugin.c:3945
+#: src/shell-plugin.c:3946
 msgid "Icon and name"
 msgstr "Icône et nom"
 
-#: src/shell-plugin.c:3945 src/shell-plugin.c:4020
+#: src/shell-plugin.c:3946 src/shell-plugin.c:4021
 msgid "Icon only"
 msgstr "Icône seule"
 
-#: src/shell-plugin.c:3945
+#: src/shell-plugin.c:3946
 msgid "Name only"
 msgstr "Nom seul"
 
-#: src/shell-plugin.c:3945
+#: src/shell-plugin.c:3946
 msgid "Hidden"
 msgstr "Masqué"
 
-#: src/shell-plugin.c:3948 src/shell-plugin.c:4022
+#: src/shell-plugin.c:3949 src/shell-plugin.c:4023
 msgid "Show as"
 msgstr "Afficher comme"
 
-#: src/shell-plugin.c:3953 src/shell-plugin.c:8287
+#: src/shell-plugin.c:3954 src/shell-plugin.c:8292
 msgid "Names"
 msgstr "Noms"
 
-#: src/shell-plugin.c:3954 src/shell-plugin.c:3974 src/shell-plugin.c:8237
+#: src/shell-plugin.c:3955 src/shell-plugin.c:3975 src/shell-plugin.c:8242
 msgid "Name weight"
 msgstr "Graisse des noms"
 
-#: src/shell-plugin.c:3958
+#: src/shell-plugin.c:3959
 msgid "Spacing"
 msgstr "Espacement"
 
-#: src/shell-plugin.c:3960
+#: src/shell-plugin.c:3961
 msgid "Switch on hover"
 msgstr "Changer au survol"
 
-#: src/shell-plugin.c:3960
+#: src/shell-plugin.c:3961
 msgid "No click needed to open a category"
 msgstr "Aucun clic nécessaire pour ouvrir une catégorie"
 
-#: src/shell-plugin.c:3967
+#: src/shell-plugin.c:3968
 msgid "Folders on the right"
 msgstr "Dossiers à droite"
 
-#: src/shell-plugin.c:3968 src/shell-plugin.c:8269
+#: src/shell-plugin.c:3969 src/shell-plugin.c:8274
 msgid "Pictures"
 msgstr "Images"
 
-#: src/shell-plugin.c:3969 src/start-menu.c:1975 src/start-menu.c:4826
+#: src/shell-plugin.c:3970 src/start-menu.c:1975 src/start-menu.c:4826
 #: src/systray.c:9289
 msgid "Music"
 msgstr "Musique"
 
-#: src/shell-plugin.c:3970
+#: src/shell-plugin.c:3971
 msgid "Videos"
 msgstr "Vidéos"
 
-#: src/shell-plugin.c:3972
+#: src/shell-plugin.c:3973
 msgid "Terminal"
 msgstr "Terminal"
 
-#: src/shell-plugin.c:3978
+#: src/shell-plugin.c:3979
 msgid "Reset This Menu"
 msgstr "Réinitialiser ce menu"
 
-#: src/shell-plugin.c:3986
+#: src/shell-plugin.c:3987
 msgid "In every menu"
 msgstr "Dans tous les menus"
 
-#: src/shell-plugin.c:3987
+#: src/shell-plugin.c:3988
 msgid "Generic app names"
 msgstr "Noms génériques"
 
-#: src/shell-plugin.c:3987
+#: src/shell-plugin.c:3988
 msgid "“Web Browser” instead of “Firefox”"
 msgstr "« Navigateur web » au lieu de « Firefox »"
 
-#: src/shell-plugin.c:3989
+#: src/shell-plugin.c:3990
 msgid "Hover effect"
 msgstr "Effet au survol"
 
-#: src/shell-plugin.c:3989
+#: src/shell-plugin.c:3990
 msgid "Icons grow a little under the pointer"
 msgstr "Les icônes grandissent un peu sous le pointeur"
 
-#: src/shell-plugin.c:3992
+#: src/shell-plugin.c:3993
 msgid "Recommended"
 msgstr "Recommandations"
 
-#: src/shell-plugin.c:3992
+#: src/shell-plugin.c:3993
 msgid "Most used and newly installed apps"
 msgstr "Applications les plus utilisées et récemment installées"
 
-#: src/shell-plugin.c:3995
+#: src/shell-plugin.c:3996
 msgid "Recent files"
 msgstr "Fichiers récents"
 
-#: src/shell-plugin.c:3995
+#: src/shell-plugin.c:3996
 msgid "Listed with the recommended apps"
 msgstr "Affichés avec les applications recommandées"
 
-#: src/shell-plugin.c:3999
+#: src/shell-plugin.c:4000
 msgid "App history"
 msgstr "Historique des applications"
 
-#: src/shell-plugin.c:3999
+#: src/shell-plugin.c:4000
 msgid "Forget how often each app was opened"
 msgstr "Oublier combien de fois chaque application a été ouverte"
 
-#: src/shell-plugin.c:4002
+#: src/shell-plugin.c:4003
 msgid "User and power, in every menu"
 msgstr "Utilisateur et arrêt, dans tous les menus"
 
-#: src/shell-plugin.c:4005
+#: src/shell-plugin.c:4006
 msgid "User and power buttons"
 msgstr "Boutons d'utilisateur et d'arrêt"
 
-#: src/shell-plugin.c:4005
+#: src/shell-plugin.c:4006
 msgid "At the bottom of Launchpad and App Grid"
 msgstr "En bas du lanceur et de la grille d'applications"
 
-#: src/shell-plugin.c:4009
+#: src/shell-plugin.c:4010
 msgid "User picture"
 msgstr "Photo de l'utilisateur"
 
-#: src/shell-plugin.c:4011
+#: src/shell-plugin.c:4012
 msgid "Lock button"
 msgstr "Bouton de verrouillage"
 
-#: src/shell-plugin.c:4012
+#: src/shell-plugin.c:4013
 msgid "Log out button"
 msgstr "Bouton de déconnexion"
 
-#: src/shell-plugin.c:4013
+#: src/shell-plugin.c:4014
 msgid "Restart button"
 msgstr "Bouton de redémarrage"
 
-#: src/shell-plugin.c:4014
+#: src/shell-plugin.c:4015
 msgid "Shut down button"
 msgstr "Bouton d'arrêt"
 
-#: src/shell-plugin.c:4020
+#: src/shell-plugin.c:4021
 msgid "Icon and text"
 msgstr "Icône et texte"
 
-#: src/shell-plugin.c:4020
+#: src/shell-plugin.c:4021
 msgid "Text only"
 msgstr "Texte seul"
 
-#: src/shell-plugin.c:4021
+#: src/shell-plugin.c:4022
 msgid "Start button"
 msgstr "Bouton Démarrer"
 
-#: src/shell-plugin.c:4028 src/shell-plugin.c:8327
+#: src/shell-plugin.c:4029 src/shell-plugin.c:8332
 msgid "Text"
 msgstr "Texte"
 
-#: src/shell-plugin.c:4032 src/shell-plugin.c:7088 src/shell-plugin.c:8198
-#: src/shell-plugin.c:8234 src/shell-plugin.c:8403
+#: src/shell-plugin.c:4033 src/shell-plugin.c:7093 src/shell-plugin.c:8203
+#: src/shell-plugin.c:8239 src/shell-plugin.c:8408
 msgid "Icon size"
 msgstr "Taille des icônes"
 
-#: src/shell-plugin.c:4033 src/shell-plugin.c:4037 src/shell-plugin.c:8200
+#: src/shell-plugin.c:4034 src/shell-plugin.c:4038 src/shell-plugin.c:8205
 msgid "Icon"
 msgstr "Icône"
 
-#: src/shell-plugin.c:4036
+#: src/shell-plugin.c:4037
 msgid "Dock button"
 msgstr "Bouton du dock"
 
-#: src/shell-plugin.c:4052 src/shell-plugin.c:5791 src/shell-plugin.c:8280
-#: src/shell-plugin.c:8339
+#: src/shell-plugin.c:4053 src/shell-plugin.c:5796 src/shell-plugin.c:8285
+#: src/shell-plugin.c:8344
 msgid "Style"
 msgstr "Style"
 
-#: src/shell-plugin.c:4059
+#: src/shell-plugin.c:4060
 msgid "Open with the Super key"
 msgstr "Ouvrir avec la touche Super"
 
-#: src/shell-plugin.c:4059
+#: src/shell-plugin.c:4060
 msgid "Super together with another key keeps working"
 msgstr "Super avec une autre touche fonctionne toujours"
 
-#: src/shell-plugin.c:4232
+#: src/shell-plugin.c:4233
 msgid "macOS: menu bar and dock"
 msgstr "macOS : barre de menus et dock"
 
-#: src/shell-plugin.c:4233
+#: src/shell-plugin.c:4234
 msgid "Windows: taskbar"
 msgstr "Windows : barre des tâches"
 
-#: src/shell-plugin.c:4234
+#: src/shell-plugin.c:4235
 msgid "GNOME: top bar and dock"
 msgstr "GNOME : barre supérieure et dock"
 
-#: src/shell-plugin.c:4270
+#: src/shell-plugin.c:4271
 msgid "Select a saved shell:"
 msgstr "Sélectionnez un shell enregistré :"
 
-#: src/shell-plugin.c:4309
+#: src/shell-plugin.c:4310
 msgid "Couldn't save shell"
 msgstr "Impossible d'enregistrer le shell"
 
-#: src/shell-plugin.c:4321
+#: src/shell-plugin.c:4322
 msgid "Save as Shell"
 msgstr "Enregistrer comme shell"
 
-#: src/shell-plugin.c:4323 src/shell-plugin.c:4358 src/shell-plugin.c:4377
-#: src/shell-plugin.c:5405
+#: src/shell-plugin.c:4324 src/shell-plugin.c:4359 src/shell-plugin.c:4378
+#: src/shell-plugin.c:5410
 msgid "_Save"
 msgstr "_Enregistrer"
 
-#: src/shell-plugin.c:4325
+#: src/shell-plugin.c:4326
 msgid "Shell name"
 msgstr "Nom du shell"
 
-#: src/shell-plugin.c:4349
+#: src/shell-plugin.c:4350
 msgid "Save your changes?"
 msgstr "Enregistrer vos modifications ?"
 
-#: src/shell-plugin.c:4352
+#: src/shell-plugin.c:4353
 #, c-format
 msgid ""
 "You changed the shell “%s”. If you don’t save it, your changes will be lost."
@@ -982,7 +982,7 @@ msgstr ""
 "Vous avez modifié le shell « %s ». Si vous ne l'enregistrez pas, vos "
 "modifications seront perdues."
 
-#: src/shell-plugin.c:4355
+#: src/shell-plugin.c:4356
 msgid ""
 "You changed this layout. If you don’t save it as a shell, your changes will "
 "be lost."
@@ -990,52 +990,52 @@ msgstr ""
 "Vous avez modifié cette disposition. Si vous ne l'enregistrez pas comme "
 "shell, vos modifications seront perdues."
 
-#: src/shell-plugin.c:4357
+#: src/shell-plugin.c:4358
 msgid "_Don’t Save"
 msgstr "_Ne pas enregistrer"
 
-#: src/shell-plugin.c:4358
+#: src/shell-plugin.c:4359
 msgid "Save as _Shell…"
 msgstr "Enregistrer comme _shell…"
 
-#: src/shell-plugin.c:4377
+#: src/shell-plugin.c:4378
 msgid "Save to Existing Shell"
 msgstr "Enregistrer dans un shell existant"
 
-#: src/shell-plugin.c:4386
+#: src/shell-plugin.c:4387
 msgid "Delete Shell"
 msgstr "Supprimer un shell"
 
-#: src/shell-plugin.c:4386 src/shell-plugin.c:4389 src/shell-plugin.c:5481
+#: src/shell-plugin.c:4387 src/shell-plugin.c:4390 src/shell-plugin.c:5486
 msgid "_Delete"
 msgstr "_Supprimer"
 
-#: src/shell-plugin.c:4388
+#: src/shell-plugin.c:4389
 #, c-format
 msgid "Delete saved shell \"%s\"?"
 msgstr "Supprimer le shell enregistré « %s » ?"
 
-#: src/shell-plugin.c:4389
+#: src/shell-plugin.c:4390
 msgid "This only deletes the saved preset file."
 msgstr "Seul le fichier enregistré est supprimé."
 
-#: src/shell-plugin.c:4408 src/shell-plugin.c:5493
+#: src/shell-plugin.c:4409 src/shell-plugin.c:5498
 msgid "_Export"
 msgstr "_Exporter"
 
-#: src/shell-plugin.c:4416
+#: src/shell-plugin.c:4417
 msgid "Couldn't export settings"
 msgstr "Impossible d'exporter les paramètres"
 
-#: src/shell-plugin.c:4429 src/shell-plugin.c:5509
+#: src/shell-plugin.c:4430 src/shell-plugin.c:5514
 msgid "_Import"
 msgstr "_Importer"
 
-#: src/shell-plugin.c:5394
+#: src/shell-plugin.c:5399
 msgid "Apply this shell theme?"
 msgstr "Appliquer ce thème du shell ?"
 
-#: src/shell-plugin.c:5395
+#: src/shell-plugin.c:5400
 msgid ""
 "Colours, fonts, shapes, indicators and the GTK, icon and title bar themes "
 "change. Layout and behaviour stay as they are. The panel restarts to apply "
@@ -1045,101 +1045,101 @@ msgstr ""
 "d'icônes et de barres de titre changent. La disposition et le comportement ne"
 " changent pas. Le panneau redémarre pour l'appliquer."
 
-#: src/shell-plugin.c:5396
+#: src/shell-plugin.c:5401
 msgid "_Apply"
 msgstr "_Appliquer"
 
-#: src/shell-plugin.c:5404
+#: src/shell-plugin.c:5409
 msgid "Save Shell Theme"
 msgstr "Enregistrer le thème du shell"
 
-#: src/shell-plugin.c:5407
+#: src/shell-plugin.c:5412
 msgid "Theme name"
 msgstr "Nom du thème"
 
-#: src/shell-plugin.c:5412
+#: src/shell-plugin.c:5417
 msgid "Saves the current look, including the GTK, icon and title bar themes."
 msgstr ""
 "Enregistre l'apparence actuelle, y compris les thèmes GTK, d'icônes et de "
 "barre de titre."
 
-#: src/shell-plugin.c:5424
+#: src/shell-plugin.c:5429
 #, c-format
 msgid "Replace the theme “%s”?"
 msgstr "Remplacer le thème « %s » ?"
 
-#: src/shell-plugin.c:5425
+#: src/shell-plugin.c:5430
 msgid "A theme with this name already exists."
 msgstr "Un thème portant ce nom existe déjà."
 
-#: src/shell-plugin.c:5425
+#: src/shell-plugin.c:5430
 msgid "_Replace"
 msgstr "_Remplacer"
 
-#: src/shell-plugin.c:5481
+#: src/shell-plugin.c:5486
 msgid "Delete this theme?"
 msgstr "Supprimer ce thème ?"
 
-#: src/shell-plugin.c:5481
+#: src/shell-plugin.c:5486
 msgid "The theme file is removed. Your current look does not change."
 msgstr "Le fichier du thème est supprimé. Votre aspect actuel ne change pas."
 
-#: src/shell-plugin.c:5492
+#: src/shell-plugin.c:5497
 msgid "Export Shell Theme"
 msgstr "Exporter le thème du shell"
 
-#: src/shell-plugin.c:5508
+#: src/shell-plugin.c:5513
 msgid "Import Shell Theme"
 msgstr "Importer un thème du shell"
 
-#: src/shell-plugin.c:5575
+#: src/shell-plugin.c:5580
 #, c-format
 msgid "Current look: <b>%s</b> (modified)"
 msgstr "Aspect actuel : <b>%s</b> (modifié)"
 
-#: src/shell-plugin.c:5575
+#: src/shell-plugin.c:5580
 #, c-format
 msgid "Current look: <b>%s</b>"
 msgstr "Aspect actuel : <b>%s</b>"
 
-#: src/shell-plugin.c:5576
+#: src/shell-plugin.c:5581
 msgid "Current look: <b>your own settings</b>"
 msgstr "Apparence actuelle : <b>vos propres réglages</b>"
 
-#: src/shell-plugin.c:5608
+#: src/shell-plugin.c:5613
 msgid "Save your look changes to the theme?"
 msgstr "Enregistrer les modifications d'apparence dans le thème ?"
 
-#: src/shell-plugin.c:5608
+#: src/shell-plugin.c:5613
 msgid "Save your look changes as a theme?"
 msgstr "Enregistrer vos changements d'apparence comme thème ?"
 
-#: src/shell-plugin.c:5611
+#: src/shell-plugin.c:5616
 #, c-format
 msgid "You changed the look while “%s” is the current theme."
 msgstr "Vous avez modifié l'apparence alors que « %s » est le thème actuel."
 
-#: src/shell-plugin.c:5613
+#: src/shell-plugin.c:5618
 msgid "Your changes are kept either way."
 msgstr "Vos modifications sont conservées dans tous les cas."
 
-#: src/shell-plugin.c:5614
+#: src/shell-plugin.c:5619
 msgid "_Keep Without Saving"
 msgstr "_Conserver sans enregistrer"
 
-#: src/shell-plugin.c:5615
+#: src/shell-plugin.c:5620
 msgid "Save as _New Theme…"
 msgstr "Enregistrer comme _nouveau thème…"
 
-#: src/shell-plugin.c:5616
+#: src/shell-plugin.c:5621
 msgid "_Save to Theme"
 msgstr "_Enregistrer dans le thème"
 
-#: src/shell-plugin.c:5732
+#: src/shell-plugin.c:5737
 msgid "Reset this page?"
 msgstr "Réinitialiser cette page ?"
 
-#: src/shell-plugin.c:5733
+#: src/shell-plugin.c:5738
 msgid ""
 "The shadow and the running-app marks go back to their defaults. Your dock and"
 " its apps stay as they are."
@@ -1147,15 +1147,15 @@ msgstr ""
 "L'ombre et les marques des applications ouvertes reviennent aux valeurs par "
 "défaut. Votre dock et ses applications ne changent pas."
 
-#: src/shell-plugin.c:5747
+#: src/shell-plugin.c:5752
 msgid "Reset the Ubuntu dock?"
 msgstr "Réinitialiser le dock Ubuntu ?"
 
-#: src/shell-plugin.c:5747
+#: src/shell-plugin.c:5752
 msgid "Reset the macOS dock?"
 msgstr "Réinitialiser le dock macOS ?"
 
-#: src/shell-plugin.c:5748
+#: src/shell-plugin.c:5753
 msgid ""
 "Its place, look and icon sizes go back to their defaults. Its apps and their "
 "order, and the other dock, stay as they are."
@@ -1163,486 +1163,486 @@ msgstr ""
 "Sa position, son aspect et la taille de ses icônes reviennent aux valeurs par"
 " défaut. Ses applications, leur ordre et l'autre dock ne changent pas."
 
-#: src/shell-plugin.c:5789
+#: src/shell-plugin.c:5794
 msgid "macOS dock"
 msgstr "Dock macOS"
 
-#: src/shell-plugin.c:5789
+#: src/shell-plugin.c:5794
 msgid "Ubuntu dock"
 msgstr "Dock Ubuntu"
 
-#: src/shell-plugin.c:5791
+#: src/shell-plugin.c:5796
 msgid "Along a screen edge, icons keep their size"
 msgstr "Le long d'un bord de l'écran, les icônes gardent leur taille"
 
-#: src/shell-plugin.c:5792
+#: src/shell-plugin.c:5797
 msgid "Floats at the edge, icons grow under the pointer"
 msgstr "Flotte près du bord, les icônes grandissent sous le pointeur"
 
-#: src/shell-plugin.c:5794 src/shell-plugin.c:8016 src/shell-plugin.c:8082
+#: src/shell-plugin.c:5799 src/shell-plugin.c:8021 src/shell-plugin.c:8087
 msgid "Shadow"
 msgstr "Ombre"
 
-#: src/shell-plugin.c:5794
+#: src/shell-plugin.c:5799
 msgid "Under the icons and the dock"
 msgstr "Sous les icônes et le dock"
 
-#: src/shell-plugin.c:5798
+#: src/shell-plugin.c:5803
 msgid "Dot"
 msgstr "Point"
 
-#: src/shell-plugin.c:5798
+#: src/shell-plugin.c:5803
 msgid "Pill"
 msgstr "Pastille"
 
-#: src/shell-plugin.c:5798
+#: src/shell-plugin.c:5803
 msgid "One dot per window"
 msgstr "Un point par fenêtre"
 
-#: src/shell-plugin.c:5798
+#: src/shell-plugin.c:5803
 msgid "Line"
 msgstr "Ligne"
 
-#: src/shell-plugin.c:5798 src/shell-plugin.c:8178 src/windowck.c:282
+#: src/shell-plugin.c:5803 src/shell-plugin.c:8183 src/windowck.c:282
 #: src/windowck.c:285 src/windowck.c:289
 msgid "None"
 msgstr "Aucun"
 
-#: src/shell-plugin.c:5799 src/shell-plugin.c:8181
+#: src/shell-plugin.c:5804 src/shell-plugin.c:8186
 msgid "Running apps"
 msgstr "Applications ouvertes"
 
-#: src/shell-plugin.c:5800 src/shell-plugin.c:8182
+#: src/shell-plugin.c:5805 src/shell-plugin.c:8187
 msgid "Mark"
 msgstr "Marque"
 
-#: src/shell-plugin.c:5800
+#: src/shell-plugin.c:5805
 msgid "Wider on the active app"
 msgstr "Plus large pour l'application active"
 
-#: src/shell-plugin.c:5803 src/shell-plugin.c:8184
+#: src/shell-plugin.c:5808 src/shell-plugin.c:8189
 msgid "Active app"
 msgstr "Application active"
 
-#: src/shell-plugin.c:5804 src/shell-plugin.c:8187
+#: src/shell-plugin.c:5809 src/shell-plugin.c:8192
 msgid "Other apps"
 msgstr "Autres applications"
 
-#: src/shell-plugin.c:5806 src/shell-plugin.c:8189
+#: src/shell-plugin.c:5811 src/shell-plugin.c:8194
 msgid "Point out apps that need attention"
 msgstr "Signaler les applications qui demandent votre attention"
 
-#: src/shell-plugin.c:5806 src/shell-plugin.c:8189
+#: src/shell-plugin.c:5811 src/shell-plugin.c:8194
 msgid "Their mark pulses"
 msgstr "Leur marque clignote"
 
-#: src/shell-plugin.c:5809 src/shell-plugin.c:8191
+#: src/shell-plugin.c:5814 src/shell-plugin.c:8196
 msgid "Attention"
 msgstr "Attention"
 
-#: src/shell-plugin.c:5811 src/shell-plugin.c:7718
+#: src/shell-plugin.c:5816 src/shell-plugin.c:7723
 msgid "Reset This Page"
 msgstr "Rétablir cette page"
 
-#: src/shell-plugin.c:5818
+#: src/shell-plugin.c:5823
 msgid "Place"
 msgstr "Position"
 
-#: src/shell-plugin.c:5819 src/shell-plugin.c:7041 src/shell-plugin.c:7553
-#: src/shell-plugin.c:8217
+#: src/shell-plugin.c:5824 src/shell-plugin.c:7046 src/shell-plugin.c:7558
+#: src/shell-plugin.c:8222
 msgid "Left"
 msgstr "Gauche"
 
-#: src/shell-plugin.c:5819 src/shell-plugin.c:7041 src/shell-plugin.c:7553
-#: src/shell-plugin.c:8217
+#: src/shell-plugin.c:5824 src/shell-plugin.c:7046 src/shell-plugin.c:7558
+#: src/shell-plugin.c:8222
 msgid "Right"
 msgstr "Droite"
 
-#: src/shell-plugin.c:5820 src/shell-plugin.c:8133
+#: src/shell-plugin.c:5825 src/shell-plugin.c:8138
 msgid "Screen edge"
 msgstr "Bord de l'écran"
 
-#: src/shell-plugin.c:5826
+#: src/shell-plugin.c:5831
 msgid "Strip"
 msgstr "Bande"
 
-#: src/shell-plugin.c:5826
+#: src/shell-plugin.c:5831
 msgid "Floating"
 msgstr "Flottant"
 
-#: src/shell-plugin.c:5826 src/shell-plugin.c:7232 src/shell-plugin.c:8461
-#: src/shell-plugin.c:8554
+#: src/shell-plugin.c:5831 src/shell-plugin.c:7237 src/shell-plugin.c:8466
+#: src/shell-plugin.c:8559
 msgid "Panel"
 msgstr "Panneau"
 
-#: src/shell-plugin.c:5827
+#: src/shell-plugin.c:5832
 msgid "Full length, flat against the edge"
 msgstr "Toute la longueur, collé au bord"
 
-#: src/shell-plugin.c:5827
+#: src/shell-plugin.c:5832
 msgid "A shelf like the macOS dock"
 msgstr "Une tablette comme le dock macOS"
 
-#: src/shell-plugin.c:5828
+#: src/shell-plugin.c:5833
 msgid "Can also hold the panel's items"
 msgstr "Peut aussi contenir les éléments du panneau"
 
-#: src/shell-plugin.c:5829
+#: src/shell-plugin.c:5834
 msgid "Shape"
 msgstr "Forme"
 
-#: src/shell-plugin.c:5831
+#: src/shell-plugin.c:5836
 msgid "Panel items"
 msgstr "Éléments du panneau"
 
-#: src/shell-plugin.c:5831
+#: src/shell-plugin.c:5836
 msgid "The dock can hold the clock, the tray and others"
 msgstr ""
 "Le dock peut contenir l'horloge, la zone de notification et d'autres éléments"
 
-#: src/shell-plugin.c:5835
+#: src/shell-plugin.c:5840
 msgid "Full length"
 msgstr "Pleine longueur"
 
-#: src/shell-plugin.c:5835
+#: src/shell-plugin.c:5840
 msgid "From one side of the screen to the other"
 msgstr "D'un côté de l'écran à l'autre"
 
-#: src/shell-plugin.c:5838 src/shell-plugin.c:8144
+#: src/shell-plugin.c:5843 src/shell-plugin.c:8149
 msgid "Gap to the edge"
 msgstr "Écart avec le bord"
 
-#: src/shell-plugin.c:5840
+#: src/shell-plugin.c:5845
 msgid "Hiding"
 msgstr "Masquage"
 
-#: src/shell-plugin.c:5842 src/systray.c:4207
+#: src/shell-plugin.c:5847 src/systray.c:4207
 msgid "Never"
 msgstr "Jamais"
 
-#: src/shell-plugin.c:5842
+#: src/shell-plugin.c:5847
 msgid "When covered"
 msgstr "S'il est couvert"
 
-#: src/shell-plugin.c:5842
+#: src/shell-plugin.c:5847
 msgid "Always"
 msgstr "Toujours"
 
-#: src/shell-plugin.c:5842
+#: src/shell-plugin.c:5847
 msgid "Only in App Grid"
 msgstr "Seulement dans la grille d'applications"
 
-#: src/shell-plugin.c:5843
+#: src/shell-plugin.c:5848
 msgid "Windows leave room for it"
 msgstr "Les fenêtres lui laissent de la place"
 
-#: src/shell-plugin.c:5843
+#: src/shell-plugin.c:5848
 msgid "Slides away when a window reaches it"
 msgstr "S'efface quand une fenêtre l'atteint"
 
-#: src/shell-plugin.c:5844
+#: src/shell-plugin.c:5849
 msgid "Shows when the pointer touches the edge"
 msgstr "Apparaît quand le pointeur touche le bord"
 
-#: src/shell-plugin.c:5846
+#: src/shell-plugin.c:5851
 msgid "Needs App Grid as the start menu; until then it hides when covered"
 msgstr ""
 "Nécessite la grille d'applications comme menu Démarrer ; en attendant, il se "
 "masque s'il est couvert"
 
-#: src/shell-plugin.c:5848
+#: src/shell-plugin.c:5853
 msgid "Hidden on the desktop; press Super for the App Grid and the dock"
 msgstr ""
 "Masqué sur le bureau ; appuyez sur Super pour la grille d'applications et le "
 "dock"
 
-#: src/shell-plugin.c:5849
+#: src/shell-plugin.c:5854
 msgid "Also shows at the edge, as the Super key does not open the menu"
 msgstr "Apparaît aussi au bord, car la touche Super n'ouvre pas le menu"
 
-#: src/shell-plugin.c:5851
+#: src/shell-plugin.c:5856
 msgid "Hide the dock"
 msgstr "Masquer le dock"
 
-#: src/shell-plugin.c:5854
+#: src/shell-plugin.c:5859
 msgid "Hide after"
 msgstr "Masquer après"
 
-#: src/shell-plugin.c:5854
+#: src/shell-plugin.c:5859
 msgid "Sooner when a window covers it"
 msgstr "Plus tôt si une fenêtre le couvre"
 
-#: src/shell-plugin.c:5857 src/shell-plugin.c:8075 src/shell-plugin.c:8279
-#: src/shell-plugin.c:8386 src/shell-plugin.c:8402
+#: src/shell-plugin.c:5862 src/shell-plugin.c:8080 src/shell-plugin.c:8284
+#: src/shell-plugin.c:8391 src/shell-plugin.c:8407
 msgid "Look"
 msgstr "Aspect"
 
-#: src/shell-plugin.c:5858 src/shell-plugin.c:8012
+#: src/shell-plugin.c:5863 src/shell-plugin.c:8017
 msgid "Opacity"
 msgstr "Opacité"
 
-#: src/shell-plugin.c:5862 src/shell-plugin.c:8014 src/shell-plugin.c:8145
+#: src/shell-plugin.c:5867 src/shell-plugin.c:8019 src/shell-plugin.c:8150
 msgid "Rounded corners"
 msgstr "Coins arrondis"
 
-#: src/shell-plugin.c:5863 src/shell-plugin.c:8015
+#: src/shell-plugin.c:5868 src/shell-plugin.c:8020
 msgid "Border"
 msgstr "Bordure"
 
-#: src/shell-plugin.c:5864
+#: src/shell-plugin.c:5869
 msgid "Border colour"
 msgstr "Couleur de la bordure"
 
-#: src/shell-plugin.c:5866
+#: src/shell-plugin.c:5871
 msgid "Border opacity"
 msgstr "Opacité de la bordure"
 
-#: src/shell-plugin.c:5871
+#: src/shell-plugin.c:5876
 msgid "Reset This Dock"
 msgstr "Réinitialiser ce dock"
 
-#: src/shell-plugin.c:5878 src/shell-plugin.c:8168 src/shell-plugin.c:8281
-#: src/shell-plugin.c:8328
+#: src/shell-plugin.c:5883 src/shell-plugin.c:8173 src/shell-plugin.c:8286
+#: src/shell-plugin.c:8333
 msgid "Size"
 msgstr "Taille"
 
-#: src/shell-plugin.c:5879 src/shell-plugin.c:8169 src/shell-plugin.c:8404
+#: src/shell-plugin.c:5884 src/shell-plugin.c:8174 src/shell-plugin.c:8409
 msgid "Space between icons"
 msgstr "Espace entre les icônes"
 
-#: src/shell-plugin.c:5880 src/shell-plugin.c:8170
+#: src/shell-plugin.c:5885 src/shell-plugin.c:8175
 msgid "Space around icons"
 msgstr "Espace autour des icônes"
 
-#: src/shell-plugin.c:5880
+#: src/shell-plugin.c:5885
 msgid "Makes the dock thicker"
 msgstr "Rend le dock plus épais"
 
-#: src/shell-plugin.c:5883 src/shell-plugin.c:8172
+#: src/shell-plugin.c:5888 src/shell-plugin.c:8177
 msgid "Mouse"
 msgstr "Souris"
 
-#: src/shell-plugin.c:5885
+#: src/shell-plugin.c:5890
 msgid "Magnify"
 msgstr "Agrandir"
 
-#: src/shell-plugin.c:5887
+#: src/shell-plugin.c:5892
 msgid "Largest size"
 msgstr "Taille maximale"
 
-#: src/shell-plugin.c:5889
+#: src/shell-plugin.c:5894
 msgid "App name"
 msgstr "Nom de l'application"
 
-#: src/shell-plugin.c:5891 src/shell-plugin.c:8173
+#: src/shell-plugin.c:5896 src/shell-plugin.c:8178
 msgid "Window previews"
 msgstr "Aperçus des fenêtres"
 
-#: src/shell-plugin.c:6093 src/shell-plugin.c:6929 src/shell-plugin.c:8552
-#: src/shell-plugin.c:8553
+#: src/shell-plugin.c:6098 src/shell-plugin.c:6934 src/shell-plugin.c:8557
+#: src/shell-plugin.c:8558
 msgid "Docked Apps"
 msgstr "Applications du dock"
 
-#: src/shell-plugin.c:6103 src/shell-plugin.c:8545
+#: src/shell-plugin.c:6108 src/shell-plugin.c:8550
 msgid "Apple Menu"
 msgstr "Menu Apple"
 
-#: src/shell-plugin.c:6200
+#: src/shell-plugin.c:6205
 msgid "Left section"
 msgstr "Section gauche"
 
-#: src/shell-plugin.c:6201
+#: src/shell-plugin.c:6206
 msgid "Centre section"
 msgstr "Section centrale"
 
-#: src/shell-plugin.c:6202
+#: src/shell-plugin.c:6207
 msgid "Right section"
 msgstr "Section droite"
 
-#: src/shell-plugin.c:6203
+#: src/shell-plugin.c:6208
 #, c-format
 msgid "%s, position %d"
 msgstr "%s, position %d"
 
-#: src/shell-plugin.c:6219
+#: src/shell-plugin.c:6224
 msgid "Click it under Arrangement to change its place"
 msgstr "Cliquez dessus sous Agencement pour le déplacer"
 
-#: src/shell-plugin.c:6220
+#: src/shell-plugin.c:6225
 msgid "Not placed in this panel"
 msgstr "Absent de ce panneau"
 
-#: src/shell-plugin.c:6853
+#: src/shell-plugin.c:6858
 msgid "In use in the dock. Untick it there first."
 msgstr "Utilisé dans le dock. Décochez-le d'abord là-bas."
 
-#: src/shell-plugin.c:6896 src/shell-plugin.c:8391 src/shell-plugin.c:8565
+#: src/shell-plugin.c:6901 src/shell-plugin.c:8396 src/shell-plugin.c:8570
 #: src/systray.c:4246 src/systray.c:6256
 msgid "Sound"
 msgstr "Son"
 
-#: src/shell-plugin.c:6924
+#: src/shell-plugin.c:6929
 msgid "Tick a plugin in the list on the left to offer it in a panel's items."
 msgstr ""
 "Cochez un greffon dans la liste de gauche pour le proposer parmi les éléments"
 " d'un panneau."
 
-#: src/shell-plugin.c:6941
+#: src/shell-plugin.c:6946
 msgid "Pinned and running apps. The dock is built around them."
 msgstr ""
 "Applications épinglées et ouvertes. Le dock est construit autour d'elles."
 
-#: src/shell-plugin.c:6961
+#: src/shell-plugin.c:6966
 msgid "In use in the top panel. Untick it there first."
 msgstr "Utilisé dans le panneau supérieur. Décochez-le d'abord là-bas."
 
-#: src/shell-plugin.c:6973
+#: src/shell-plugin.c:6978
 msgid ""
 "These settings apply to all three panels. Pick a panel below to fill it."
 msgstr ""
 "Ces réglages s'appliquent aux trois panneaux. Choisissez un panneau ci-"
 "dessous pour le remplir."
 
-#: src/shell-plugin.c:6975
+#: src/shell-plugin.c:6980
 msgid ""
 "These settings apply to both docks. Pick a dock below for what is its own."
 msgstr ""
 "Ces réglages s'appliquent aux deux docks. Choisissez un dock ci-dessous pour "
 "ce qui lui est propre."
 
-#: src/shell-plugin.c:6979
+#: src/shell-plugin.c:6984
 msgid "General settings for the whole shell are on the right."
 msgstr "Les réglages généraux de tout le shell sont à droite."
 
-#: src/shell-plugin.c:7041 src/shell-plugin.c:7553
+#: src/shell-plugin.c:7046 src/shell-plugin.c:7558
 msgid "Centre"
 msgstr "Centre"
 
-#: src/shell-plugin.c:7042
+#: src/shell-plugin.c:7047
 msgid "Middle"
 msgstr "Milieu"
 
-#: src/shell-plugin.c:7048
+#: src/shell-plugin.c:7053
 msgid "Nothing recorded yet. Open this layout once and it fills in."
 msgstr ""
 "Rien d'enregistré pour l'instant. Ouvrez cette disposition une fois et elle "
 "se remplira."
 
-#: src/shell-plugin.c:7066
+#: src/shell-plugin.c:7071
 #, c-format
 msgid "xfce4-panel plugin “%s”, placed in the panel"
 msgstr "Greffon xfce4-panel « %s », placé dans le panneau"
 
-#: src/shell-plugin.c:7067
+#: src/shell-plugin.c:7072
 #, c-format
 msgid "xfce4-panel plugin “%s”, not placed yet"
 msgstr "Greffon xfce4-panel « %s », pas encore placé"
 
-#: src/shell-plugin.c:7089 src/shell-plugin.c:7618
+#: src/shell-plugin.c:7094 src/shell-plugin.c:7623
 msgid "Space around it"
 msgstr "Espace autour"
 
-#: src/shell-plugin.c:7139
+#: src/shell-plugin.c:7144
 msgid "No xfce4-panel plugins installed"
 msgstr "Aucun greffon xfce4-panel installé"
 
-#: src/shell-plugin.c:7211 src/shell-plugin.c:7266
+#: src/shell-plugin.c:7216 src/shell-plugin.c:7271
 msgid ""
 "Available in the layout it belongs to. Switch layouts on the General page."
 msgstr ""
 "Disponible dans la disposition à laquelle il appartient. Changez de "
 "disposition sur la page Général."
 
-#: src/shell-plugin.c:7227 src/shell-plugin.c:8544
+#: src/shell-plugin.c:7232 src/shell-plugin.c:8549
 msgid "General"
 msgstr "Général"
 
-#: src/shell-plugin.c:7229 src/shell-plugin.c:7540
+#: src/shell-plugin.c:7234 src/shell-plugin.c:7545
 msgid "Items"
 msgstr "Éléments"
 
-#: src/shell-plugin.c:7234 src/shell-plugin.c:8557
+#: src/shell-plugin.c:7239 src/shell-plugin.c:8562
 msgid "Panel (Windows)"
 msgstr "Panneau (Windows)"
 
-#: src/shell-plugin.c:7236 src/shell-plugin.c:8556
+#: src/shell-plugin.c:7241 src/shell-plugin.c:8561
 msgid "Top Panel (macOS)"
 msgstr "Panneau supérieur (macOS)"
 
-#: src/shell-plugin.c:7238 src/shell-plugin.c:8556
+#: src/shell-plugin.c:7243 src/shell-plugin.c:8561
 msgid "Top Panel (GNOME)"
 msgstr "Panneau supérieur (GNOME)"
 
-#: src/shell-plugin.c:7241 src/shell-plugin.c:8549
+#: src/shell-plugin.c:7246 src/shell-plugin.c:8554
 msgid "Dock"
 msgstr "Dock"
 
-#: src/shell-plugin.c:7243 src/shell-plugin.c:8550
+#: src/shell-plugin.c:7248 src/shell-plugin.c:8555
 msgid "macOS Dock"
 msgstr "Dock macOS"
 
-#: src/shell-plugin.c:7245 src/shell-plugin.c:8551
+#: src/shell-plugin.c:7250 src/shell-plugin.c:8556
 msgid "Ubuntu Dock"
 msgstr "Dock Ubuntu"
 
-#: src/shell-plugin.c:7265
+#: src/shell-plugin.c:7270
 msgid "Switch Dock Style on the Dock page to use this dock."
 msgstr "Changez le style sur la page Dock pour utiliser ce dock."
 
-#: src/shell-plugin.c:7465
+#: src/shell-plugin.c:7470
 msgid "Drag to resize. Double-click to make the lists equal."
 msgstr ""
 "Faites glisser pour redimensionner. Double-cliquez pour égaliser les listes."
 
-#: src/shell-plugin.c:7506
+#: src/shell-plugin.c:7511
 msgid "Native Plugins"
 msgstr "Greffons natifs"
 
-#: src/shell-plugin.c:7519 src/shell-plugin.c:8567
+#: src/shell-plugin.c:7524 src/shell-plugin.c:8572
 msgid "About"
 msgstr "À propos"
 
-#: src/shell-plugin.c:7524
+#: src/shell-plugin.c:7529
 msgid "Shell"
 msgstr "Shell"
 
-#: src/shell-plugin.c:7583
+#: src/shell-plugin.c:7588
 msgid "Move to the section on the left"
 msgstr "Déplacer vers la section de gauche"
 
-#: src/shell-plugin.c:7584
+#: src/shell-plugin.c:7589
 msgid "Move up"
 msgstr "Monter"
 
-#: src/shell-plugin.c:7585
+#: src/shell-plugin.c:7590
 msgid "Move down"
 msgstr "Descendre"
 
-#: src/shell-plugin.c:7586
+#: src/shell-plugin.c:7591
 msgid "Move to the section on the right"
 msgstr "Déplacer vers la section de droite"
 
-#: src/shell-plugin.c:7599
+#: src/shell-plugin.c:7604
 msgid "Arrangement"
 msgstr "Agencement"
 
-#: src/shell-plugin.c:7616
+#: src/shell-plugin.c:7621
 msgid "Place in the panel"
 msgstr "Place dans le panneau"
 
-#: src/shell-plugin.c:7617
+#: src/shell-plugin.c:7622
 msgid "Take the free space"
 msgstr "Occuper l'espace libre"
 
-#: src/shell-plugin.c:7623
+#: src/shell-plugin.c:7628
 msgid "Reset Arrangement"
 msgstr "Réinitialiser l'agencement"
 
-#: src/shell-plugin.c:7631
+#: src/shell-plugin.c:7636
 msgid "Configure…"
 msgstr "Configurer…"
 
-#: src/shell-plugin.c:7634
+#: src/shell-plugin.c:7639
 msgid ""
 "The plugin opens its own settings window. Available once it is placed in a "
 "panel."
@@ -1650,29 +1650,29 @@ msgstr ""
 "Le greffon ouvre sa propre fenêtre de réglages. Disponible une fois placé "
 "dans un panneau."
 
-#: src/shell-plugin.c:7636
+#: src/shell-plugin.c:7641
 msgid "Add Another"
 msgstr "En ajouter un autre"
 
-#: src/shell-plugin.c:7639
+#: src/shell-plugin.c:7644
 msgid ""
 "Create another independent instance of this plugin (e.g. a second Launcher)"
 msgstr ""
 "Crée une autre copie indépendante de ce greffon (p. ex. un second lanceur)"
 
-#: src/shell-plugin.c:7641
+#: src/shell-plugin.c:7646
 msgid "Remove Instance"
 msgstr "Retirer cette copie"
 
-#: src/shell-plugin.c:7643
+#: src/shell-plugin.c:7648
 msgid "Remove this extra plugin instance"
 msgstr "Retire cette copie supplémentaire du greffon"
 
-#: src/shell-plugin.c:7651
+#: src/shell-plugin.c:7656
 msgid "XFCE panel plugin"
 msgstr "Greffon du panneau XFCE"
 
-#: src/shell-plugin.c:7706
+#: src/shell-plugin.c:7711
 msgid ""
 "These settings apply to the macOS layout. You can switch layouts on the "
 "General page."
@@ -1680,7 +1680,7 @@ msgstr ""
 "Ces réglages s'appliquent à la disposition macOS. Vous pouvez changer de "
 "disposition dans la page Général."
 
-#: src/shell-plugin.c:7707
+#: src/shell-plugin.c:7712
 msgid ""
 "These settings apply to the Windows layout. You can switch layouts on the "
 "General page."
@@ -1688,59 +1688,59 @@ msgstr ""
 "Ces réglages s'appliquent à la disposition Windows. Vous pouvez changer de "
 "disposition dans la page Général."
 
-#: src/shell-plugin.c:7851 src/shell-plugin.c:7885
+#: src/shell-plugin.c:7856 src/shell-plugin.c:7890
 msgid "Theme"
 msgstr "Thème"
 
-#: src/shell-plugin.c:7852
+#: src/shell-plugin.c:7857
 msgid "Fast"
 msgstr "Rapide"
 
-#: src/shell-plugin.c:7852
+#: src/shell-plugin.c:7857
 msgid "Slow"
 msgstr "Lente"
 
-#: src/shell-plugin.c:7852
+#: src/shell-plugin.c:7857
 msgid "Normal"
 msgstr "Normale"
 
-#: src/shell-plugin.c:7868
+#: src/shell-plugin.c:7873
 msgid "Desktop layout"
 msgstr "Disposition du bureau"
 
-#: src/shell-plugin.c:7868
+#: src/shell-plugin.c:7873
 msgid "Changing it logs you out"
 msgstr "La changer ferme votre session"
 
-#: src/shell-plugin.c:7870
+#: src/shell-plugin.c:7875
 msgid "Shell theme"
 msgstr "Thème du shell"
 
-#: src/shell-plugin.c:7880
+#: src/shell-plugin.c:7885
 msgid "Apply"
 msgstr "Appliquer"
 
-#: src/shell-plugin.c:7894
+#: src/shell-plugin.c:7899
 msgid "Save"
 msgstr "Enregistrer"
 
-#: src/shell-plugin.c:7894
+#: src/shell-plugin.c:7899
 msgid "Save as…"
 msgstr "Enregistrer sous…"
 
-#: src/shell-plugin.c:7895
+#: src/shell-plugin.c:7900
 msgid "Delete"
 msgstr "Supprimer"
 
-#: src/shell-plugin.c:7896 src/shell-plugin.c:8458
+#: src/shell-plugin.c:7901 src/shell-plugin.c:8463
 msgid "Import…"
 msgstr "Importer…"
 
-#: src/shell-plugin.c:7896 src/shell-plugin.c:8459
+#: src/shell-plugin.c:7901 src/shell-plugin.c:8464
 msgid "Export…"
 msgstr "Exporter…"
 
-#: src/shell-plugin.c:7910
+#: src/shell-plugin.c:7915
 msgid ""
 "A theme holds the look only: colours, transparency, fonts, shapes, running-"
 "app marks, and the GTK, icon and title bar themes for light and dark. Panel "
@@ -1751,726 +1751,726 @@ msgstr ""
 "de titre pour les modes clair et sombre. La hauteur des panneaux, la "
 "disposition et le comportement ne changent pas."
 
-#: src/shell-plugin.c:7984
+#: src/shell-plugin.c:7989
 msgid "Light"
 msgstr "Clair"
 
-#: src/shell-plugin.c:7984
+#: src/shell-plugin.c:7989
 msgid "Dark"
 msgstr "Sombre"
 
-#: src/shell-plugin.c:7989
+#: src/shell-plugin.c:7994
 msgid "Mode"
 msgstr "Mode"
 
-#: src/shell-plugin.c:7989
+#: src/shell-plugin.c:7994
 msgid "For the Dark mode button"
 msgstr "Pour le bouton Mode sombre"
 
-#: src/shell-plugin.c:7990
+#: src/shell-plugin.c:7995
 msgid "GTK theme"
 msgstr "Thème GTK"
 
-#: src/shell-plugin.c:7990
+#: src/shell-plugin.c:7995
 msgid "Window title bars"
 msgstr "Barres de titre"
 
-#: src/shell-plugin.c:8003
+#: src/shell-plugin.c:8008
 msgid "Colours"
 msgstr "Couleurs"
 
-#: src/shell-plugin.c:8004
+#: src/shell-plugin.c:8009
 msgid "Hover and highlight"
 msgstr "Survol et sélection"
 
-#: src/shell-plugin.c:8005
+#: src/shell-plugin.c:8010
 msgid "Borders"
 msgstr "Bordures"
 
-#: src/shell-plugin.c:8007
+#: src/shell-plugin.c:8012
 msgid "Popups and menus"
 msgstr "Fenêtres surgissantes et menus"
 
-#: src/shell-plugin.c:8010
+#: src/shell-plugin.c:8015
 msgid "Blur behind"
 msgstr "Flou en arrière-plan"
 
-#: src/shell-plugin.c:8010 src/shell-plugin.c:8076
+#: src/shell-plugin.c:8015 src/shell-plugin.c:8081
 msgid "Needs compositing; lower the opacity to see more of it"
 msgstr "Nécessite la composition ; baissez l'opacité pour mieux le voir"
 
-#: src/shell-plugin.c:8012
+#: src/shell-plugin.c:8017
 msgid "Popups, menus and the start menu"
 msgstr "Fenêtres surgissantes, menus et menu Démarrer"
 
-#: src/shell-plugin.c:8013
+#: src/shell-plugin.c:8018
 msgid "Card opacity"
 msgstr "Opacité des cartes"
 
-#: src/shell-plugin.c:8013
+#: src/shell-plugin.c:8018
 msgid "The boxes inside them"
 msgstr "Les cadres à l'intérieur"
 
-#: src/shell-plugin.c:8018
+#: src/shell-plugin.c:8023
 msgid "System look"
 msgstr "Aspect du système"
 
-#: src/shell-plugin.c:8024
+#: src/shell-plugin.c:8029
 msgid "Default font"
 msgstr "Police par défaut"
 
-#: src/shell-plugin.c:8030
+#: src/shell-plugin.c:8035
 msgid "Shell font"
 msgstr "Police du shell"
 
-#: src/shell-plugin.c:8031
+#: src/shell-plugin.c:8036
 msgid "Panel button corners"
 msgstr "Coins des boutons du panneau"
 
-#: src/shell-plugin.c:8049
+#: src/shell-plugin.c:8054
 msgid "Effects"
 msgstr "Effets"
 
-#: src/shell-plugin.c:8052
+#: src/shell-plugin.c:8057
 msgid "Compositing"
 msgstr "Composition"
 
-#: src/shell-plugin.c:8052
+#: src/shell-plugin.c:8057
 msgid "Transparency, shadows and fades for the whole desktop"
 msgstr "Transparence, ombres et fondus pour tout le bureau"
 
-#: src/shell-plugin.c:8053
+#: src/shell-plugin.c:8058
 msgid "Animations"
 msgstr "Animations"
 
-#: src/shell-plugin.c:8053
+#: src/shell-plugin.c:8058
 msgid "Off is faster on slow computers and virtual machines"
 msgstr ""
 "Sans animation, c'est plus rapide sur les ordinateurs lents et les machines "
 "virtuelles"
 
-#: src/shell-plugin.c:8056
+#: src/shell-plugin.c:8061
 msgid "Fade"
 msgstr "Fondu"
 
-#: src/shell-plugin.c:8056
+#: src/shell-plugin.c:8061
 msgid "Slide"
 msgstr "Glissement"
 
-#: src/shell-plugin.c:8057
+#: src/shell-plugin.c:8062
 msgid "Animation"
 msgstr "Animation"
 
-#: src/shell-plugin.c:8058
+#: src/shell-plugin.c:8063
 msgid "Speed"
 msgstr "Vitesse"
 
-#: src/shell-plugin.c:8076
+#: src/shell-plugin.c:8081
 msgid "Blur behind the panel and dock"
 msgstr "Flou derrière le panneau et le dock"
 
-#: src/shell-plugin.c:8078
+#: src/shell-plugin.c:8083
 msgid "Panel opacity"
 msgstr "Opacité du panneau"
 
-#: src/shell-plugin.c:8079
+#: src/shell-plugin.c:8084
 msgid "Hide the panel's own frame"
 msgstr "Masquer le cadre propre au panneau"
 
-#: src/shell-plugin.c:8079
+#: src/shell-plugin.c:8084
 msgid "Removes its edge line; rounded corners need it"
 msgstr "Retire la ligne du bord ; nécessaire pour les coins arrondis"
 
-#: src/shell-plugin.c:8082
+#: src/shell-plugin.c:8087
 msgid "Needs compositing"
 msgstr "Nécessite la composition"
 
-#: src/shell-plugin.c:8083
+#: src/shell-plugin.c:8088
 msgid "Windows"
 msgstr "Fenêtres"
 
-#: src/shell-plugin.c:8084
+#: src/shell-plugin.c:8089
 msgid "Maximized windows fill the screen"
 msgstr "Les fenêtres maximisées remplissent l'écran"
 
-#: src/shell-plugin.c:8084
+#: src/shell-plugin.c:8089
 msgid "Terminals no longer stop short of the panel"
 msgstr "Les terminaux ne s'arrêtent plus avant le panneau"
 
-#: src/shell-plugin.c:8130
+#: src/shell-plugin.c:8135
 msgid "Size and place"
 msgstr "Taille et position"
 
-#: src/shell-plugin.c:8135
+#: src/shell-plugin.c:8140
 msgid "Height"
 msgstr "Hauteur"
 
-#: src/shell-plugin.c:8138
+#: src/shell-plugin.c:8143
 msgid "Space above and below"
 msgstr "Espace au-dessus et au-dessous"
 
-#: src/shell-plugin.c:8138
+#: src/shell-plugin.c:8143
 msgid "Between the panel's edges and its items"
 msgstr "Entre les bords du panneau et ses éléments"
 
-#: src/shell-plugin.c:8140
+#: src/shell-plugin.c:8145
 msgid "Length"
 msgstr "Longueur"
 
-#: src/shell-plugin.c:8140
+#: src/shell-plugin.c:8145
 msgid "The panel stays centred"
 msgstr "Le panneau reste centré"
 
-#: src/shell-plugin.c:8141
+#: src/shell-plugin.c:8146
 msgid "Grow when full"
 msgstr "S'allonger si plein"
 
-#: src/shell-plugin.c:8141
+#: src/shell-plugin.c:8146
 msgid "Longer when its items need more room"
 msgstr "Plus long quand ses éléments ont besoin de place"
 
-#: src/shell-plugin.c:8143
+#: src/shell-plugin.c:8148
 msgid "Floating panel"
 msgstr "Panneau flottant"
 
-#: src/shell-plugin.c:8146
+#: src/shell-plugin.c:8151
 msgid "Dock when a window is maximized"
 msgstr "Ancrer quand une fenêtre est maximisée"
 
-#: src/shell-plugin.c:8146
+#: src/shell-plugin.c:8151
 msgid "Full length and flat against the edge until it is not"
 msgstr "Pleine longueur et collé au bord tant qu'elle est maximisée"
 
-#: src/shell-plugin.c:8162
+#: src/shell-plugin.c:8167
 msgid "Open another window"
 msgstr "Ouvrir une autre fenêtre"
 
-#: src/shell-plugin.c:8162
+#: src/shell-plugin.c:8167
 msgid "Close the window"
 msgstr "Fermer la fenêtre"
 
-#: src/shell-plugin.c:8163
+#: src/shell-plugin.c:8168
 msgid "Middle click"
 msgstr "Clic du milieu"
 
-#: src/shell-plugin.c:8170
+#: src/shell-plugin.c:8175
 msgid "Makes the buttons wider"
 msgstr "Élargit les boutons"
 
-#: src/shell-plugin.c:8173
+#: src/shell-plugin.c:8178
 msgid "Live pictures under the pointer"
 msgstr "Images en direct sous le pointeur"
 
-#: src/shell-plugin.c:8178
+#: src/shell-plugin.c:8183
 msgid "Card and pill"
 msgstr "Carte et pastille"
 
-#: src/shell-plugin.c:8178
+#: src/shell-plugin.c:8183
 msgid "Bottom line"
 msgstr "Ligne en bas"
 
-#: src/shell-plugin.c:8178
+#: src/shell-plugin.c:8183
 msgid "Top line with glow"
 msgstr "Ligne lumineuse en haut"
 
-#: src/shell-plugin.c:8179 src/shell-plugin.c:8337
+#: src/shell-plugin.c:8184 src/shell-plugin.c:8342
 msgid "Like Windows 11"
 msgstr "Comme Windows 11"
 
-#: src/shell-plugin.c:8179 src/shell-plugin.c:8337
+#: src/shell-plugin.c:8184 src/shell-plugin.c:8342
 msgid "Like Windows 10"
 msgstr "Comme Windows 10"
 
-#: src/shell-plugin.c:8179
+#: src/shell-plugin.c:8184
 msgid "Like KDE Plasma"
 msgstr "Comme KDE Plasma"
 
-#: src/shell-plugin.c:8185
+#: src/shell-plugin.c:8190
 msgid "Mark the other open apps"
 msgstr "Marquer les autres applications ouvertes"
 
-#: src/shell-plugin.c:8200
+#: src/shell-plugin.c:8205
 msgid "Your system's logo"
 msgstr "Le logo de votre système"
 
-#: src/shell-plugin.c:8220
+#: src/shell-plugin.c:8225
 msgid "Side of the top bar"
 msgstr "Côté de la barre supérieure"
 
-#: src/shell-plugin.c:8220
+#: src/shell-plugin.c:8225
 msgid "Left like macOS, right like Windows"
 msgstr "À gauche comme macOS, à droite comme Windows"
 
-#: src/shell-plugin.c:8221
+#: src/shell-plugin.c:8226
 msgid "Same side in every window"
 msgstr "Même côté dans toutes les fenêtres"
 
-#: src/shell-plugin.c:8221
+#: src/shell-plugin.c:8226
 msgid "Off puts back your own XFCE button setting"
 msgstr "Désactivé, votre propre réglage de boutons XFCE revient"
 
-#: src/shell-plugin.c:8223
+#: src/shell-plugin.c:8228
 msgid "Button size"
 msgstr "Taille des boutons"
 
-#: src/shell-plugin.c:8224
+#: src/shell-plugin.c:8229
 msgid "Space between buttons"
 msgstr "Espace entre les boutons"
 
-#: src/shell-plugin.c:8231
+#: src/shell-plugin.c:8236
 msgid "App in front"
 msgstr "Application au premier plan"
 
-#: src/shell-plugin.c:8232
+#: src/shell-plugin.c:8237
 msgid "Show its icon"
 msgstr "Afficher son icône"
 
-#: src/shell-plugin.c:8235
+#: src/shell-plugin.c:8240
 msgid "Show its name"
 msgstr "Afficher son nom"
 
-#: src/shell-plugin.c:8238
+#: src/shell-plugin.c:8243
 msgid "Longest name"
 msgstr "Longueur maximale du nom"
 
-#: src/shell-plugin.c:8238
+#: src/shell-plugin.c:8243
 msgid "Letters shown before it is cut"
 msgstr "Lettres affichées avant la coupure"
 
-#: src/shell-plugin.c:8247
+#: src/shell-plugin.c:8252
 msgid "Name"
 msgstr "Nom"
 
-#: src/shell-plugin.c:8247
+#: src/shell-plugin.c:8252
 msgid "Shown when no window is in front"
 msgstr "Affiché quand aucune fenêtre n'est au premier plan"
 
-#: src/shell-plugin.c:8249
+#: src/shell-plugin.c:8254
 msgid "Menus of GTK apps"
 msgstr "Menus des applications GTK"
 
-#: src/shell-plugin.c:8251
+#: src/shell-plugin.c:8256
 msgid "Helper installed"
 msgstr "Assistant installé"
 
-#: src/shell-plugin.c:8251
+#: src/shell-plugin.c:8256
 msgid "Ctrl+Alt+M opens the menu bar. Help ▸ Search Menus… finds any item."
 msgstr ""
 "Ctrl+Alt+M ouvre la barre de menus. Aide ▸ Rechercher dans les menus… trouve "
 "n'importe quelle entrée."
 
-#: src/shell-plugin.c:8253
+#: src/shell-plugin.c:8258
 msgid "Thunar, Mousepad and other GTK apps can't show their menus."
 msgstr ""
 "Thunar, Mousepad et d'autres applications GTK ne peuvent pas afficher leurs "
 "menus."
 
-#: src/shell-plugin.c:8254
+#: src/shell-plugin.c:8259
 msgid "Helper not installed"
 msgstr "Assistant non installé"
 
-#: src/shell-plugin.c:8264
+#: src/shell-plugin.c:8269
 msgid "Opening it"
 msgstr "Ouverture"
 
-#: src/shell-plugin.c:8265
+#: src/shell-plugin.c:8270
 msgid "On hover"
 msgstr "Au survol"
 
-#: src/shell-plugin.c:8265
+#: src/shell-plugin.c:8270
 msgid "Workspace cards appear without a click"
 msgstr "Les cartes des espaces de travail apparaissent sans clic"
 
-#: src/shell-plugin.c:8267
+#: src/shell-plugin.c:8272
 msgid "Hover delay"
 msgstr "Délai de survol"
 
-#: src/shell-plugin.c:8268
+#: src/shell-plugin.c:8273
 msgid "Super+Tab opens it"
 msgstr "Super+Tab l'ouvre"
 
-#: src/shell-plugin.c:8268
+#: src/shell-plugin.c:8273
 msgid "The window switcher keeps Alt+Tab"
 msgstr "Le sélecteur de fenêtres garde Alt+Tab"
 
-#: src/shell-plugin.c:8270
+#: src/shell-plugin.c:8275
 msgid "Live window pictures"
 msgstr "Images en direct des fenêtres"
 
-#: src/shell-plugin.c:8270
+#: src/shell-plugin.c:8275
 msgid "Needs compositing; minimized windows show their icon"
 msgstr "Nécessite la composition ; les fenêtres réduites montrent leur icône"
 
-#: src/shell-plugin.c:8278 src/shell-plugin.c:8730
+#: src/shell-plugin.c:8283 src/shell-plugin.c:8736
 msgid "Pills"
 msgstr "Pastilles"
 
-#: src/shell-plugin.c:8278 src/shell-plugin.c:8730
+#: src/shell-plugin.c:8283 src/shell-plugin.c:8736
 msgid "Dots"
 msgstr "Points"
 
-#: src/shell-plugin.c:8278 src/shell-plugin.c:8730
+#: src/shell-plugin.c:8283 src/shell-plugin.c:8736
 msgid "Numbers"
 msgstr "Nombres"
 
-#: src/shell-plugin.c:8282
+#: src/shell-plugin.c:8287
 msgid "Hide with one workspace"
 msgstr "Masquer s'il n'y a qu'un espace de travail"
 
-#: src/shell-plugin.c:8284 src/shell-plugin.c:8560
+#: src/shell-plugin.c:8289 src/shell-plugin.c:8565
 msgid "Workspaces"
 msgstr "Espaces de travail"
 
-#: src/shell-plugin.c:8286
+#: src/shell-plugin.c:8291
 msgid "How many"
 msgstr "Combien"
 
-#: src/shell-plugin.c:8287
+#: src/shell-plugin.c:8292
 msgid "Rename…"
 msgstr "Renommer…"
 
-#: src/shell-plugin.c:8288
+#: src/shell-plugin.c:8293
 msgid "Scroll to switch"
 msgstr "Défiler pour changer"
 
-#: src/shell-plugin.c:8288
+#: src/shell-plugin.c:8293
 msgid "With the wheel over the indicator"
 msgstr "Avec la molette au-dessus de l'indicateur"
 
-#: src/shell-plugin.c:8289
+#: src/shell-plugin.c:8294
 msgid "Go round"
 msgstr "En boucle"
 
-#: src/shell-plugin.c:8289
+#: src/shell-plugin.c:8294
 msgid "From the last one back to the first"
 msgstr "Du dernier, on revient au premier"
 
-#: src/shell-plugin.c:8301
+#: src/shell-plugin.c:8306
 msgid "Clock"
 msgstr "Horloge"
 
-#: src/shell-plugin.c:8303
+#: src/shell-plugin.c:8308
 msgid "Time over date"
 msgstr "Heure au-dessus de la date"
 
-#: src/shell-plugin.c:8303
+#: src/shell-plugin.c:8308
 msgid "Date over time"
 msgstr "Date au-dessus de l'heure"
 
-#: src/shell-plugin.c:8303
+#: src/shell-plugin.c:8308
 msgid "One line"
 msgstr "Une ligne"
 
-#: src/shell-plugin.c:8303
+#: src/shell-plugin.c:8308
 msgid "Time only"
 msgstr "Heure seule"
 
-#: src/shell-plugin.c:8306
+#: src/shell-plugin.c:8311
 msgid "24 hours"
 msgstr "24 heures"
 
-#: src/shell-plugin.c:8307
+#: src/shell-plugin.c:8312
 msgid "Seconds"
 msgstr "Secondes"
 
-#: src/shell-plugin.c:8309
+#: src/shell-plugin.c:8314
 msgid "Weekday"
 msgstr "Jour de la semaine"
 
-#: src/shell-plugin.c:8310
+#: src/shell-plugin.c:8315
 msgid "Date"
 msgstr "Date"
 
-#: src/shell-plugin.c:8315
+#: src/shell-plugin.c:8320
 msgid "Your language's default"
 msgstr "Celui de votre langue"
 
-#: src/shell-plugin.c:8315
+#: src/shell-plugin.c:8320
 msgid "Custom…"
 msgstr "Personnalisé…"
 
-#: src/shell-plugin.c:8316
+#: src/shell-plugin.c:8321
 msgid "Date format"
 msgstr "Format de la date"
 
-#: src/shell-plugin.c:8322
+#: src/shell-plugin.c:8327
 msgid "Your format"
 msgstr "Votre format"
 
-#: src/shell-plugin.c:8322
+#: src/shell-plugin.c:8327
 msgid "%a %-d %b gives Mon 16 Nov"
 msgstr "%a %-d %b donne lun. 16 nov."
 
-#: src/shell-plugin.c:8328
+#: src/shell-plugin.c:8333
 msgid "Time size"
 msgstr "Taille de l'heure"
 
-#: src/shell-plugin.c:8329
+#: src/shell-plugin.c:8334
 msgid "Time weight"
 msgstr "Graisse de l'heure"
 
-#: src/shell-plugin.c:8329
+#: src/shell-plugin.c:8334
 msgid "Weight"
 msgstr "Graisse"
 
-#: src/shell-plugin.c:8331
+#: src/shell-plugin.c:8336
 msgid "Date size"
 msgstr "Taille de la date"
 
-#: src/shell-plugin.c:8332
+#: src/shell-plugin.c:8337
 msgid "Date weight"
 msgstr "Graisse de la date"
 
-#: src/shell-plugin.c:8333
+#: src/shell-plugin.c:8338
 msgid "Space between lines"
 msgstr "Espace entre les lignes"
 
-#: src/shell-plugin.c:8336 src/shell-plugin.c:8728
+#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
 msgid "With analog clock"
 msgstr "Avec horloge analogique"
 
-#: src/shell-plugin.c:8336 src/shell-plugin.c:8728
+#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
 msgid "With large clock"
 msgstr "Avec grande horloge"
 
-#: src/shell-plugin.c:8336 src/shell-plugin.c:8728
+#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
 msgid "Compact"
 msgstr "Compact"
 
-#: src/shell-plugin.c:8336 src/shell-plugin.c:8728
+#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
 msgid "With notifications"
 msgstr "Avec notifications"
 
-#: src/shell-plugin.c:8337
+#: src/shell-plugin.c:8342
 msgid "Like Windows 7"
 msgstr "Comme Windows 7"
 
-#: src/shell-plugin.c:8337
+#: src/shell-plugin.c:8342
 msgid "Like GNOME and macOS"
 msgstr "Comme GNOME et macOS"
 
-#: src/shell-plugin.c:8338
+#: src/shell-plugin.c:8343
 msgid "Calendar"
 msgstr "Calendrier"
 
-#: src/shell-plugin.c:8340
+#: src/shell-plugin.c:8345
 msgid "Week numbers"
 msgstr "Numéros de semaine"
 
-#: src/shell-plugin.c:8351
+#: src/shell-plugin.c:8356
 msgid "Show network speed"
 msgstr "Afficher le débit réseau"
 
-#: src/shell-plugin.c:8351
+#: src/shell-plugin.c:8356
 msgid "Download and upload, on the panel"
 msgstr "Téléchargement et envoi, sur le panneau"
 
-#: src/shell-plugin.c:8380 src/systray.c:6677
+#: src/shell-plugin.c:8385 src/systray.c:6677
 msgid "Quick Settings"
 msgstr "Réglages rapides"
 
-#: src/shell-plugin.c:8381
+#: src/shell-plugin.c:8386
 msgid "One panel for everything"
 msgstr "Un seul panneau pour tout"
 
-#: src/shell-plugin.c:8381
+#: src/shell-plugin.c:8386
 msgid "Sound, network, Bluetooth and power open together"
 msgstr "Son, réseau, Bluetooth et alimentation s'ouvrent ensemble"
 
-#: src/shell-plugin.c:8384 src/shell-plugin.c:8729
+#: src/shell-plugin.c:8389 src/shell-plugin.c:8735
 msgid "Same as the layout"
 msgstr "Comme la disposition"
 
-#: src/shell-plugin.c:8386
+#: src/shell-plugin.c:8391
 msgid "The panel restarts to change it"
 msgstr "Le panneau redémarre pour le changer"
 
-#: src/shell-plugin.c:8389
+#: src/shell-plugin.c:8394
 msgid "Built-in icons"
 msgstr "Icônes intégrées"
 
-#: src/shell-plugin.c:8390 src/systray.c:6132 src/systray.c:6162
+#: src/shell-plugin.c:8395 src/systray.c:6132 src/systray.c:6162
 #: src/systray.c:6189 src/systray.c:6331
 msgid "Network"
 msgstr "Réseau"
 
-#: src/shell-plugin.c:8392 src/systray.c:5770 src/systray.c:5772
+#: src/shell-plugin.c:8397 src/systray.c:5770 src/systray.c:5772
 #: src/systray.c:6135 src/systray.c:6164 src/systray.c:6190 src/systray.c:6332
 #: src/systray.c:8254 src/systray.c:8372 src/systray.c:8409
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
-#: src/shell-plugin.c:8393
+#: src/shell-plugin.c:8398
 msgid "Battery"
 msgstr "Batterie"
 
-#: src/shell-plugin.c:8396
+#: src/shell-plugin.c:8401
 msgid "Battery icon without a battery"
 msgstr "Icône de batterie sans batterie"
 
-#: src/shell-plugin.c:8396
+#: src/shell-plugin.c:8401
 msgid "For desktop computers"
 msgstr "Pour les ordinateurs de bureau"
 
-#: src/shell-plugin.c:8398
+#: src/shell-plugin.c:8403
 msgid "Clipboard history"
 msgstr "Historique du presse-papiers"
 
-#: src/shell-plugin.c:8399
+#: src/shell-plugin.c:8404
 msgid "USB drives"
 msgstr "Clés USB"
 
-#: src/shell-plugin.c:8400
+#: src/shell-plugin.c:8405
 msgid "Screenshots"
 msgstr "Captures d'écran"
 
-#: src/shell-plugin.c:8405
+#: src/shell-plugin.c:8410
 msgid "One-colour icons"
 msgstr "Icônes d'une seule couleur"
 
-#: src/shell-plugin.c:8405
+#: src/shell-plugin.c:8410
 msgid "When an app has them"
 msgstr "Quand l'application en a"
 
-#: src/shell-plugin.c:8407
+#: src/shell-plugin.c:8412
 msgid "Icons of other apps"
 msgstr "Icônes des autres applications"
 
-#: src/shell-plugin.c:8408
+#: src/shell-plugin.c:8413
 msgid "Always show all icons"
 msgstr "Toujours afficher toutes les icônes"
 
-#: src/shell-plugin.c:8408
+#: src/shell-plugin.c:8413
 msgid "Without the arrow that opens the hidden ones"
 msgstr "Sans la flèche qui ouvre celles masquées"
 
-#: src/shell-plugin.c:8410
+#: src/shell-plugin.c:8415
 msgid "Hide new icons"
 msgstr "Masquer les nouvelles icônes"
 
-#: src/shell-plugin.c:8410
+#: src/shell-plugin.c:8415
 msgid "They start behind the arrow"
 msgstr "Elles commencent derrière la flèche"
 
-#: src/shell-plugin.c:8411
+#: src/shell-plugin.c:8416
 msgid "Left click opens the menu"
 msgstr "Le clic gauche ouvre le menu"
 
-#: src/shell-plugin.c:8411
+#: src/shell-plugin.c:8416
 msgid "Right click then hides or moves the icon"
 msgstr "Le clic droit masque ou déplace alors l'icône"
 
-#: src/shell-plugin.c:8413
+#: src/shell-plugin.c:8418
 msgid "Modern icon for IBus"
 msgstr "Icône moderne pour IBus"
 
-#: src/shell-plugin.c:8413
+#: src/shell-plugin.c:8418
 msgid "It can be hidden like the others; IBus restarts once"
 msgstr "Elle peut être masquée comme les autres ; IBus redémarre une fois"
 
-#: src/shell-plugin.c:8435
+#: src/shell-plugin.c:8440
 msgid "Bell on the panel"
 msgstr "Cloche sur le panneau"
 
-#: src/shell-plugin.c:8435
+#: src/shell-plugin.c:8440
 msgid "Opens the list of past notifications"
 msgstr "Ouvre la liste des notifications passées"
 
-#: src/shell-plugin.c:8436
+#: src/shell-plugin.c:8441
 msgid "No pop-ups; they go straight to the list"
 msgstr "Pas de fenêtres surgissantes ; elles vont directement dans la liste"
 
-#: src/shell-plugin.c:8437
+#: src/shell-plugin.c:8442
 msgid "Pop-ups stay for"
 msgstr "Durée d'affichage"
 
-#: src/shell-plugin.c:8437
+#: src/shell-plugin.c:8442
 msgid "Urgent ones stay until you close them"
 msgstr "Les urgentes restent jusqu'à ce que vous les fermiez"
 
-#: src/shell-plugin.c:8444
+#: src/shell-plugin.c:8449
 msgid "Ultimate Shell for XFCE"
 msgstr "Ultimate Shell pour XFCE"
 
-#: src/shell-plugin.c:8444
+#: src/shell-plugin.c:8449
 msgid "macOS, GNOME and Windows style desktop shell"
 msgstr "Shell de bureau dans le style de macOS, GNOME et Windows"
 
-#: src/shell-plugin.c:8448
+#: src/shell-plugin.c:8453
 msgid "Same as the system"
 msgstr "Comme le système"
 
-#: src/shell-plugin.c:8454
+#: src/shell-plugin.c:8459
 msgid "Language"
 msgstr "Langue"
 
-#: src/shell-plugin.c:8454
+#: src/shell-plugin.c:8459
 msgid "Of the shell only. The panel restarts to change it"
 msgstr "Du shell seulement. Le panneau redémarre pour la changer"
 
-#: src/shell-plugin.c:8456
+#: src/shell-plugin.c:8461
 msgid "All settings"
 msgstr "Tous les réglages"
 
-#: src/shell-plugin.c:8460
+#: src/shell-plugin.c:8465
 msgid "Backup"
 msgstr "Sauvegarde"
 
-#: src/shell-plugin.c:8460
+#: src/shell-plugin.c:8465
 msgid "A file for later or for another computer"
 msgstr "Un fichier pour plus tard ou pour un autre ordinateur"
 
-#: src/shell-plugin.c:8461
+#: src/shell-plugin.c:8466
 msgid "Helps when something looks wrong"
 msgstr "Utile quand quelque chose s'affiche mal"
 
-#: src/shell-plugin.c:8461 src/start-menu.c:2831 src/start-menu.c:3815
+#: src/shell-plugin.c:8466 src/start-menu.c:2831 src/start-menu.c:3815
 #: src/start-menu.c:3841
 msgid "Restart"
 msgstr "Redémarrer"
 
-#: src/shell-plugin.c:8472
+#: src/shell-plugin.c:8477
 msgid "Ultimate Shell — Control & Customization"
 msgstr "Ultimate Shell — Contrôle et personnalisation"
 
-#: src/shell-plugin.c:8475 src/start-menu.c:5495 src/systray.c:4247
+#: src/shell-plugin.c:8480 src/start-menu.c:5495 src/systray.c:4247
 msgid "_Close"
 msgstr "_Fermer"
 
-#: src/shell-plugin.c:8507
+#: src/shell-plugin.c:8512
 msgid "Save as Shell…"
 msgstr "Enregistrer comme shell…"
 
-#: src/shell-plugin.c:8508
+#: src/shell-plugin.c:8513
 msgid "Save to Existing Shell…"
 msgstr "Enregistrer dans un shell existant…"
 
-#: src/shell-plugin.c:8509
+#: src/shell-plugin.c:8514
 msgid "Delete Shell…"
 msgstr "Supprimer un shell…"
 
-#: src/shell-plugin.c:8571
+#: src/shell-plugin.c:8576
 msgid "This item has no settings of its own. Its placement is set above."
 msgstr ""
 "Cet élément n'a pas de réglages propres. Sa place se choisit ci-dessus."
 
-#: src/shell-plugin.c:8754 src/shell-plugin.c:8816
+#: src/shell-plugin.c:8760 src/shell-plugin.c:8822
 msgid "Calendar Style"
 msgstr "Style du calendrier"
 
-#: src/shell-plugin.c:8754 src/shell-plugin.c:8817
+#: src/shell-plugin.c:8760 src/shell-plugin.c:8823
 msgid "Change Style"
 msgstr "Changer de style"
 
-#: src/shell-plugin.c:8771 src/shell-plugin.c:8818
+#: src/shell-plugin.c:8777 src/shell-plugin.c:8824
 msgid "Turn Off Quick Settings"
 msgstr "Désactiver les Réglages rapides"
 
-#: src/shell-plugin.c:8771
+#: src/shell-plugin.c:8777
 msgid "Turn On Quick Settings"
 msgstr "Activer les Réglages rapides"
 
-#: src/shell-plugin.c:8942
+#: src/shell-plugin.c:8948
 msgid "Restart Panel"
 msgstr "Redémarrer le panneau"
 

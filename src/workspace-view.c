@@ -1144,8 +1144,6 @@ static cairo_surface_t *wsview_small_blurred(WsView *v, const WsBackdrop *bd, gi
 }
 
 /* ---- behind the panel and the dock ---- */
-#define WSVIEW_BAR_SHRINK 8
-#define WSVIEW_BAR_RADIUS 3
 static cairo_surface_t *g_wsbar_pic = NULL;
 static GdkRectangle     g_wsbar_mon;
 static gboolean         g_wsbar_stale = TRUE;
@@ -1186,10 +1184,12 @@ cairo_surface_t *workspace_view_bar_wallpaper(GdkRectangle *mon) {
         WnckWorkspace *ws = wnck_screen_get_active_workspace(v->screen);
         const WsBackdrop *bd = ws ? wsview_backdrop(wnck_workspace_get_number(ws)) : NULL;
         if (bd && !(bd->path && bd->path[0] && bd->style != WS_BD_NONE)) bd = NULL;
+        const gint scale = MAX(1, gtk_widget_get_scale_factor(v->btn));
+        const gint shrink = popup_blur_shrink(m.height * scale);      /* as soft as the popups */
         cairo_surface_t *s = (m.width < 64 || m.height < 64) ? NULL :
-            wsview_small_blurred(v, bd, m.width, m.height, MAX(1, gtk_widget_get_scale_factor(v->btn)),
-                                 (m.width + WSVIEW_BAR_SHRINK - 1) / WSVIEW_BAR_SHRINK,
-                                 (m.height + WSVIEW_BAR_SHRINK - 1) / WSVIEW_BAR_SHRINK, WSVIEW_BAR_RADIUS);
+            wsview_small_blurred(v, bd, m.width, m.height, scale,
+                                 (m.width * scale + shrink - 1) / shrink,
+                                 (m.height * scale + shrink - 1) / shrink, BLUR_RADIUS);
         if (s) {                                             /* else keep what there was */
             g_clear_pointer(&g_wsbar_pic, cairo_surface_destroy);
             g_wsbar_pic = s;

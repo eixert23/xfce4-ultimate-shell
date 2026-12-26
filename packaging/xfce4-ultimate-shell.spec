@@ -26,6 +26,8 @@ BuildRequires:  pkgconfig(libxfconf-0)
 BuildRequires:  pkgconfig(libwnck-3.0)
 BuildRequires:  pkgconfig(x11)
 BuildRequires:  pkgconfig(xtst)
+BuildRequires:  pkgconfig(xcomposite)
+BuildRequires:  pkgconfig(xdamage)
 BuildRequires:  pkgconfig(dbusmenu-gtk3-0.4)
 
 # the shared libraries are worked out by rpm itself

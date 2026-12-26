@@ -21,6 +21,7 @@
 #include "workspace-indicator.h"
 #include "workspace-view.h"
 #include "popup-blur.h"
+#include "live-blur.h"
 #include "net-speed.h"
 #include "notifications.h"
 #include "app-title.h"
@@ -4666,6 +4667,7 @@ static void bar_blur_changed(UltimateShell *shell) {
     }
     appearance_changed(shell);
     workspace_view_bar_invalidate();
+    if (!on) live_blur_shutdown();
     GtkWidget *top = gtk_widget_get_toplevel(shell->root_box);
     if (GTK_IS_WIDGET(top)) gtk_widget_queue_draw(top);
     if (GTK_IS_WIDGET(shell->dock_window)) gtk_widget_queue_draw(shell->dock_window);
@@ -4677,9 +4679,6 @@ static gboolean on_panel_blur_draw(GtkWidget *top, cairo_t *cr, GtkWidget *root)
     UltimateShell *shell = g_object_get_data(G_OBJECT(root), "ultimate-shell");
     if (!shell || !shell->bar_blur || !gtk_widget_get_window(top) || !gtk_widget_get_mapped(root) ||
         !gdk_screen_is_composited(gtk_widget_get_screen(top))) return FALSE;
-    GdkRectangle mon;
-    cairo_surface_t *wall = workspace_view_bar_wallpaper(&mon);
-    if (!wall) return FALSE;
 
     /* a floating panel paints its colour on our box, inside its margin; else on the window */
     const gint pa = (gint)shell_arrangement(shell);
@@ -4705,6 +4704,11 @@ static gboolean on_panel_blur_draw(GtkWidget *top, cairo_t *cr, GtkWidget *root)
     cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
     cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
     cairo_close_path(cr);
+    const GdkRectangle strip = { ox + x, oy + y, w, h };
+    GdkRectangle mon;
+    cairo_surface_t *wall;
+    if (live_blur_paint(top, cr, &strip, ox, oy)) return FALSE;
+    if ((wall = workspace_view_bar_wallpaper(&mon)) == NULL) { cairo_new_path(cr); return FALSE; }
     popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
                      (gdouble)mon.width / cairo_image_surface_get_width(wall),
                      (gdouble)mon.height / cairo_image_surface_get_height(wall));
@@ -4806,6 +4810,7 @@ static void panel_shadow_update(UltimateShell *shell) {
 
     if (!g_pshadow) {
         g_pshadow = gtk_window_new(GTK_WINDOW_POPUP);
+        live_blur_ignore(g_pshadow);
         GdkVisual *v = gdk_screen_get_rgba_visual(gtk_widget_get_screen(g_pshadow));
         if (v) gtk_widget_set_visual(g_pshadow, v);
         gtk_widget_set_app_paintable(g_pshadow, TRUE);
@@ -8662,6 +8667,7 @@ static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
     dock_window_shutdown();
     workspace_view_shutdown();
     popup_blur_shutdown();
+    live_blur_shutdown();
     super_key_shutdown();
     windowck_shutdown();
 }

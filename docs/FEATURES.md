@@ -37,7 +37,8 @@
   indicators, and the GTK / icon / title-bar themes for light and dark)
 - Frameless panel with its own soft shadow; panel and dock opacity
 - Blur behind popups, menus and start menus, and behind the panel and dock (each optional,
-  needs desktop compositing)
+  needs desktop compositing). The panel and dock blur what is behind them live: windows you
+  drag under them, too
 
 ## Dock (macOS and GNOME)
 

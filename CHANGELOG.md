@@ -18,6 +18,8 @@
 - A *Save* button for the shell theme you are using. You also see right away when it has changes.
 - Right-click the start button, the clock, Quick Settings or the workspace indicator to change
   its style. Quick Settings can be turned off there too: you then get separate tray icons.
+- The blur behind the panel and the dock is live: a window you drag under them is blurred too, not
+  only the wallpaper.
 
 **Better**
 - App Grid and Launchpad are cleaner: no user picture or power buttons at the bottom. Turn

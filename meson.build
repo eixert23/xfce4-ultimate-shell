@@ -21,6 +21,8 @@ wnck_dep      = dependency('libwnck-3.0')
 x11_dep       = dependency('x11')
 dbusmenu_dep  = dependency('dbusmenu-gtk3-0.4')
 xtst_dep      = dependency('xtst')
+xcomposite_dep = dependency('xcomposite')
+xdamage_dep   = dependency('xdamage')
 gmodule_dep   = dependency('gmodule-2.0')
 
 # xfce4-panel 4.20 stopped installing xfce-panel-plugin-provider.h (it was always
@@ -52,6 +54,7 @@ sources = [
   'src/workspace-indicator.c',
   'src/workspace-view.c',
   'src/popup-blur.c',
+  'src/live-blur.c',
   'src/settings-cards.c',
   'src/system-look.c',
   'src/super-key.c',
@@ -67,7 +70,7 @@ shared_module('ultimateshell',
   sources,
   dependencies: [gtk_dep, glib_dep, gio_unix_dep,
     panel_dep, ui_dep, util_dep, xfconf_dep,
-    wnck_dep, x11_dep, xtst_dep, dbusmenu_dep, gmodule_dep
+    wnck_dep, x11_dep, xtst_dep, xcomposite_dep, xdamage_dep, dbusmenu_dep, gmodule_dep
   ],
   # The panel unloads a plugin that is removed, while timers and event filters still point into it
   link_args: ['-Wl,-z,nodelete'],

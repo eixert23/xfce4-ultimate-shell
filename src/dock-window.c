@@ -4,6 +4,7 @@
 #include "taskbar.h"
 #include "start-menu.h"
 #include "popup-blur.h"
+#include "live-blur.h"
 #include "workspace-view.h"
 #include <gdk/gdk.h>
 #include <gdk/gdkx.h>
@@ -23,10 +24,6 @@ static guint g_dock_slide_anim_id = 0;
 static gboolean g_dock_should_hide = FALSE;
 static gint64 g_dock_hide_deadline_us = 0;
 static gdouble g_dock_hide_progress = 0.0;
-/* Blur behind the dock: the wallpaper, or - sliding in over a window - the screen as it was then */
-static gboolean         g_dock_over_window = FALSE;
-static cairo_surface_t *g_dock_snap = NULL;
-static gint             g_dock_snap_shrink = 8;
 static gboolean g_dock_hovered = FALSE;
 static gdouble g_dock_zoom_progress = 0.0;
 static gdouble g_dock_cursor_x = 0.0;
@@ -346,6 +343,7 @@ static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble 
     ox += wx; oy += wy;
     if (!g_dshadow) {
         g_dshadow = gtk_window_new(GTK_WINDOW_POPUP);
+        live_blur_ignore(g_dshadow);
         GdkVisual *v = gdk_screen_get_rgba_visual(scr);
         if (v) gtk_widget_set_visual(g_dshadow, v);
         gtk_widget_set_app_paintable(g_dshadow, TRUE);
@@ -381,6 +379,16 @@ static void dock_shadow_update(UltimateShell *shell, GtkWidget *widget, gdouble 
     if (!gtk_widget_get_visible(g_dshadow)) gtk_widget_show(g_dshadow);
     dshadow_sit_under_dock();
     if (changed) gtk_widget_queue_draw(g_dshadow);
+}
+
+/* An icon ready to paint. Kept with it: turning it into one takes longer than painting it. */
+static cairo_surface_t *icon_surface(GdkPixbuf *pb) {
+    cairo_surface_t *s = g_object_get_data(G_OBJECT(pb), "dock-surface");
+    if (!s) {
+        s = gdk_cairo_surface_create_from_pixbuf(pb, 1, NULL);
+        g_object_set_data_full(G_OBJECT(pb), "dock-surface", s, (GDestroyNotify)cairo_surface_destroy);
+    }
+    return s;
 }
 
 static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateShell *shell) {
@@ -676,15 +684,21 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         cairo_surface_t *wall;
         if (!gdk_screen_is_composited(gtk_widget_get_screen(widget))) {
             alpha = 1.0;
-        } else if (g_dock_snap) {
-            const gdouble k = (gdouble)g_dock_snap_shrink / gtk_widget_get_scale_factor(widget);
+        } else if (g_dock_hide_progress > 0.999) {
+            live_blur_stop(top);                             /* out of sight */
+        } else {
+            /* where the shelf stands when it is out: the same while it slides */
+            const GdkRectangle strip = { win_x + wx + (gint)floor(sx), win_y + wy + (gint)floor(sy), (gint)ceil(sw), (gint)ceil(sh) };
             draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
-            popup_blur_paint(cr, g_dock_snap, ox, oy, k, k);
-        } else if ((wall = workspace_view_bar_wallpaper(&mon)) != NULL) {
-            draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
-            popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
-                             (gdouble)mon.width / cairo_image_surface_get_width(wall),
-                             (gdouble)mon.height / cairo_image_surface_get_height(wall));
+            if (live_blur_paint(top, cr, &strip, ox, oy)) {
+                ;                                            /* what is behind it now */
+            } else if ((wall = workspace_view_bar_wallpaper(&mon)) != NULL) {
+                popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
+                                 (gdouble)mon.width / cairo_image_surface_get_width(wall),
+                                 (gdouble)mon.height / cairo_image_surface_get_height(wall));
+            } else {
+                cairo_new_path(cr);
+            }
         }
     }
     draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
@@ -802,7 +816,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
                     cairo_save(cr);
                     cairo_translate(cr, ix + OFF[o][0] * k, iy + OFF[o][1] * k);
                     cairo_scale(cr, draw_sz / (gdouble)pb_w, draw_sz / (gdouble)pb_h);
-                    gdk_cairo_set_source_pixbuf(cr, pb, 0.0, 0.0);
+                    cairo_set_source_surface(cr, icon_surface(pb), 0.0, 0.0);
                     cairo_pattern_t *mask = cairo_pattern_reference(cairo_get_source(cr));
                     cairo_set_source_rgba(cr, 0, 0, 0, 0.09);
                     cairo_mask(cr, mask);
@@ -814,7 +828,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
                 cairo_save(cr);
                 cairo_translate(cr, ix, iy);
                 cairo_scale(cr, draw_sz / (gdouble)pb_w, draw_sz / (gdouble)pb_h);
-                gdk_cairo_set_source_pixbuf(cr, pb, 0.0, 0.0);
+                cairo_set_source_surface(cr, icon_surface(pb), 0.0, 0.0);
                 cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
                 cairo_paint_with_alpha(cr, items[i].more ? 0.4 : 1.0);           /* there are others behind it */
                 cairo_restore(cr);
@@ -1707,6 +1721,7 @@ static gboolean dock_slide_anim_tick(gpointer user_data) {
 
     if (fabs(g_dock_hide_progress - target) <= 0.015) {
         g_dock_hide_progress = target;
+        if (target > 0.5) live_blur_stop(shell->dock_window);
         update_dock_input_shape(shell);
         if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
         gtk_widget_queue_draw(shell->dock_window);
@@ -1726,10 +1741,6 @@ static gboolean dock_slide_anim_tick(gpointer user_data) {
 
 static void start_dock_slide_animation(UltimateShell *shell, gboolean hide_now) {
     if (g_dock_should_hide != hide_now) {
-        if (!hide_now && g_dock_hide_progress > 0.9) {       /* out of sight: not in its own picture */
-            g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
-            if (shell->bar_blur && g_dock_over_window) g_dock_snap = popup_blur_capture(&g_dock_snap_shrink);
-        }
         g_dock_should_hide = hide_now;
         if (hide_now) {
             g_dock_hovered = FALSE;
@@ -1854,7 +1865,6 @@ static gboolean dock_autohide_tick(gpointer user_data) {
 
     const DockAutohideMode hide_mode = dock_hide_mode(shell);
     if (hide_mode == DOCK_HIDE_NEVER) {
-        g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
         g_dock_hide_deadline_us = 0;
         if (g_dock_should_hide || g_dock_hide_progress > 0.0) {
             start_dock_slide_animation(shell, FALSE);
@@ -1945,12 +1955,6 @@ static gboolean dock_autohide_tick(gpointer user_data) {
                 }
             }
         }
-    }
-
-    g_dock_over_window = window_overlaps_dock;
-    if (g_dock_snap && !window_overlaps_dock) {              /* the window went away under it */
-        g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
-        gtk_widget_queue_draw(shell->dock_window);
     }
 
     if (hide_mode == DOCK_HIDE_ALWAYS) {
@@ -2258,7 +2262,6 @@ void dock_window_init(UltimateShell *shell) {
 
 /* Stop all dock timers (called when the plugin is freed). */
 void dock_window_shutdown(void) {
-    g_clear_pointer(&g_dock_snap, cairo_surface_destroy);
     if (g_dshadow) { gtk_widget_destroy(g_dshadow); g_dshadow = NULL; }
     if (g_dock_label_win) { gtk_widget_destroy(g_dock_label_win); g_dock_label_win = NULL; g_dock_label_lbl = NULL; }
     if (g_dock_poll_id)       { g_source_remove(g_dock_poll_id);       g_dock_poll_id = 0; }

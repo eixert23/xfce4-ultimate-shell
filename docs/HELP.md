@@ -166,8 +166,8 @@ unless you choose it and confirm the password prompt.
 - Album art in the sound popup depends on what the player reports (browsers vary).
 - Old XEmbed tray icons must stay on the panel (they cannot be moved into the overflow menu).
 - The blur behind an open popup is a picture taken when it opens, so it does not follow a video
-  playing behind it. The panel and an always-visible dock blur the wallpaper, not a window
-  dragged under them. The panel's own right-click menu belongs to XFCE and is not blurred.
+  playing behind it. The panel and the dock do follow what is behind them. The panel's own
+  right-click menu belongs to XFCE and is not blurred.
 - No window or workspace animations (minimize, Magic Lamp, wobbly windows, workspace slide).
   Those have to be drawn by the compositor, and xfwm4's compositor has no effects API.
   See *Window effects* below.
