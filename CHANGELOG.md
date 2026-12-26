@@ -16,6 +16,8 @@
 - A saved shell also remembers your GTK, icon and title bar themes, for light and dark. Save
   your older shells again to add them.
 - A *Save* button for the shell theme you are using. You also see right away when it has changes.
+- Right-click the start button, the clock, Quick Settings or the workspace indicator to change
+  its style. Quick Settings can be turned off there too: you then get separate tray icons.
 
 **Better**
 - App Grid and Launchpad are cleaner: no user picture or power buttons at the bottom. Turn
@@ -26,10 +28,13 @@
 - The running apps in the Windows panel look like Windows 11: the mark sits inside the card and
   the other open apps have a grey one. You can set the space above and below the items.
 - Dock icons are a little smaller and closer together.
+- You can make the Classic start menu shorter: its right column scrolls. *Run…* is gone from it.
 - When the apps do not fit, you can scroll them in the Ubuntu dock, and the macOS dock shrinks
   its icons.
 - Tray icons are smaller, one-colour and have more room. On new installs, a left click opens
   an icon's menu.
+- App Grid and Launchpad fill bigger screens: icons, names and the space between them grow with
+  the screen. You can set your own spacing in the Start Menu settings.
 - App Grid and Launchpad stay open when you right-click a dock icon.
 - A hiding dock slides all the way to the screen edge.
 - Show Desktop and Network Speed can go in the Ubuntu dock.
@@ -39,6 +44,12 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
+- Submenus in the global menu always have the shell's look and blur. In some apps, such as
+  Thunar, they were plain.
+- The Classic start menu opens above the dock, not partly behind it.
+- A menu grows when an app adds items while it is opening. It was too short and had to be
+  scrolled the first time.
+- Turning Quick Settings on again could crash the panel.
 - The panel could crash at random, most often right after login.
 - Your changes in one layout no longer show up in the others.
 - The panel no longer jumps to the other edge before you are logged out.

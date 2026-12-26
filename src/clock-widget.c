@@ -810,6 +810,7 @@ GtkWidget *clock_widget_new(UltimateShell *shell) {
     clock_widget_rebuild_style(shell);
     g_signal_connect(cw->btn, "toggled", G_CALLBACK(on_clock_toggled), cw);
     g_signal_connect(cw->btn, "map", G_CALLBACK(on_clock_btn_map), cw);
+    shell_style_attach(shell, cw->btn, SHELL_STYLE_CALENDAR);
     g_signal_connect(cw->panel_time_lbl, "style-updated", G_CALLBACK(on_clock_lbl_style), NULL);
     return cw->btn;
 }

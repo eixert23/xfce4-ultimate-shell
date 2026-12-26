@@ -3,6 +3,7 @@
 - [Settings](#settings)
 - [Layouts and your own shells](#layouts-and-your-own-shells)
 - [Light and dark](#light-and-dark)
+- [Quick Settings or separate icons](#quick-settings-or-separate-icons)
 - [Optional extras](#optional-extras)
 - [Problems and fixes](#problems-and-fixes)
 - [What it changes on your system](#what-it-changes-on-your-system)
@@ -55,6 +56,12 @@ your apps.
   for Adwaita-dark, and pick it in System look.
 - Switching does not count as a change to your saved shell or theme.
 - Some apps only change after you close and open them again.
+
+## Quick Settings or separate icons
+
+Right-click Quick Settings ▸ *Turn Off Quick Settings* to get separate icons for sound, network,
+Bluetooth and battery, like in plain XFCE. To get it back, right-click one of those icons ▸ *Turn On
+Quick Settings*. The *Dark mode* button is in Quick Settings only.
 
 ## Optional extras
 

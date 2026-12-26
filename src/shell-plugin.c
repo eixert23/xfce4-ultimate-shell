@@ -533,7 +533,13 @@ static const gchar *ws_enabled_key_for(ShellLayoutMode mode, gboolean gnome) {
 }
 
 static const gint START_DEF_W[START_STYLE_COUNT] = { 420, 520, 600, 540, 900, 760, 900 };
-static const gint START_DEF_H[START_STYLE_COUNT] = { 520, 540, 620, 540, 680, 600, 680 };
+static void layout_base_update(const gchar *key, gint was, gint now);
+static void start_int_store(UltimateShell *shell, const gchar *key, gint v) {
+    gchar *k = g_strconcat("/plugins/ultimateshell/", key, NULL);
+    xfconf_channel_set_int(shell->channel, k, v);
+    g_free(k);
+}
+static const gint START_DEF_H[START_STYLE_COUNT] = { 520, 610, 620, 540, 680, 600, 680 };
 
 /* Another layout has been written for the next session: what is in memory still belongs to
    this one and must not be saved over it. */
@@ -688,6 +694,10 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
         xfconf_channel_set_int(shell->channel, key, shell->start_style_grid_icon[i]);
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_label_pt_%d", i);
         xfconf_channel_set_int(shell->channel, key, shell->start_style_label_pt[i]);
+        g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_gap_x_%d", i);
+        xfconf_channel_set_int(shell->channel, key, shell->start_style_gap_x[i]);
+        g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_gap_y_%d", i);
+        xfconf_channel_set_int(shell->channel, key, shell->start_style_gap_y[i]);
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_grid_cols_%d", i);
         xfconf_channel_set_int(shell->channel, key, shell->start_style_grid_cols[i]);
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_cat_mode_%d", i);
@@ -957,10 +967,16 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_list_icon_%d", i);
         shell->start_style_list_icon[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, 28) : 28;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_grid_icon_%d", i);
-        gint def_gi = (i == START_STYLE_GNOME) ? 48 : 42;   /* GNOME App Grid: 8 × 3 of 48 px icons */
+        const gboolean sheet = i == START_STYLE_FULLSCREEN || i == START_STYLE_GNOME;
+        gint def_gi = sheet ? START_AUTO_ICON : 42;
         shell->start_style_grid_icon[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_gi) : def_gi;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_label_pt_%d", i);
-        shell->start_style_label_pt[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, 10) : 10;
+        gint def_pt = sheet ? START_AUTO_PT : 10;
+        shell->start_style_label_pt[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_pt) : def_pt;
+        g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_gap_x_%d", i);
+        shell->start_style_gap_x[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, START_AUTO_GAP) : START_AUTO_GAP;
+        g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_gap_y_%d", i);
+        shell->start_style_gap_y[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, START_AUTO_GAP) : START_AUTO_GAP;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_grid_cols_%d", i);
         gint def_gc = (i == START_STYLE_GNOME) ? 8 : (i == START_STYLE_WIN10) ? 4 : 6;
         shell->start_style_grid_cols[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_gc) : def_gc;
@@ -981,8 +997,30 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     /* the first 0.4.1 test build saved the GNOME App Grid with the generic 6 columns / 42 px */
     if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_gnome_defaults_set", FALSE)) {
         shell->start_style_grid_cols[START_STYLE_GNOME] = 8;
-        shell->start_style_grid_icon[START_STYLE_GNOME] = 48;
+        shell->start_style_grid_icon[START_STYLE_GNOME] = START_AUTO_ICON;
         xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_gnome_defaults_set", TRUE);
+    }
+    /* Launchpad and App Grid had one size for every screen. Whoever never changed it gets the one
+       that goes by the screen. */
+    if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_sheet_auto_v7", FALSE)) {
+        static const gint sheets[] = { START_STYLE_FULLSCREEN, START_STYLE_GNOME };
+        for (gint i = 0; i < 2; i++) {
+            const gint s = sheets[i], was = s == START_STYLE_GNOME ? 48 : 42;
+            gchar k[32];
+            if (shell->start_style_grid_icon[s] == was) {
+                shell->start_style_grid_icon[s] = START_AUTO_ICON;
+                g_snprintf(k, sizeof k, "start_grid_icon_%d", s);
+                layout_base_update(k, was, START_AUTO_ICON);
+                start_int_store(shell, k, START_AUTO_ICON);
+            }
+            if (shell->start_style_label_pt[s] == 10) {
+                shell->start_style_label_pt[s] = START_AUTO_PT;
+                g_snprintf(k, sizeof k, "start_label_pt_%d", s);
+                layout_base_update(k, 10, START_AUTO_PT);
+                start_int_store(shell, k, START_AUTO_PT);
+            }
+        }
+        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_sheet_auto_v7", TRUE);
     }
     if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_win10_defaults_set", FALSE)) {
         shell->start_style_grid_cols[START_STYLE_WIN10] = 4;   /* medium tiles per row */
@@ -1071,6 +1109,16 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
 
     /* Dock: the style first, then that style's own settings */
     shell->dock_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_style", 0), 0, 1) : 0;
+    /* Classic was saved as 540 high but could not be that short: it stood at its full height. Now it
+       can, so whoever never resized it gets a height that shows all rows, as before. */
+    if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_classic_h_v7", FALSE)) {
+        if (shell->start_style_h[START_STYLE_WIN7] == 540) {
+            shell->start_style_h[START_STYLE_WIN7] = START_DEF_H[START_STYLE_WIN7];
+            layout_base_update("start_h_1", 540, START_DEF_H[START_STYLE_WIN7]);
+            start_int_store(shell, "start_h_1", START_DEF_H[START_STYLE_WIN7]);
+        }
+        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_classic_h_v7", TRUE);
+    }
     /* The docks' sizes were 36, 12 and 6 up to 0.6. Whoever never touched them gets the new ones. */
     if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_sizes_v7", FALSE)) {
         static const gchar *const sfx[] = { "", "_u" };
@@ -3790,8 +3838,10 @@ static void on_start_reset_menu_clicked(GtkButton *btn, UltimateShell *shell) {
     shell->start_style_cat_weight[st] = 600;
     shell->start_style_cat_spacing[st] = 4;
     shell->start_style_list_icon[st] = 28;
-    shell->start_style_grid_icon[st] = (st == START_STYLE_GNOME) ? 48 : 42;
-    shell->start_style_label_pt[st] = 10;
+    const gboolean sheet = st == START_STYLE_FULLSCREEN || st == START_STYLE_GNOME;
+    shell->start_style_grid_icon[st] = sheet ? START_AUTO_ICON : 42;
+    shell->start_style_label_pt[st] = sheet ? START_AUTO_PT : 10;
+    shell->start_style_gap_x[st] = shell->start_style_gap_y[st] = START_AUTO_GAP;
     shell->start_style_grid_cols[st] = (st == START_STYLE_GNOME) ? 8 : (st == START_STYLE_WIN10) ? 4 : 6;
     shell->start_style_cat_mode[st] = (st == START_STYLE_FULLSCREEN) ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_ICON_LABEL;
     shell->start_style_search_pos[st] = START_SEARCH_POS_DEFAULT;
@@ -3819,6 +3869,12 @@ static void start_cards_picker(GtkWidget *card, const gchar *label, const gchar 
     g_list_free(before);
 }
 
+static gchar *fmt_auto(gint v, gint low, const gchar *unit) {
+    return v <= low ? g_strdup(_("Auto")) : g_strdup_printf("%d %s", v, unit);
+}
+static gchar *fmt_auto_icon(gint v) { return fmt_auto(v, START_AUTO_ICON, "px"); }
+static gchar *fmt_auto_pt(gint v)   { return fmt_auto(v, START_AUTO_PT, "pt"); }
+static gchar *fmt_auto_gap(gint v)  { return fmt_auto(v, START_AUTO_GAP, "px"); }
 static void start_cards_fill(UltimateShell *shell) {
     GtkWidget *page = g_start_cards, *c;
     GList *old = gtk_container_get_children(GTK_CONTAINER(page));
@@ -3863,12 +3919,23 @@ static void start_cards_fill(UltimateShell *shell) {
     /* ---- sizes ---- */
     c = sc_card(page, _("Sizes"));
     if (has_icons)
-        sc_slider(c, _("App icons"), NULL, (pad || agrid) ? 32 : 24, (pad || agrid) ? 96 : 64, 2, "px",
-                  &shell->start_style_grid_icon[st], after_start_opt, shell);
+    {
+        GtkWidget *r = sc_slider(c, _("App icons"), NULL, (pad || agrid) ? START_AUTO_ICON : 24, (pad || agrid) ? 96 : 64, 2, "px",
+                                 &shell->start_style_grid_icon[st], after_start_opt, shell);
+        if (pad || agrid) sc_slider_format(r, fmt_auto_icon);
+    }
     if (has_rows)
         sc_slider(c, _("List icons"), NULL, 16, 48, 2, "px",
                   &shell->start_style_list_icon[st], after_start_opt, shell);
-    sc_slider(c, _("App names"), NULL, 8, 16, 1, "pt", &shell->start_style_label_pt[st], after_start_opt, shell);
+    GtkWidget *names = sc_slider(c, _("App names"), NULL, (pad || agrid) ? START_AUTO_PT : 8, 16, 1, "pt",
+                                 &shell->start_style_label_pt[st], after_start_opt, shell);
+    if (pad || agrid) {
+        sc_slider_format(names, fmt_auto_pt);
+        sc_slider_format(sc_slider(c, _("Space across"), _("Less when it would not fit"), START_AUTO_GAP, 200, 4, "px",
+                                   &shell->start_style_gap_x[st], after_start_opt, shell), fmt_auto_gap);
+        sc_slider_format(sc_slider(c, _("Space down"), NULL, START_AUTO_GAP, 160, 4, "px",
+                                   &shell->start_style_gap_y[st], after_start_opt, shell), fmt_auto_gap);
+    }
     if (!pad && !agrid)
         sc_row(c, _("Menu size"), tiles ? _("Open the menu and drag its top or bottom edge; the width follows the tiles")
                                        : _("Open the menu and drag any of its edges"), NULL);
@@ -3974,6 +4041,7 @@ static void start_cards_fill(UltimateShell *shell) {
     gtk_widget_show_all(page);
 }
 
+static GtkWidget *g_start_style_combo = NULL;
 static GtkWidget *build_start_page(UltimateShell *shell) {
     GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     const gchar *names[START_STYLE_COUNT + 1];
@@ -3983,6 +4051,11 @@ static GtkWidget *build_start_page(UltimateShell *shell) {
     GtkWidget *c = sc_card(page, NULL);
     GtkWidget *row = sc_choice(c, _("Style"), start_style_blurb(shell->start_style), names, NULL,
                                (gint *)&shell->start_style, after_start_style, shell);
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(gtk_bin_get_child(GTK_BIN(row))));
+    for (GList *l = kids; l; l = l->next) if (GTK_IS_COMBO_BOX(l->data)) g_start_style_combo = l->data;
+    g_list_free(kids);
+    if (g_start_style_combo)
+        g_signal_connect(g_start_style_combo, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_start_style_combo);
     sc_switch(c, _("Open with the Super key"), _("Super together with another key keeps working"),
               &shell->super_key_start, after_super_key, shell);
 
@@ -5070,7 +5143,7 @@ static gboolean layout_key_is_shared(const gchar *base) {
         "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
         "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab",
         "tb_orig_", "winck_saved_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
-        "shell_theme_", "desktop_label", "dock_sizes_v7", NULL
+        "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", NULL
     };
     static const gchar *const TRAY_LOOK[] = {            /* the tray's look is the layout's, the rest is habit */
         "tray_quick_settings", "tray_qs_style", "tray_icon_size", "tray_icon_spacing", "tray_request_symbolic", NULL
@@ -5108,6 +5181,23 @@ static gchar *layout_base_path(void) {
     gchar *p = g_build_filename(dir, "current-layout.base", NULL);
     g_free(dir);
     return p;
+}
+/* An update changed a default: that is not a change the user made to the layout. */
+static void layout_base_update(const gchar *key, gint was, gint now) {
+    gchar *p = layout_base_path();
+    GKeyFile *kf = g_key_file_new();
+    if (g_key_file_load_from_file(kf, p, G_KEY_FILE_NONE, NULL)) {
+        gchar *v = g_key_file_get_string(kf, "ultimateshell", key, NULL), *old = g_strdup_printf("i:%d", was);
+        if (g_strcmp0(v, old) == 0) {
+            gchar *n = g_strdup_printf("i:%d", now);
+            g_key_file_set_string(kf, "ultimateshell", key, n);
+            g_key_file_save_to_file(kf, p, NULL);
+            g_free(n);
+        }
+        g_free(v); g_free(old);
+    }
+    g_key_file_free(kf);
+    g_free(p);
 }
 static void layout_base_write(UltimateShell *shell) {
     gchar *p = layout_base_path();
@@ -8594,7 +8684,215 @@ void i18n_init(void) {
     textdomain(GETTEXT_PACKAGE);
 }
 
+/* ---- Change Style in the right-click menus ---- */
+/* A new style rebuilds the widget the menu belongs to, so it waits until the menu is gone. */
+typedef struct { UltimateShell *shell; ShellStyleKind kind; gint style; } StylePick;
+static gboolean style_pick_idle(gpointer d) {
+    StylePick *p = d;
+    UltimateShell *shell = p->shell;
+    switch (p->kind) {
+    case SHELL_STYLE_START:
+        if (g_start_style_combo) {                       /* the settings are open: they do the rest */
+            gtk_combo_box_set_active(GTK_COMBO_BOX(g_start_style_combo), p->style);
+        } else {
+            shell->start_style = p->style;
+            after_start_style(shell);
+        }
+        break;
+    case SHELL_STYLE_CALENDAR:
+        shell->cal_style = p->style;
+        after_clock_refill(shell);
+        break;
+    case SHELL_STYLE_QUICK:
+        g_pick_qs_style = p->style;
+        after_qs_style(shell);
+        break;
+    case SHELL_STYLE_WS:
+        shell->ws_style = p->style;
+        after_ws(shell);
+        cards_refill(CP_WS, shell);
+        break;
+    }
+    return G_SOURCE_REMOVE;
+}
+static void on_style_picked(GtkCheckMenuItem *mi, UltimateShell *shell) {
+    if (!gtk_check_menu_item_get_active(mi)) return;     /* the one that was on */
+    StylePick *p = g_new0(StylePick, 1);
+    const gint v = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mi), "style"));
+    p->shell = shell; p->kind = v >> 8; p->style = v & 0xff;
+    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, style_pick_idle, p, g_free);
+}
+static GtkWidget *style_submenu(UltimateShell *shell, ShellStyleKind kind) {
+    const gchar *start[START_STYLE_COUNT];
+    for (gint i = 0; i < START_STYLE_COUNT; i++) start[i] = start_style_name(i);
+    const gchar *cal[] = { _("With analog clock"), _("With large clock"), _("Compact"), _("With notifications") };
+    const gchar *qs[]  = { _("Same as the layout"), "Windows 11", "macOS", "GNOME" };
+    const gchar *ws[]  = { _("Pills"), _("Dots"), _("Numbers") };
+    const struct { const gchar **name; gint n, now; } list[] = {
+        [SHELL_STYLE_START]    = { start, START_STYLE_COUNT,  shell->start_style },
+        [SHELL_STYLE_CALENDAR] = { cal,   G_N_ELEMENTS(cal),  shell->cal_style },
+        [SHELL_STYLE_QUICK]    = { qs,    G_N_ELEMENTS(qs),   shell->tray_qs_style },
+        [SHELL_STYLE_WS]       = { ws,    G_N_ELEMENTS(ws),   shell->ws_style },
+    };
+    GtkWidget *m = gtk_menu_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(m), "ultimate-themed-menu");
+    GSList *group = NULL;
+    for (gint i = 0; i < list[kind].n; i++) {
+        GtkWidget *mi = gtk_radio_menu_item_new_with_label(group, list[kind].name[i]);
+        group = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(mi));
+        if (i == list[kind].now) gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(mi), TRUE);
+        g_object_set_data(G_OBJECT(mi), "style", GINT_TO_POINTER((kind << 8) | i));
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), mi);
+    }
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(m));
+    for (GList *l = kids; l; l = l->next) g_signal_connect(l->data, "toggled", G_CALLBACK(on_style_picked), shell);
+    g_list_free(kids);
+    gtk_widget_show_all(m);
+    return m;
+}
+GtkWidget *shell_style_menu_item(UltimateShell *shell, ShellStyleKind kind) {
+    GtkWidget *mi = gtk_menu_item_new_with_label(kind == SHELL_STYLE_CALENDAR ? _("Calendar Style") : _("Change Style"));
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(mi), style_submenu(shell, kind));
+    gtk_widget_show(mi);
+    return mi;
+}
+
+static gboolean quick_settings_toggle_idle(gpointer p) {
+    UltimateShell *shell = p;
+    shell->tray_quick_settings = !shell->tray_quick_settings;
+    after_qs(shell);
+    return G_SOURCE_REMOVE;
+}
+static void on_quick_settings_toggle(GtkMenuItem *mi, UltimateShell *shell) {
+    (void)mi;
+    g_idle_add(quick_settings_toggle_idle, shell);
+}
+GtkWidget *shell_quick_settings_menu_item(UltimateShell *shell) {
+    GtkWidget *mi = gtk_menu_item_new_with_label(shell->tray_quick_settings ? _("Turn Off Quick Settings") : _("Turn On Quick Settings"));
+    g_signal_connect(mi, "activate", G_CALLBACK(on_quick_settings_toggle), shell);
+    gtk_widget_show(mi);
+    return mi;
+}
+
+/* The clock and Quick Settings use the panel's menu. Its extra items show only on them. */
+static GtkWidget *g_menu_calendar = NULL, *g_menu_quick = NULL, *g_menu_quick_off = NULL;
+static gboolean g_menu_for_button = FALSE;
+static gboolean on_style_button_press(GtkWidget *btn, GdkEventButton *ev, gpointer d) {
+    if (ev->type != GDK_BUTTON_PRESS || ev->button != 3 || !g_anim_shell) return FALSE;
+    UltimateShell *shell = g_anim_shell;
+    const ShellStyleKind kind = GPOINTER_TO_INT(d);
+    if (!shell->plugin || !gtk_widget_is_ancestor(btn, GTK_WIDGET(shell->plugin))) {
+        GtkWidget *menu = gtk_menu_new();                /* in the dock there is no panel menu */
+        gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+        gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_style_menu_item(shell, kind));
+        if (kind == SHELL_STYLE_QUICK) gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_quick_settings_menu_item(shell));
+        g_signal_connect(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), NULL);
+        shell_popup_menu_at_button(GTK_MENU(menu), btn, (GdkEvent *)ev);
+        return TRUE;
+    }
+    GtkWidget *mi = kind == SHELL_STYLE_CALENDAR ? g_menu_calendar : g_menu_quick;
+    if (!mi) return FALSE;
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(mi), style_submenu(shell, kind));
+    gtk_widget_set_visible(g_menu_calendar, kind == SHELL_STYLE_CALENDAR);
+    gtk_widget_set_visible(g_menu_quick, kind == SHELL_STYLE_QUICK);
+    gtk_widget_set_visible(g_menu_quick_off, kind == SHELL_STYLE_QUICK);
+    g_menu_for_button = TRUE;
+    return FALSE;                                        /* on to the panel, which opens its menu */
+}
+void shell_style_attach(UltimateShell *shell, GtkWidget *btn, ShellStyleKind kind) {
+    (void)shell;
+    g_signal_connect(btn, "button-press-event", G_CALLBACK(on_style_button_press), GINT_TO_POINTER(kind));
+}
+static gboolean on_plugin_button_press(GtkWidget *w, GdkEventButton *ev, gpointer d) {
+    (void)w; (void)ev; (void)d;
+    if (!g_menu_for_button) {                            /* pressed somewhere else on the panel */
+        gtk_widget_hide(g_menu_calendar); gtk_widget_hide(g_menu_quick); gtk_widget_hide(g_menu_quick_off);
+    }
+    g_menu_for_button = FALSE;
+    return FALSE;
+}
+static void plugin_menu_add_styles(XfcePanelPlugin *plugin, UltimateShell *shell) {
+    g_menu_calendar  = gtk_menu_item_new_with_label(_("Calendar Style"));
+    g_menu_quick     = gtk_menu_item_new_with_label(_("Change Style"));
+    g_menu_quick_off = gtk_menu_item_new_with_label(_("Turn Off Quick Settings"));
+    g_signal_connect(g_menu_quick_off, "activate", G_CALLBACK(on_quick_settings_toggle), shell);
+    GtkWidget *all[] = { g_menu_calendar, g_menu_quick, g_menu_quick_off };
+    for (guint i = 0; i < G_N_ELEMENTS(all); i++) xfce_panel_plugin_menu_insert_item(plugin, GTK_MENU_ITEM(all[i]));
+    g_signal_connect(plugin, "button-press-event", G_CALLBACK(on_plugin_button_press), NULL);
+}
+
+/* ---- Menus that change while they are open ---- */
+/* GTK gives a menu its size once, when it opens. If the app adds items a moment later (Mousepad
+   does), the menu would stay too short and scroll. Make it as tall as it wants to be now. */
+typedef struct { gint first, last; } MenuFit;            /* wanted height: at first / last time */
+static gboolean menu_refit(gpointer d) {
+    GtkWidget *menu = d, *top = gtk_widget_get_toplevel(menu);
+    GdkWindow *win = GTK_IS_WINDOW(top) ? gtk_widget_get_window(top) : NULL;
+    if (win && gtk_widget_get_mapped(menu)) {
+        GdkDisplay *disp = gtk_widget_get_display(top);
+        GdkRectangle m;
+        gint x, y, px, py, w, h;
+        gdk_window_get_origin(win, &x, &y);
+        gdk_device_get_position(gdk_seat_get_pointer(gdk_display_get_default_seat(disp)), NULL, &px, &py);
+        gdk_monitor_get_workarea(gdk_display_get_monitor_at_window(disp, win), &m);
+        gtk_widget_get_preferred_width(top, NULL, &w);
+        gtk_widget_get_preferred_height(top, NULL, &h);
+        const gint ow = gdk_window_get_width(win), oh = gdk_window_get_height(win);
+        w = MAX(ow, w);
+        h = MIN(h, m.height);
+        if (h > oh) {
+            if (py >= y + oh - 16) y += oh - h;          /* it opened upward: the bottom (and its shadow) stays */
+            y = MAX(m.y, MIN(y, m.y + m.height - h));
+            x = MAX(m.x, MIN(x, m.x + m.width - w));
+            gdk_window_move_resize(win, x, y, w, h);
+        }
+    }
+    g_object_unref(menu);
+    return G_SOURCE_REMOVE;
+}
+static void on_menu_allocate(GtkWidget *menu, GtkAllocation *a, MenuFit *f) {
+    gint wants = 0;
+    gtk_widget_get_preferred_height(menu, NULL, &wants);
+    if (!f->first) f->first = f->last = wants;           /* shorter from the start is meant: it scrolls */
+    if (wants <= f->last) return;
+    f->last = wants;
+    if (a->height < wants) g_idle_add_full(GDK_PRIORITY_REDRAW - 5, menu_refit, g_object_ref(menu), NULL);
+}
+/* Every "show" in the process passes here; only menus are of interest. */
+static gboolean menu_show_hook(GSignalInvocationHint *hint, guint n, const GValue *params, gpointer d) {
+    (void)hint; (void)n; (void)d;
+    GtkWidget *menu = g_value_get_object(&params[0]);
+    if (!GTK_IS_MENU(menu)) return TRUE;
+    MenuFit *f = g_object_get_data(G_OBJECT(menu), "ult-menu-fit");
+    if (!f) {
+        f = g_new0(MenuFit, 1);
+        g_object_set_data_full(G_OBJECT(menu), "ult-menu-fit", f, g_free);
+        g_signal_connect(menu, "size-allocate", G_CALLBACK(on_menu_allocate), f);
+    }
+    f->first = f->last = 0;
+
+    /* An app may also rebuild its menu while it opens (Thunar does), after we styled it. So a
+       submenu without a style takes it from the menu it belongs to, before it is measured. */
+    GtkStyleContext *sc = gtk_widget_get_style_context(menu);
+    if (gtk_style_context_has_class(sc, "ultimate-themed-menu")) return TRUE;
+    GtkWidget *item = gtk_menu_get_attach_widget(GTK_MENU(menu));
+    GtkWidget *owner = GTK_IS_MENU_ITEM(item) ? gtk_widget_get_parent(item) : NULL;
+    if (GTK_IS_MENU(owner) && gtk_style_context_has_class(gtk_widget_get_style_context(owner), "ultimate-themed-menu")) {
+        gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+        gtk_style_context_add_class(sc, "ultimate-themed-menu");
+    }
+    return TRUE;                                         /* keep the hook */
+}
+static void menus_watch(void) {
+    static gboolean watching = FALSE;
+    if (watching) return;
+    watching = TRUE;
+    g_signal_add_emission_hook(g_signal_lookup("show", GTK_TYPE_WIDGET), 0, menu_show_hook, NULL, NULL);
+}
+
 static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
+    menus_watch();
     i18n_init();
     UltimateShell *shell = g_new0(UltimateShell, 1);
     shell->plugin = plugin;
@@ -8640,6 +8938,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
         "true\"",
         NULL);
     xfce_panel_plugin_menu_show_configure(plugin);
+    plugin_menu_add_styles(plugin, shell);
     GtkWidget *restart_item = gtk_menu_item_new_with_label(_("Restart Panel"));
     gtk_widget_show(restart_item);
     g_signal_connect(restart_item, "activate", G_CALLBACK(on_menu_restart_panel), NULL);

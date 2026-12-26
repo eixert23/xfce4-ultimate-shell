@@ -1950,10 +1950,6 @@ static void on_place_shortcut_clicked(GtkButton *btn, const gchar *place_id) {
         g_spawn_command_line_async("xfce4-settings-manager", NULL);
         return;
     }
-    if (g_strcmp0(place_id, "run") == 0) {
-        g_spawn_command_line_async("xfce4-appfinder --collapsed", NULL);
-        return;
-    }
     if (g_strcmp0(place_id, "trash") == 0) {
         g_spawn_command_line_async("sh -c \"thunar trash:/// 2>/dev/null || exo-open --launch FileManager trash:///\"", NULL);
         return;
@@ -2517,18 +2513,49 @@ static void on_win7_all_programs_toggled(GtkButton *btn, StartMenuUI *ui) {
     }
 }
 
+/* Launchpad and App Grid: icon, name and room between them. What is on "Auto" goes by the height
+   of the screen, so the icons fill a 768, a Full HD and a 2K screen alike; and all of it stays
+   within the room there is. */
+typedef struct { gint icon, pt, cell_w, cell_h, gap_x, gap_y; } FsGrid;
+static FsGrid g_fs_grid;
+static void fs_grid_measure(StartMenuUI *ui, gint st, gint width, gint height, gint cols, gint rows, gint other_h) {
+    UltimateShell *shell = ui->shell;
+    FsGrid *g = &g_fs_grid;
+    const gint scr_w = width + ui->fs_pad.left + ui->fs_pad.right, scr_h = height + ui->fs_pad.top + ui->fs_pad.bottom;
+    const gdouble k = MAX(1.0, MIN(scr_h, scr_w * 9 / 16) / 768.0);
+    const gint pt = shell->start_style_label_pt[st], icon = shell->start_style_grid_icon[st];
+    const gint gx = shell->start_style_gap_x[st], gy = shell->start_style_gap_y[st];
+
+    g->pt = pt > START_AUTO_PT ? CLAMP(pt, 8, 20) : MIN(13, (gint)(10 * (1 + (k - 1) * 0.35) + 0.5));
+    g->icon = icon > START_AUTO_ICON ? CLAMP(icon, 32, 96) : MIN(96, (gint)((st == START_STYLE_GNOME ? 48 : 42) * k));
+    const gint sides = st == START_STYLE_GNOME ? 2 * (g->icon + 24) + 24 : 200;             /* next pages / arrows */
+    const gint room_x = (width - sides) / cols - 4, room_y = MAX(220, height - other_h) / rows;
+    /* many columns or rows: smaller icons, so none ends up off the screen */
+    g->icon = MAX(24, MIN(g->icon, MIN(room_x - 24, room_y - 24 - (gint)(g->pt * 3.4))));
+
+    g->cell_w = MIN(MAX(MAX(88, g->icon + 50), g->pt * 8), MAX(72, room_x));
+    g->cell_h = CLAMP(MIN(MAX(76, g->icon + 34 + g->pt * 2), room_y - 12), 68, 165);
+    g->gap_x = gx > START_AUTO_GAP ? gx : MAX(14, (gint)(140 * k) - g->cell_w);
+    g->gap_y = gy > START_AUTO_GAP ? gy : MAX(10, (gint)(128 * k) - g->cell_h);
+    g->gap_x = MAX(0, MIN(g->gap_x, room_x - g->cell_w));
+    g->gap_y = MAX(0, MIN(g->gap_y, room_y - g->cell_h));
+}
+
 /* Item 7: Windows 11 Pinned Grid (Favorites Only) vs Fullscreen Search Grid (All Apps) */
 static void populate_win11_grid(StartMenuUI *ui, GtkWidget *target_flowbox, gboolean favorites_only) {
     GList *apps = get_sorted_apps_cached(ui);
 
     gint st = get_active_style_idx(ui->shell);
-    gint max_icon = (st == START_STYLE_FULLSCREEN || st == START_STYLE_GNOME) ? 96 : 64;
     gint grid_icon_px = (ui->shell && ui->shell->start_style_grid_icon[st] > 0)
-                        ? CLAMP(ui->shell->start_style_grid_icon[st], 24, max_icon) : 36;
+                        ? CLAMP(ui->shell->start_style_grid_icon[st], 24, 64) : 36;
     gboolean use_gen  = ui->shell ? ui->shell->start_generic_names : FALSE;
     gint cell_w = (st == START_STYLE_WIN11) ? MAX(80, grid_icon_px + 38) : MAX(88, grid_icon_px + 46);
     gint label_pt = (ui->shell && ui->shell->start_style_label_pt[st] > 0) ? CLAMP(ui->shell->start_style_label_pt[st], 8, 20) : 10;
     gint cell_h = (st == START_STYLE_WIN11) ? MAX(78, grid_icon_px + 26 + label_pt * 2) : MAX(84, grid_icon_px + 30 + label_pt * 2);
+    if (sm_style_fullscreen(ui->shell)) {                /* search results look like the pages */
+        grid_icon_px = g_fs_grid.icon; label_pt = g_fs_grid.pt;
+        cell_w = g_fs_grid.cell_w;     cell_h = g_fs_grid.cell_h;
+    }
 
     if (favorites_only) {
         /* Pinned: the user's own order (drag a tile onto another to move it) */
@@ -2990,19 +3017,14 @@ static void build_fullscreen_paged_deck(StartMenuUI *ui, GtkWidget *cat_box, con
     UltimateShell *shell = ui->shell;
     const gint st = all_only ? START_STYLE_GNOME : START_STYLE_FULLSCREEN;
     gint cat_icon_px  = (shell->start_style_cat_icon[st] > 0) ? CLAMP(shell->start_style_cat_icon[st], 16, 32) : 18;
-    gint grid_icon_px = (shell->start_style_grid_icon[st] > 0) ? CLAMP(shell->start_style_grid_icon[st], 32, 96) : 52;
-    gint label_pt     = (shell->start_style_label_pt[st] > 0) ? CLAMP(shell->start_style_label_pt[st], 8, 20) : 11;
     gint fs_cols      = (shell->start_style_grid_cols[st] > 0) ? CLAMP(shell->start_style_grid_cols[st], 4, 10) : 7;
     gint rows_set     = all_only ? shell->start_gnome_rows : shell->start_style_fs_rows;
     gint fs_rows      = (rows_set > 0) ? CLAMP(rows_set, 2, 6) : (all_only ? 3 : 4);
     StartCatDisplayMode cat_mode = shell->start_style_cat_mode[st];
     const gboolean one_run = all_only || cat_mode == START_CAT_DISPLAY_HIDDEN;   /* no categories: A-Z */
 
-    gint avail_grid_h = MAX(220, fs_rect->height - 190 - reserve_h);
-    gint max_row_h    = (avail_grid_h / fs_rows) - 12;
-    gint ideal_cell_h = MAX(76, grid_icon_px + 34 + label_pt * 2);
-    gint cell_h       = CLAMP(MIN(ideal_cell_h, max_row_h), 68, 165);
-    gint cell_w       = MAX(88, grid_icon_px + 50);
+    fs_grid_measure(ui, st, fs_rect->width, fs_rect->height, fs_cols, fs_rows, 190 + reserve_h);
+    const gint grid_icon_px = g_fs_grid.icon, label_pt = g_fs_grid.pt, cell_w = g_fs_grid.cell_w, cell_h = g_fs_grid.cell_h;
     gint items_per_page = MAX(fs_cols * fs_rows, 6);
 
     GList *all_raw = get_sorted_apps_cached(ui);
@@ -3097,8 +3119,8 @@ static void build_fullscreen_paged_deck(StartMenuUI *ui, GtkWidget *cat_box, con
             gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(page_flow), TRUE);
             gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(page_flow), fs_cols);
             gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(page_flow), fs_cols);
-            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(page_flow), 14);
-            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(page_flow), 10);
+            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(page_flow), g_fs_grid.gap_x);
+            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(page_flow), g_fs_grid.gap_y);
             gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(page_flow), GTK_SELECTION_SINGLE);
             gtk_widget_add_events(page_flow, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
             g_signal_connect(page_flow, "scroll-event", G_CALLBACK(on_fs_deck_scroll), ui);
@@ -3970,8 +3992,8 @@ static void gnome_fill_peek(StartMenuUI *ui, GtkWidget *peek, gint page, gboolea
     GList *kids = gtk_container_get_children(GTK_CONTAINER(col));
     for (GList *l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
     g_list_free(kids);
-    gint st = START_STYLE_GNOME;
-    gint icon_px = (ui->shell->start_style_grid_icon[st] > 0) ? CLAMP(ui->shell->start_style_grid_icon[st], 32, 96) : 48;
+    const gint icon_px = g_fs_grid.icon;
+    gtk_box_set_spacing(GTK_BOX(col), MAX(0, g_fs_grid.cell_h + g_fs_grid.gap_y - (icon_px + 30)));   /* level with the rows */
     gtk_widget_set_size_request(peek, icon_px + 24, -1);     /* one icon column of the neighbouring page */
     if (!ui->fs_page_apps || page < 0 || page >= (gint)ui->fs_page_apps->len) return;
     GPtrArray *apps = g_ptr_array_index(ui->fs_page_apps, page);
@@ -3983,7 +4005,8 @@ static void gnome_fill_peek(StartMenuUI *ui, GtkWidget *peek, gint page, gboolea
         GdkPixbuf *pb = load_app_pixbuf_at_size(g_ptr_array_index(apps, idx), icon_px);
         GtkWidget *img = pb ? gtk_image_new_from_pixbuf(pb) : gtk_image_new_from_icon_name("application-x-executable", GTK_ICON_SIZE_DIALOG);
         if (pb) g_object_unref(pb);
-        gtk_widget_set_size_request(img, icon_px, icon_px + 30);
+        gtk_widget_set_size_request(img, icon_px, icon_px);
+        gtk_widget_set_margin_bottom(img, 30);           /* where the name would be */
         gtk_box_pack_start(GTK_BOX(col), img, FALSE, FALSE, 0);
     }
 }
@@ -4548,8 +4571,8 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_widget_set_valign(ui->flow_box, GTK_ALIGN_START);
         gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(ui->flow_box), fs_cols);
         gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(ui->flow_box), fs_cols);
-        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(ui->flow_box), 14);
-        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(ui->flow_box), 10);
+        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(ui->flow_box), g_fs_grid.gap_x);
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(ui->flow_box), g_fs_grid.gap_y);
         gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(ui->flow_box), GTK_SELECTION_SINGLE);
         gtk_flow_box_set_filter_func(GTK_FLOW_BOX(ui->flow_box), filter_flow_func, ui, NULL);
         g_signal_connect(ui->flow_box, "child-activated", G_CALLBACK(on_flow_child_activated), ui);
@@ -4767,7 +4790,13 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_box_pack_start(GTK_BOX(left_vbox), ui->win7_toggle_btn, FALSE, FALSE, 0);
 
         GtkWidget *right_pane = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-        gtk_style_context_add_class(gtk_widget_get_style_context(right_pane), "qs-card");
+        /* scrolls when the menu is made shorter than its rows, like the left column */
+        GtkWidget *right_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_style_context_add_class(gtk_widget_get_style_context(right_card), "qs-card");
+        GtkWidget *right_scroll = gtk_scrolled_window_new(NULL, NULL);
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(right_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_container_add(GTK_CONTAINER(right_scroll), right_pane);
+        gtk_box_pack_start(GTK_BOX(right_card), right_scroll, TRUE, TRUE, 0);
         gtk_widget_set_size_request(right_pane, (cat_mode == START_CAT_DISPLAY_ICON_ONLY) ? (cat_icon_px + 24) : 165, -1);
 
         if (show_user) {
@@ -4798,8 +4827,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
             { "folder-videos",        "Videos",        "vid",      shell->win7_show_videos },
             { "user-trash",           _("Trash"),         "trash",    shell->win7_show_trash },
             { "utilities-terminal",   "Terminal",      "term",     shell->win7_show_terminal },
-            { "preferences-system",   "Control Panel", "settings", TRUE },
-            { "system-run",           "Run...",        "run",      TRUE }
+            { "preferences-system",   "Control Panel", "settings", TRUE }
         };
         gint w7_cat_sp = (shell->start_style_cat_spacing[st] >= 0)
                          ? CLAMP(shell->start_style_cat_spacing[st], 0, 16) : 5;
@@ -4838,7 +4866,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         }
 
         gtk_box_pack_start(GTK_BOX(columns), left_vbox, TRUE, TRUE, 0);
-        gtk_box_pack_start(GTK_BOX(columns), right_pane, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(columns), right_card, FALSE, FALSE, 0);
 
         GtkWidget *bottom_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         if (!search_top) {
@@ -5690,6 +5718,16 @@ static void position_popup_above_dock_anchor(GtkWidget *popup_win, GtkWidget *an
         if (rw > 100) pw = rw;
         if (rh > 100) ph = rh;
     }
+    if (g_start_ui && g_start_ui->shell && !sm_style_fullscreen(g_start_ui->shell) && menu_anchored_bottom(g_start_ui)) {
+        /* no taller than the room between the top bar and the dock */
+        GdkMonitor *m = gdk_display_get_monitor_at_window(gdk_display_get_default(), gtk_widget_get_window(anchor_btn));
+        GdkRectangle g;
+        gint x = 0, y = 0;
+        if (m && shell_place_popup_at_button(anchor_btn, 100, 100, TRUE, &x, &y)) {
+            gdk_monitor_get_geometry(m, &g);
+            ph = MIN(ph, MAX(360, y + 100 - (g.y + 36)));
+        }
+    }
 
     if (g_start_ui && g_start_ui->shell && sm_style_fullscreen(g_start_ui->shell)) {
         GdkRectangle fs_rect;
@@ -5700,6 +5738,12 @@ static void position_popup_above_dock_anchor(GtkWidget *popup_win, GtkWidget *an
         return;
     }
     gtk_widget_set_size_request(popup_win, pw, ph);
+    {   /* what is inside may need more than that: Classic's right column does */
+        GtkRequisition need = { 0, 0 };
+        gtk_widget_get_preferred_size(popup_win, &need, NULL);
+        pw = MAX(pw, need.width);
+        ph = MAX(ph, need.height);
+    }
     gtk_window_resize(GTK_WINDOW(popup_win), pw, ph);
 
     gint wx = 0, wy = 0;
@@ -5990,6 +6034,7 @@ void start_menu_popup_quick_menu(GtkWidget *anchor, GdkEventButton *ev) {
     g_free(tm);
     sbm_sep(menu);
     sbm_item(menu, "System _Settings", G_CALLBACK(on_sbm_cmd), "xfce4-settings-manager");
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_style_menu_item(ui->shell, SHELL_STYLE_START));
     sbm_item(menu, "_Ultimate Shell Settings", G_CALLBACK(on_sbm_shell_settings), ui);
     sbm_sep(menu);
     sbm_item(menu, "T_erminal", G_CALLBACK(on_sbm_cmd), "exo-open --launch TerminalEmulator");

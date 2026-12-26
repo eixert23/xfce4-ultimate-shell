@@ -186,6 +186,9 @@ typedef struct {
     gint                   start_style_list_icon[START_STYLE_COUNT];
     gint                   start_style_grid_icon[START_STYLE_COUNT];
     gint                   start_style_label_pt[START_STYLE_COUNT];
+    /* Launchpad and App Grid only: room between the icons. Below START_AUTO_* = by the screen. */
+    gint                   start_style_gap_x[START_STYLE_COUNT];
+    gint                   start_style_gap_y[START_STYLE_COUNT];
     gint                   start_style_grid_cols[START_STYLE_COUNT];
     gint                   start_style_fs_rows;
     gint                   start_gnome_rows;    /* GNOME App Grid rows (Launchpad uses start_style_fs_rows) */
@@ -433,6 +436,17 @@ void     shell_popup_cancel_close(GtkWidget *win);
 gboolean shell_popup_is_open(GtkWidget *win);       /* visible and not fading out */
 gboolean shell_place_popup_at_button(GtkWidget *btn, gint pw, gint ph, gboolean centered, gint *x, gint *y);
 void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *ev);
+
+/* Items that change the style of something from its right-click menu */
+typedef enum { SHELL_STYLE_START, SHELL_STYLE_CALENDAR, SHELL_STYLE_QUICK, SHELL_STYLE_WS } ShellStyleKind;
+/* Launchpad and App Grid: the slider's first step, one below the smallest size, is "Automatic" */
+#define START_AUTO_ICON 30
+#define START_AUTO_PT    7
+#define START_AUTO_GAP  (-4)
+GtkWidget *shell_style_menu_item(UltimateShell *shell, ShellStyleKind kind);
+GtkWidget *shell_quick_settings_menu_item(UltimateShell *shell);        /* turns it off, or on again */
+/* for a button without a menu of its own: adds the items to the panel's menu */
+void       shell_style_attach(UltimateShell *shell, GtkWidget *btn, ShellStyleKind kind);
 
 GtkWidget *shell_create_badged_icon(GtkWidget *base_icon, GtkWidget **out_badge_label);
 void shell_set_badge_count(GtkWidget *badge_label, guint count);

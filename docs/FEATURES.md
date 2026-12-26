@@ -17,6 +17,8 @@
 - Three fixed layouts: macOS, Windows and GNOME, each with its own start menu, dock, calendar
   and Quick Settings
 - Arrange each panel yourself: every item placed left, centre or right, in any order
+- Change the style of the start menu, calendar, Quick Settings or workspace indicator from its
+  right-click menu
 - Change a layout and save it as your own shell. It keeps the look too, with your GTK, icon and
   title bar themes. You are asked to save before you switch
 - Per-panel position, length, edge distance and corner radius; the panel can float and
@@ -51,7 +53,8 @@
 - Hiding: never, when a window covers it, always, or only shown in App Grid (GNOME layout)
 - Badges and progress bars sent by apps (e.g. unread mail, Firefox downloads)
 - Drop a file on an icon to open it with that app
-- Launchpad: a full-screen app grid on your blurred wallpaper, A–Z or by category
+- Launchpad: a full-screen app grid on your blurred wallpaper, A–Z or by category. Icons and
+  spacing go by the size of the screen, or by your own settings
 
 ## Taskbar (Windows)
 

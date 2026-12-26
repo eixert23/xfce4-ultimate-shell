@@ -1646,6 +1646,11 @@ static void relayout_tray_containers(SystrayWidget *tray) {
         TrayItem *item = (TrayItem *)l->data;
         if (!item || !GTK_IS_WIDGET(item->button)) continue;
         if (item->is_xembed) continue;
+        /* Our own icons stay off the panel while Quick Settings shows them: keep them alive. */
+        if ((item->is_builtin || item->is_network_applet) && !g_object_get_data(G_OBJECT(item->button), "tray-kept")) {
+            g_object_ref_sink(item->button);
+            g_object_set_data(G_OBJECT(item->button), "tray-kept", GINT_TO_POINTER(1));
+        }
         g_object_ref(item->button);
         GtkWidget *parent = gtk_widget_get_parent(item->button);
         if (parent) {
@@ -6596,12 +6601,13 @@ void systray_quick_settings_changed(UltimateShell *shell) {
 }
 
 /* ---- the group button: the members' icons side by side, one button ---- */
-static gboolean qs_is_member(SystrayWidget *t, TrayItem *it) {
-    if (!qs_enabled(t) || !it || !it->id) return FALSE;
+static gboolean qs_has_part(const TrayItem *it) {
+    if (!it || !it->id) return FALSE;
     if (!g_strcmp0(it->id, "builtin:audio") || !g_strcmp0(it->id, "builtin:network") ||
         !g_strcmp0(it->id, "builtin:battery") || !g_strcmp0(it->id, "builtin:mic")) return TRUE;
     return !g_strcmp0(it->id, "builtin:bluetooth");
 }
+static gboolean qs_is_member(SystrayWidget *t, TrayItem *it) { return qs_enabled(t) && qs_has_part(it); }
 
 /* each icon in the group follows its tray item's own icon (it keeps updating that one) */
 static void qs_mirror_copy(GtkImage *src, GParamSpec *ps, GtkImage *dst) {
@@ -6678,6 +6684,7 @@ static void qs_group_create(SystrayWidget *t) {
     gtk_widget_set_no_show_all(t->qs_btn, TRUE);
     gtk_widget_add_events(t->qs_btn, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
     g_signal_connect(t->qs_btn, "toggled", G_CALLBACK(on_qs_btn_toggled), t);
+    shell_style_attach(t->shell, t->qs_btn, SHELL_STYLE_QUICK);
     g_signal_connect(t->qs_btn, "scroll-event", G_CALLBACK(on_vol_scroll), t);   /* scroll = volume */
     gtk_box_pack_start(GTK_BOX(t->root_box), t->qs_btn, FALSE, FALSE, 0);   /* last: next to the clock */
 }
@@ -6795,6 +6802,10 @@ static gboolean on_builtin_btn_press(GtkWidget *widget, GdkEventButton *event, T
         g_signal_connect(hide_item, "button-press-event", G_CALLBACK(on_dbus_hide_mi_button_press), item);
         g_signal_connect(hide_item, "activate", G_CALLBACK(on_toggle_hide_menuitem), item);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), hide_item);
+        if (tray->shell && !tray->shell->tray_quick_settings && qs_has_part(item)) {
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_quick_settings_menu_item(tray->shell));
+        }
         lock_overflow_popup_for_menu(item->tray, menu);
         gtk_widget_show_all(menu);
         gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);

@@ -200,6 +200,7 @@ static void ws_popup_menu(WsInd *i, GdkEventButton *ev) {
     GtkWidget *xs = gtk_menu_item_new_with_label(_("Workspace Names…"));
     g_signal_connect(xs, "activate", G_CALLBACK(on_ws_xfwm), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), xs);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_style_menu_item(i->shell, SHELL_STYLE_WS));
     GtkWidget *ss = gtk_menu_item_new_with_label(_("Workspace Indicator Settings…"));
     g_signal_connect(ss, "activate", G_CALLBACK(on_ws_shell_settings), i);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), ss);
