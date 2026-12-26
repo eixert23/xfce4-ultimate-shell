@@ -1,5 +1,5 @@
 project('xfce4-ultimate-shell', 'c',
-  version: '0.6.1',
+  version: '0.7.0',
   license: 'GPL-2.0-or-later',
   default_options: ['c_std=gnu11', 'warning_level=2']
 )
@@ -53,6 +53,7 @@ sources = [
   'src/workspace-view.c',
   'src/popup-blur.c',
   'src/settings-cards.c',
+  'src/system-look.c',
   'src/super-key.c',
   'src/net-speed.c',
     

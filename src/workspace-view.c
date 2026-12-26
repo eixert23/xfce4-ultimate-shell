@@ -5,6 +5,8 @@
 #include "i18n.h"
 #include "workspace-view.h"
 #include "popup-blur.h"
+#include "start-menu.h"
+#include "dock-window.h"
 #include <glib/gstdio.h>
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -227,6 +229,7 @@ typedef struct {
 static XfconfChannel *g_wsview_desk_ch   = NULL;
 static GHashTable    *g_wsview_bd_cache  = NULL;  /* "prefix#ws" -> WsBackdrop */
 static GHashTable    *g_wsview_surf_cache = NULL; /* "path#style#WxH@s" -> cairo_surface_t */
+static GHashTable    *g_wsview_map_cache = NULL;  /* App Grid's small maps, "path#style#mtime#WxH@s" */
 static gchar         *g_wsview_mon_prefix = NULL;
 static gint           g_wsview_single_state = -1;   /* -1 unknown, 0 off, 1 on */
 static gint           g_wsview_single_num   = 0;
@@ -242,6 +245,7 @@ static void wsview_bd_free(gpointer d) {
 static void wsview_wall_forget(void) {
     if (g_wsview_bd_cache) g_hash_table_remove_all(g_wsview_bd_cache);
     if (g_wsview_surf_cache) g_hash_table_remove_all(g_wsview_surf_cache);
+    if (g_wsview_map_cache) g_hash_table_remove_all(g_wsview_map_cache);
     g_clear_pointer(&g_wsview_mon_prefix, g_free);
     g_wsview_single_state = -1;
 }
@@ -255,6 +259,7 @@ static void on_wsview_desktop_changed(XfconfChannel *ch, const gchar *prop,
     wsview_wall_forget();
     wsview_queue_wall_redraw();
     workspace_view_bar_invalidate();
+    start_menu_wallpaper_changed();
 }
 
 static void wsview_wall_init(void) {
@@ -664,7 +669,7 @@ static GdkPixbuf *wsview_capture(WnckWindow *w, gint max_w, gint max_h) {
 static gint wsview_icon_px(UltimateShell *shell) {
     if (!shell) return 22;
     if (shell->mode == LAYOUT_MACOS)
-        return CLAMP(shell->dock_icon_size, 24, 64);
+        return shell_dock_icon_px(shell);
     return CLAMP(shell->tb_icon_size, 16, 48);
 }
 
@@ -1245,6 +1250,32 @@ cairo_surface_t *workspace_view_blurred_wallpaper(gint w, gint h, gint scale) {
     return full;
 }
 
+/* The wallpaper of one workspace at the size of App Grid's small maps: read from the same
+   place as the big picture behind them, so the two always agree. */
+cairo_surface_t *workspace_view_map_wallpaper(gint ws_num, gint w, gint h, gint scale) {
+    WsView *v = g_wsview;
+    if (!v || !v->screen || w < 4 || h < 4) return NULL;
+    if (scale < 1) scale = 1;
+    const WsBackdrop *bd = wsview_backdrop(ws_num);
+    if (bd && !(bd->path && bd->path[0] && bd->style != WS_BD_NONE)) bd = NULL;
+    GStatBuf st = { 0 };
+    if (bd) g_stat(bd->path, &st);                       /* the same file name can get a new picture */
+    g_autofree gchar *key = bd
+        ? g_strdup_printf("%s#%d#%" G_GINT64_FORMAT "#%dx%d@%d", bd->path, bd->style, (gint64)st.st_mtime, w, h, scale)
+        : NULL;
+    if (!g_wsview_map_cache)
+        g_wsview_map_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+                                                   (GDestroyNotify)cairo_surface_destroy);
+    cairo_surface_t *s = key ? g_hash_table_lookup(g_wsview_map_cache, key) : NULL;
+    if (s) return cairo_surface_reference(s);
+
+    GdkRectangle mon;
+    wsview_monitor_rect(v, &mon);
+    s = wsview_small_blurred(v, bd, MAX(16, mon.width), MAX(16, mon.height), scale, w * scale, h * scale, 0);
+    if (s && key) g_hash_table_insert(g_wsview_map_cache, g_strdup(key), cairo_surface_reference(s));
+    return s;
+}
+
 static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectangle *out) {
     GdkDisplay *display = gdk_display_get_default();
     GdkMonitor *monitor = NULL;
@@ -1287,7 +1318,7 @@ static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectang
     if (shell && shell->mode == LAYOUT_MACOS &&
         GTK_IS_WIDGET(shell->dock_window) && gtk_widget_get_visible(shell->dock_window) &&
         shell->dock_autohide == DOCK_HIDE_NEVER) {
-        gint base_icon = CLAMP(shell->dock_icon_size, 24, 64);
+        gint base_icon = shell_dock_icon_px(shell);
         gint pad_v = CLAMP(shell->dock_pad_v, 0, 24);
         gint edge = shell_dock_edge_gap(shell);
         gint reserve = base_icon + pad_v * 2 + 12 + edge;
@@ -2422,6 +2453,7 @@ static void on_wsview_ws_changed(WnckScreen *s, gpointer prev, gpointer d) {
     (void)s; (void)prev; (void)d;
     g_wsbar_stale = TRUE;                                    /* each can have its own wallpaper */
     wsview_bars_redraw();
+    start_menu_wallpaper_changed();
 }
 static void on_wsview_monitors_changed(GdkScreen *s, gpointer d) {
     (void)s; (void)d;

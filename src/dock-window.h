@@ -13,6 +13,7 @@ void dock_window_reposition(UltimateShell *shell);
 void dock_window_apply_settings(UltimateShell *shell);
 void dock_window_shutdown(void);
 gint dock_window_shelf_extent(UltimateShell *shell);
+gint shell_dock_icon_px(UltimateShell *shell);   /* the size in use, smaller than chosen while the dock is too full */
 
 /* Dock arrangement: three sections split by the dock's two spacers. */
 void dock_layout_capture(UltimateShell *shell, gchar **out_left, gchar **out_center, gchar **out_right);

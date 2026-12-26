@@ -1716,10 +1716,10 @@ static void on_fallback_hint_activate(GtkMenuItem *mi, gpointer data) {
     GtkWidget *d = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE,
         _("This app doesn't share its menus"));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
-        "GTK apps (e.g. Firefox, LibreOffice) need the app-menu helper to show their menus in the top bar.\n\n"
-        "%s\n\n"
-        "Some apps (GTK4, many Electron apps) never share their menus; their own menus stay inside the window.",
-        shell_appmenu_help());
+        "%s\n\n%s\n\n%s",
+        _("GTK apps (e.g. Firefox, LibreOffice) need the app-menu helper to show their menus in the top bar."),
+        shell_appmenu_help(),
+        _("Some apps (GTK4, many Electron apps) never share their menus; their own menus stay inside the window."));
     g_signal_connect_swapped(d, "response", G_CALLBACK(gtk_widget_destroy), d);
     gtk_widget_show(d);
 }

@@ -33,8 +33,10 @@
 
 #include <gdk/gdkx.h>
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <X11/extensions/record.h>
+#include <X11/extensions/XTest.h>
 
 /* the legacy binding, kept as a fallback when RECORD is unavailable */
 #define SK_SUPER_PROP  "/commands/custom/Super_L"
@@ -93,6 +95,9 @@ typedef struct {
     gboolean        filter_added;
     gulong          keys_changed_id;
     gboolean        legacy_binding;   /* we installed the old xfconf command */
+
+    guint           menu_wait_id;     /* another program's menu is being closed first */
+    gint            menu_wait_n;
 } SuperKey;
 
 static SuperKey *g_sk = NULL;
@@ -128,12 +133,91 @@ static gboolean sk_other_key_held(SuperKey *sk) {
 /* ------------------------------------------------------------------ */
 /* acting on a tap                                                     */
 /* ------------------------------------------------------------------ */
-/* Deferred to an idle: the callback below runs inside XRecordProcessReplies,
-   and opening a menu from there would re-enter Xlib on that connection. */
-static gboolean sk_fire_start_menu(gpointer data) {
-    (void)data;
+/* Is a menu open - the desktop's, an application's, one of our own? Menus are the only
+   windows of these types that sit straight under the root, without a window manager frame. */
+static gboolean sk_menu_showing(void) {
+    static const gchar *names[] = {
+        "_NET_WM_WINDOW_TYPE_POPUP_MENU", "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU",
+        "_NET_WM_WINDOW_TYPE_COMBO", "_NET_WM_WINDOW_TYPE_MENU"
+    };
+    GdkDisplay *gdpy = gdk_display_get_default();
+    if (!GDK_IS_X11_DISPLAY(gdpy)) return FALSE;
+    Display *d = GDK_DISPLAY_XDISPLAY(gdpy);
+    const Atom prop = gdk_x11_get_xatom_by_name_for_display(gdpy, "_NET_WM_WINDOW_TYPE");
+    Window root_ret, parent_ret, *kids = NULL;
+    guint n = 0;
+    gboolean found = FALSE;
+
+    gdk_x11_display_error_trap_push(gdpy);               /* windows come and go meanwhile */
+    if (XQueryTree(d, DefaultRootWindow(d), &root_ret, &parent_ret, &kids, &n)) {
+        for (guint i = n; i-- > 0 && !found; ) {         /* top first: that is where menus are */
+            XWindowAttributes a;
+            if (!XGetWindowAttributes(d, kids[i], &a) || a.map_state != IsViewable ||
+                !a.override_redirect || a.class != InputOutput) continue;
+            Atom type_ret = None;
+            gint fmt = 0;
+            gulong items = 0, after = 0;
+            guchar *val = NULL;
+            if (XGetWindowProperty(d, kids[i], prop, 0, 8, False, XA_ATOM, &type_ret, &fmt,
+                                   &items, &after, &val) == Success && val && fmt == 32) {
+                for (gulong k = 0; k < items && !found; k++)
+                    for (guint t = 0; t < G_N_ELEMENTS(names) && !found; t++)
+                        found = ((Atom *)val)[k] == gdk_x11_get_xatom_by_name_for_display(gdpy, names[t]);
+            }
+            if (val) XFree(val);
+        }
+        if (kids) XFree(kids);
+    }
+    gdk_x11_display_error_trap_pop_ignored(gdpy);
+    return found;
+}
+
+static void sk_send_escape(SuperKey *sk) {
+    if (!sk->ctrl) return;
+    const KeyCode kc = XKeysymToKeycode(sk->ctrl, XK_Escape);
+    if (!kc) return;
+    XTestFakeKeyEvent(sk->ctrl, kc, True, CurrentTime);
+    XTestFakeKeyEvent(sk->ctrl, kc, False, CurrentTime);
+    XFlush(sk->ctrl);
+}
+
+static void sk_open_start_menu(void) {
     if (g_sk && g_sk->shell && g_sk->shell->super_key_start)
         start_menu_toggle_from_key(g_sk->shell);
+}
+
+/* Escape again only while a menu is still there (a submenu may take one of its own), so
+   that it never reaches the application underneath. */
+#define SK_MENU_TICK_MS  20
+#define SK_MENU_RESEND   10                              /* ticks between two Escapes */
+#define SK_MENU_TICKS    40                              /* then open regardless */
+static gboolean sk_menu_wait(gpointer data) {
+    SuperKey *sk = data;
+    const gboolean showing = sk_menu_showing();
+    if (showing && ++sk->menu_wait_n < SK_MENU_TICKS) {
+        if (sk->menu_wait_n % SK_MENU_RESEND == 0) sk_send_escape(sk);
+        return G_SOURCE_CONTINUE;
+    }
+    sk->menu_wait_id = 0;
+    sk_open_start_menu();
+    return G_SOURCE_REMOVE;
+}
+
+/* Deferred to an idle: the callback below runs inside XRecordProcessReplies,
+   and opening a menu from there would re-enter Xlib on that connection.
+
+   An open menu holds the pointer and the keyboard. The tap is still seen here, but the
+   start menu would come up underneath it, unable to take a single key: close it first. */
+static gboolean sk_fire_start_menu(gpointer data) {
+    (void)data;
+    if (!g_sk || !g_sk->shell || !g_sk->shell->super_key_start || g_sk->menu_wait_id) return G_SOURCE_REMOVE;
+    if (g_sk->ctrl && sk_menu_showing()) {
+        g_sk->menu_wait_n = 0;
+        sk_send_escape(g_sk);
+        g_sk->menu_wait_id = g_timeout_add(SK_MENU_TICK_MS, sk_menu_wait, g_sk);
+    } else {
+        sk_open_start_menu();
+    }
     return G_SOURCE_REMOVE;
 }
 
@@ -199,6 +283,7 @@ static gboolean sk_chan_cb(GIOChannel *src, GIOCondition cond, gpointer data) {
 }
 
 static void sk_record_stop(SuperKey *sk) {
+    if (sk->menu_wait_id) { g_source_remove(sk->menu_wait_id); sk->menu_wait_id = 0; }
     if (sk->watch_id) { g_source_remove(sk->watch_id); sk->watch_id = 0; }
     if (sk->chan) { g_io_channel_unref(sk->chan); sk->chan = NULL; }
     if (sk->ctx && sk->ctrl) {

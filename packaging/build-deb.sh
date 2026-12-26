@@ -84,7 +84,7 @@ Installed-Size: $SIZE
 Section: xfce
 Priority: optional
 Depends: $DEPENDS
-Recommends: appmenu-gtk3-module, pavucontrol, bluez, network-manager
+Recommends: appmenu-gtk3-module, pavucontrol, bluez, network-manager, gnome-themes-extra
 Suggests: xfce4-taskmanager, upower, power-profiles-daemon
 Description: macOS- and Windows-style desktop shell for the Xfce panel
  Ultimate Shell turns the Xfce panel into a complete desktop shell: a macOS

@@ -12,19 +12,6 @@ typedef enum {
     LAYOUT_WINDOWS = 1
 } ShellLayoutMode;
 
-typedef enum {
-    THEME_FOLLOW_XFCE = 0,
-    THEME_CUSTOM_COLOR = 1,
-    THEME_SPECIFIC_INSTALLED = 2
-} ShellThemeMode;   /* legacy, only read once to migrate to color_mode */
-
-typedef enum {
-    COLOR_FOLLOW_GTK = 0,   /* palette read from the GTK theme */
-    COLOR_LIGHT      = 1,
-    COLOR_DARK       = 2,
-    COLOR_CUSTOM     = 3
-} ShellColorMode;
-
 /* The one palette everything in the shell is drawn with */
 /* The three panels the shell offers. One is active at a time, decided by the
    layout mode, but each keeps its own arrangement so switching does not lose
@@ -132,8 +119,6 @@ typedef struct {
     ShellLayoutMode        mode;
     gboolean               gnome_style;
     gboolean               super_key_start;   /* the Super (Windows) key opens the start menu */   /* LAYOUT_MACOS shaped as GNOME: [WS App] [Clock] [Tray QS] + dock */
-    ShellThemeMode         theme_mode;
-    gint                   color_mode;         /* ShellColorMode */
     StartMenuStyle         start_style;
     CalendarStyle          cal_style;
     ClockFormatMode        clock_format;
@@ -141,6 +126,7 @@ typedef struct {
 
     /* Per-Mode Panel Row Size Persistence */
     gint                   win_panel_size;
+    gint                   win_panel_gap;    /* Windows panel: extra room above and below its items */
     gint                   mac_panel_size;
     gint                   panel_length[SHELL_ARR_COUNT];      /* XFCE panel length in percent (10..100) */
     gboolean               applying_layout_size;
@@ -234,7 +220,7 @@ typedef struct {
     gboolean               start_whisker_grid;       /* Whisker: show apps as icons */
     gboolean               win10_show_tiles;         /* Windows 10 menu: pinned tiles pane */
     gboolean               start_show_user_header;
-    gint                   start_launcher_buttons;   /* user and power buttons in Launchpad / App Grid: 0 = as the layout needs, 1 = show, 2 = hide */
+    gint                   start_launcher_buttons;   /* user and power buttons in Launchpad / App Grid: 1 = show, 0 and 2 = hide */
     gboolean               start_show_lock;
     gboolean               start_show_logout;
     gboolean               start_show_restart;
@@ -321,9 +307,6 @@ typedef struct {
     gint                  winck_btn_size;
 
     gboolean               dark_mode;
-    gchar                 *custom_bg;
-    gchar                 *custom_fg;
-    gchar                 *custom_accent;
     gchar                 *ui_font;            /* "" = system font */
     gint                   ui_radius;          /* -1 = theme default (popups & Start Menu) */
     gint                   ui_btn_radius;      /* -1 = theme default (panel buttons) */
@@ -411,7 +394,6 @@ enum {
 
 void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode);
 void shell_apply_theme(UltimateShell *shell);
-void shell_set_dark_mode(UltimateShell *shell, gboolean dark);   /* Quick Settings: Light <-> Dark colours */
 void shell_apply_appearance_css(UltimateShell *shell);
 void shell_palette_get(UltimateShell *shell, ShellPalette *out);
 /* Panel section model (see shell-plugin.c) */
@@ -461,6 +443,8 @@ void shell_launch_app_info(GAppInfo *app);
 /* Colour for running-app indicators on both the taskbar and the dock */
 void shell_indicator_rgba(UltimateShell *shell, GdkRGBA *out);
 void shell_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent);
+void shell_taskbar_mark_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent);
+gint shell_panel_inset(UltimateShell *shell);   /* from the panel's edge to a highlight in it, 0 = none */
 void shell_dock_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent);
 
 #endif

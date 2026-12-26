@@ -850,9 +850,9 @@ GtkWidget *windowck_widget_new(UltimateWindowTracker *tracker) {
     gtk_widget_set_valign(wck->controls_box, GTK_ALIGN_CENTER);
     gtk_widget_set_no_show_all(wck->controls_box, TRUE);
 
-    wck->btn_min   = create_win_control_btn(wck, "minimize", "Minimize Maximized Window",   &wck->img_min);
-    wck->btn_max   = create_win_control_btn(wck, "maximize", "Unmaximize / Restore Window", &wck->img_max);
-    wck->btn_close = create_win_control_btn(wck, "close",    "Close Maximized Window",      &wck->img_close);
+    wck->btn_min   = create_win_control_btn(wck, "minimize", _("Minimize Maximized Window"),   &wck->img_min);
+    wck->btn_max   = create_win_control_btn(wck, "maximize", _("Unmaximize / Restore Window"), &wck->img_max);
+    wck->btn_close = create_win_control_btn(wck, "close",    _("Close Maximized Window"),      &wck->img_close);
 
     g_signal_connect(wck->btn_min,   "clicked", G_CALLBACK(on_min_clicked),   wck);
     g_signal_connect(wck->btn_max,   "clicked", G_CALLBACK(on_max_clicked),   wck);

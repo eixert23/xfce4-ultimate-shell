@@ -424,7 +424,7 @@ static GtkWidget *build_recommended_section(StartMenuUI *ui, gint columns) {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_style_context_add_class(gtk_widget_get_style_context(box), "start-rec-section");
     GtkWidget *hdr = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hdr), "<b>Recommended</b>");
+    gtk_label_set_markup(GTK_LABEL(hdr), _("<b>Recommended</b>"));
     gtk_label_set_xalign(GTK_LABEL(hdr), 0.0);
     gtk_widget_set_margin_start(hdr, 8);
     gtk_box_pack_start(GTK_BOX(box), hdr, FALSE, FALSE, 0);
@@ -1447,7 +1447,7 @@ static void on_app_row_activated(GtkListBox *box, GtkListBoxRow *row, gpointer u
         ui->active_category = g_strdup(cat_jump);
         if (ui->list_box) gtk_list_box_invalidate_filter(GTK_LIST_BOX(ui->list_box));
         if (ui->win7_left_stack) gtk_stack_set_visible_child_name(GTK_STACK(ui->win7_left_stack), "apps");
-        if (ui->win7_toggle_btn) gtk_button_set_label(GTK_BUTTON(ui->win7_toggle_btn), "◂ Back to Categories");
+        if (ui->win7_toggle_btn) gtk_button_set_label(GTK_BUTTON(ui->win7_toggle_btn), _("◂ Back to Categories"));
         return;
     }
     if (g_object_get_data(G_OBJECT(row), "is-alpha-header")) {
@@ -1882,17 +1882,17 @@ static void on_search_changed(GtkSearchEntry *entry, StartMenuUI *ui) {
     if (ui->shell && ui->shell->start_style == START_STYLE_WIN7 && ui->win7_left_stack) {
         if (q && q[0] != '\0') {
             gtk_stack_set_visible_child_name(GTK_STACK(ui->win7_left_stack), "apps");
-            if (ui->win7_toggle_btn) gtk_button_set_label(GTK_BUTTON(ui->win7_toggle_btn), "◂ Back to Categories");
+            if (ui->win7_toggle_btn) gtk_button_set_label(GTK_BUTTON(ui->win7_toggle_btn), _("◂ Back to Categories"));
         }
     }
     if (ui->shell && ui->shell->start_style == START_STYLE_WIN11 && ui->win11_stack) {
         if (q && q[0] != '\0') {
             gtk_stack_set_visible_child_name(GTK_STACK(ui->win11_stack), "all");
             if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>Search Results</b>"));
-            if (ui->win11_all_btn) gtk_button_set_label(GTK_BUTTON(ui->win11_all_btn), "‹  Pinned");
+            if (ui->win11_all_btn) gtk_button_set_label(GTK_BUTTON(ui->win11_all_btn), _("‹  Pinned"));
         } else {
             gtk_stack_set_visible_child_name(GTK_STACK(ui->win11_stack), "pinned");
-            if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), "<b>Pinned</b>");
+            if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>Pinned</b>"));
             if (ui->win11_all_btn) gtk_button_set_label(GTK_BUTTON(ui->win11_all_btn), _("All apps  ›"));
         }
     }
@@ -2012,30 +2012,30 @@ static void on_confirm_power_action(GtkButton *btn, const gchar *action_type) {
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g_start_ui->btn), FALSE);
     }
 
-    const gchar *title = "Session Confirmation";
-    const gchar *msg   = "Are you sure you want to continue?";
-    const gchar *ok_lbl = "_Confirm";
+    const gchar *title = _("Session Confirmation");
+    const gchar *msg   = _("Are you sure you want to continue?");
+    const gchar *ok_lbl = _("_Confirm");
     const gchar *cmd   = power_command(action_type);
 
     if (g_strcmp0(action_type, "logout") == 0) {
-        title  = "Confirm Log Out";
-        msg    = "Are you sure you want to log out of your current XFCE session?";
-        ok_lbl = "_Log Out";
+        title  = _("Confirm Log Out");
+        msg    = _("Are you sure you want to log out of your current XFCE session?");
+        ok_lbl = _("_Log Out");
     } else if (g_strcmp0(action_type, "restart") == 0) {
-        title  = "Confirm Restart";
-        msg    = "Are you sure you want to restart your computer now?";
-        ok_lbl = "_Restart";
+        title  = _("Confirm Restart");
+        msg    = _("Are you sure you want to restart your computer now?");
+        ok_lbl = _("_Restart");
     } else if (g_strcmp0(action_type, "shutdown") == 0) {
-        title  = "Confirm Shut Down";
-        msg    = "Are you sure you want to shut down your computer now?";
-        ok_lbl = "_Shut Down";
+        title  = _("Confirm Shut Down");
+        msg    = _("Are you sure you want to shut down your computer now?");
+        ok_lbl = _("_Shut Down");
     }
 
     GtkWidget *dlg = gtk_message_dialog_new(
         NULL, 0, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", title);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg), "%s", msg);
     gtk_dialog_add_buttons(GTK_DIALOG(dlg),
-                           "_Cancel", GTK_RESPONSE_CANCEL,
+                           _("_Cancel"), GTK_RESPONSE_CANCEL,
                            ok_lbl, GTK_RESPONSE_ACCEPT,
                            NULL);
     gtk_window_set_position(GTK_WINDOW(dlg), GTK_WIN_POS_CENTER);
@@ -2133,10 +2133,14 @@ static GtkWidget *create_grid_tile_for_app(StartMenuUI *ui, GAppInfo *app, gint 
 
     GtkWidget *lbl = gtk_label_new(name);
     if (app_is_new(app)) {
-        const gchar *acc = (ui->shell && ui->shell->custom_accent && ui->shell->custom_accent[0]) ? ui->shell->custom_accent : "#3894FF";
+        ShellPalette pal;
+        shell_palette_get(ui->shell, &pal);
+        gchar *acc = g_strdup_printf("#%02X%02X%02X", (guint)(pal.accent.red * 255 + .5), (guint)(pal.accent.green * 255 + .5),
+                                     (guint)(pal.accent.blue * 255 + .5));
         gchar *mk = g_markup_printf_escaped(_("<span foreground='%s'>●</span> %s"), acc, name);
         gtk_label_set_markup(GTK_LABEL(lbl), mk);
         g_free(mk);
+        g_free(acc);
         gtk_widget_set_tooltip_text(lbl, _("Newly installed"));
     }
     apply_label_font_size(lbl, label_pt, FALSE);
@@ -2328,7 +2332,7 @@ static void populate_app_list(StartMenuUI *ui, GtkWidget *target_listbox, gboole
                     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(hr), FALSE);
                     gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(hr), FALSE);
                     GtkWidget *hl = gtk_label_new(NULL);
-                    gtk_label_set_markup(GTK_LABEL(hl), "<b>Pinned</b>");
+                    gtk_label_set_markup(GTK_LABEL(hl), _("<b>Pinned</b>"));
                     gtk_label_set_xalign(GTK_LABEL(hl), 0.0);
                     gtk_widget_set_margin_start(hl, 10); gtk_widget_set_margin_top(hl, 4); gtk_widget_set_margin_bottom(hl, 2);
                     gtk_style_context_add_class(gtk_widget_get_style_context(hl), "start-alpha-header");
@@ -2505,7 +2509,7 @@ static void on_win7_all_programs_toggled(GtkButton *btn, StartMenuUI *ui) {
         ui->active_category = g_strdup(_("All"));
         if (ui->list_box) gtk_list_box_invalidate_filter(GTK_LIST_BOX(ui->list_box));
         gtk_stack_set_visible_child_name(GTK_STACK(ui->win7_left_stack), "apps");
-        gtk_button_set_label(btn, "◂ Back to Categories");
+        gtk_button_set_label(btn, _("◂ Back to Categories"));
     } else {
         if (ui->search_entry) gtk_entry_set_text(GTK_ENTRY(ui->search_entry), "");
         gtk_stack_set_visible_child_name(GTK_STACK(ui->win7_left_stack), "categories");
@@ -2621,7 +2625,7 @@ static gint g_resize_edges = 0;
 static void win11_reset_to_pinned(StartMenuUI *ui) {
     if (!ui || !ui->win11_stack) return;
     gtk_stack_set_visible_child_full(GTK_STACK(ui->win11_stack), "pinned", GTK_STACK_TRANSITION_TYPE_NONE);
-    if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), "<b>Pinned</b>");
+    if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>Pinned</b>"));
     if (ui->win11_all_btn) gtk_button_set_label(GTK_BUTTON(ui->win11_all_btn), _("All apps  ›"));
 }
 
@@ -2797,7 +2801,7 @@ static GtkWidget *create_action_buttons_box(StartMenuUI *ui, gboolean include_re
 
     if (sh && sh->start_show_restart) {
         GtkWidget *restart_btn = gtk_button_new_from_icon_name("system-reboot-symbolic", GTK_ICON_SIZE_BUTTON);
-        gtk_widget_set_tooltip_text(restart_btn, "Restart");
+        gtk_widget_set_tooltip_text(restart_btn, _("Restart"));
         g_signal_connect(restart_btn, "clicked", G_CALLBACK(on_confirm_power_action), "restart");
         gtk_box_pack_start(GTK_BOX(box), restart_btn, FALSE, FALSE, 0);
     }
@@ -2833,11 +2837,11 @@ static void on_win11_toggle_view_clicked(GtkButton *btn, StartMenuUI *ui) {
     const gchar *cur = gtk_stack_get_visible_child_name(GTK_STACK(ui->win11_stack));
     if (g_strcmp0(cur, "pinned") == 0) {
         gtk_stack_set_visible_child_name(GTK_STACK(ui->win11_stack), "all");
-        if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), "<b>All</b>");
-        gtk_button_set_label(btn, "‹  Back");
+        if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>All</b>"));
+        gtk_button_set_label(btn, _("‹  Back"));
     } else {
         gtk_stack_set_visible_child_name(GTK_STACK(ui->win11_stack), "pinned");
-        if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), "<b>Pinned</b>");
+        if (ui->win11_pinned_btn) gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>Pinned</b>"));
         gtk_button_set_label(btn, _("All apps  ›"));
     }
 }
@@ -2929,7 +2933,7 @@ static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_
     GtkBorder clear = { 0, 0, 0, 0 };                /* more room, for a dock that hides */
     if (ui->shell && ui->shell->mode == LAYOUT_MACOS &&
         GTK_IS_WIDGET(ui->shell->dock_window) && gtk_widget_get_visible(ui->shell->dock_window)) {
-        gint base_icon = CLAMP(ui->shell->dock_icon_size, 24, 64);
+        gint base_icon = shell_dock_icon_px(ui->shell);
         gint pad_v     = CLAMP(ui->shell->dock_pad_v, 0, 24);
         gint edge_px   = shell_dock_edge_gap(ui->shell);
         gint d_reserve = base_icon + (pad_v * 2) + 12 + edge_px;
@@ -3786,7 +3790,7 @@ static void on_win10_power_clicked(GtkButton *b, StartMenuUI *ui) {
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
     g_signal_connect(menu, "deactivate", G_CALLBACK(on_app_context_menu_deactivate), ui->popup_win);
     const struct { const gchar *lbl, *act; } it[] = {
-        { "Lock", "lock" }, { _("Sleep"), "suspend" }, { "Sign out", "logout" }, { "Restart", "restart" }, { _("Shut down"), "shutdown" } };
+        { _("Lock"), "lock" }, { _("Sleep"), "suspend" }, { _("Sign out"), "logout" }, { _("Restart"), "restart" }, { _("Shut down"), "shutdown" } };
     for (guint i = 0; i < G_N_ELEMENTS(it); i++) {
         GtkWidget *mi = gtk_menu_item_new_with_label(it[i].lbl);
         g_signal_connect(mi, "activate", G_CALLBACK(on_win10_power_item), (gpointer)it[i].act);
@@ -3811,8 +3815,8 @@ static void on_classic_power_more(GtkButton *b, StartMenuUI *ui) {
     g_signal_connect(menu, "deactivate", G_CALLBACK(on_app_context_menu_deactivate), ui->popup_win);
     gchar *dm = g_find_program_in_path("dm-tool");
     const struct { const gchar *lbl, *act; gboolean show; } it[] = {
-        { "Switch user", "switch", dm != NULL }, { "Log off", "logout", TRUE }, { "Lock", "lock", TRUE },
-        { "Restart", "restart", TRUE }, { _("Sleep"), "suspend", TRUE } };
+        { _("Switch user"), "switch", dm != NULL }, { _("Log off"), "logout", TRUE }, { _("Lock"), "lock", TRUE },
+        { _("Restart"), "restart", TRUE }, { _("Sleep"), "suspend", TRUE } };
     g_free(dm);
     for (guint i = 0; i < G_N_ELEMENTS(it); i++) {
         if (!it[i].show) continue;
@@ -3913,7 +3917,7 @@ static void build_win10_menu(StartMenuUI *ui) {
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(ui->win10_tiles_pane), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     GtkWidget *tiles_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     GtkWidget *ttl = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(ttl), "<b>Pinned</b>");
+    gtk_label_set_markup(GTK_LABEL(ttl), _("<b>Pinned</b>"));
     gtk_label_set_xalign(GTK_LABEL(ttl), 0.0);
     ui->win10_tiles_grid = gtk_fixed_new();        /* tiles at exact cell positions */
     gtk_widget_set_halign(ui->win10_tiles_grid, GTK_ALIGN_START);
@@ -4075,43 +4079,6 @@ static gboolean gnome_hold_release(gpointer d) {
     return G_SOURCE_REMOVE;
 }
 
-/* xfdesktop's wallpaper for workspace n (first monitor that has one), scaled & cached */
-static GHashTable *g_ws_wall_cache = NULL;   /* "path@WxH" → GdkPixbuf */
-static GdkPixbuf *gnome_ws_wallpaper(gint n, gint w, gint h) {
-    XfconfChannel *ch = xfconf_channel_get("xfce4-desktop");
-    if (!ch) return NULL;
-    GHashTable *props = xfconf_channel_get_properties(ch, "/backdrop/screen0");
-    if (!props) return NULL;
-    gboolean single = FALSE; gint single_n = 0;
-    gchar *path = NULL;
-    GHashTableIter it; gpointer k, v;
-    /* single-workspace mode: every workspace shows that one */
-    g_hash_table_iter_init(&it, props);
-    while (g_hash_table_iter_next(&it, &k, &v)) {
-        if (g_str_has_suffix(k, "/single-workspace-mode") && G_VALUE_HOLDS_BOOLEAN((GValue *)v) && g_value_get_boolean(v)) single = TRUE;
-        if (g_str_has_suffix(k, "/single-workspace-number") && G_VALUE_HOLDS_INT((GValue *)v)) single_n = g_value_get_int(v);
-    }
-    gchar *want = g_strdup_printf("/workspace%d/last-image", single ? single_n : n);
-    gchar *best_key = NULL;
-    g_hash_table_iter_init(&it, props);
-    while (g_hash_table_iter_next(&it, &k, &v)) {
-        if (!g_str_has_suffix(k, want) || !G_VALUE_HOLDS_STRING((GValue *)v)) continue;
-        if (!best_key || g_strcmp0(k, best_key) < 0) { best_key = k; g_free(path); path = g_value_dup_string(v); }
-    }
-    g_free(want);
-    g_hash_table_destroy(props);
-    if (!path || !path[0]) { g_free(path); return NULL; }
-    if (!g_ws_wall_cache) g_ws_wall_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_object_unref);
-    gchar *ck = g_strdup_printf("%s@%dx%d", path, w, h);
-    GdkPixbuf *pb = g_hash_table_lookup(g_ws_wall_cache, ck);
-    if (!pb) {
-        pb = gdk_pixbuf_new_from_file_at_scale(path, w * 2, h * 2, FALSE, NULL);   /* crisp on the scaled map */
-        if (pb) g_hash_table_insert(g_ws_wall_cache, g_strdup(ck), pb);
-    }
-    g_free(ck); g_free(path);
-    return pb;
-}
-
 /* a small map of the workspace: its windows as frames with their icons */
 static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
     WnckWorkspace *ws = g_object_get_data(G_OBJECT(da), "wnck-ws");
@@ -4130,12 +4097,12 @@ static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
     cairo_arc(cr, r + 1, h - r - 1, r, G_PI / 2, G_PI);
     cairo_arc(cr, r + 1, r + 1, r, G_PI, 3 * G_PI / 2);
     cairo_close_path(cr);
-    GdkPixbuf *wall = g_object_get_data(G_OBJECT(da), "ws-wall");   /* looked up once per opening */
+    cairo_surface_t *wall = g_object_get_data(G_OBJECT(da), "ws-wall");   /* looked up once per opening */
     cairo_clip(cr);                  /* rounded map; clears the path for the window frames */
     if (wall) {
         cairo_save(cr);
-        cairo_scale(cr, (gdouble)w / gdk_pixbuf_get_width(wall), (gdouble)h / gdk_pixbuf_get_height(wall));
-        gdk_cairo_set_source_pixbuf(cr, wall, 0, 0);
+        cairo_scale(cr, (gdouble)w / cairo_image_surface_get_width(wall), (gdouble)h / cairo_image_surface_get_height(wall));
+        cairo_set_source_surface(cr, wall, 0, 0);
         cairo_paint(cr);
         cairo_restore(cr);
     } else {
@@ -4289,6 +4256,14 @@ static void gnome_queue_refresh(StartMenuUI *ui, guint ms) {
     g_gnome_refresh_id = g_timeout_add(ms, gnome_refresh_idle, ui);
 }
 static void on_gnome_screen_changed(WnckScreen *scr, gpointer arg, StartMenuUI *ui) { gnome_queue_refresh(ui, 60); }
+/* Another workspace or another wallpaper while the launcher is open: all of the sheet has to
+   be painted again, or only the parts that happen to be redrawn get the new picture. */
+void start_menu_wallpaper_changed(void) {
+    StartMenuUI *ui = g_start_ui;
+    if (!ui || !ui->popup_win || !gtk_widget_get_visible(ui->popup_win) || !sm_style_fullscreen(ui->shell)) return;
+    gtk_widget_queue_draw(ui->popup_win);
+    gnome_queue_refresh(ui, 60);
+}
 static void on_gnome_window_opened(WnckScreen *scr, WnckWindow *w, StartMenuUI *ui) {
     gnome_queue_refresh(ui, 60);
     gnome_queue_refresh(ui, 600);      /* again once it has its size and place */
@@ -4354,8 +4329,12 @@ static void gnome_overview_refresh(StartMenuUI *ui) {
         g_object_set_data(G_OBJECT(da), "ws-from-h", GINT_TO_POINTER(from));
         g_object_set_data(G_OBJECT(da), "ws-to-h", GINT_TO_POINTER(th));
         gtk_widget_set_valign(da, GTK_ALIGN_CENTER);
-        g_object_set_data(G_OBJECT(da), "ws-wall",
-                          gnome_ws_wallpaper(wnck_workspace_get_number(ws), th * MAX(1, sw) / MAX(1, sh), th));   /* owned by the cache */
+        /* one size for all of them, twice the largest: crisp while a map grows */
+        g_object_set_data_full(G_OBJECT(da), "ws-wall",
+                               workspace_view_map_wallpaper(wnck_workspace_get_number(ws),
+                                                            2 * GNOME_WS_ACTIVE_H * MAX(1, sw) / MAX(1, sh), 2 * GNOME_WS_ACTIVE_H,
+                                                            gtk_widget_get_scale_factor(ui->gnome_overview)),
+                               (GDestroyNotify)cairo_surface_destroy);
         gtk_widget_set_tooltip_text(da, wnck_workspace_get_name(ws));
         g_object_set_data(G_OBJECT(da), "wnck-ws", ws);
         gtk_widget_add_events(da, GDK_BUTTON_PRESS_MASK);
@@ -4609,6 +4588,9 @@ void start_menu_rebuild_style(UltimateShell *shell) {
             gtk_widget_set_halign(ui->gnome_overview_scroll, GTK_ALIGN_CENTER);
             ui->gnome_overview = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
             gtk_widget_set_halign(ui->gnome_overview, GTK_ALIGN_CENTER);
+            /* as tall as the largest map even while two of them change size: a classic scrollbar
+               adds to this height, so the fixed one below is not enough to keep the grid still */
+            gtk_widget_set_size_request(ui->gnome_overview, -1, GNOME_WS_ACTIVE_H);
             gtk_container_add(GTK_CONTAINER(ui->gnome_overview_scroll), ui->gnome_overview);
             gtk_widget_set_size_request(ui->gnome_overview_scroll, -1, gnome_ws_h(TRUE) + 8);   /* fixed: the grid stays put */
             gtk_widget_add_events(ui->gnome_overview_scroll, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
@@ -4665,7 +4647,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_widget_set_margin_top(tab_header, 4);
 
         ui->win11_pinned_btn = gtk_label_new(NULL);
-        gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), "<b>Pinned</b>");
+        gtk_label_set_markup(GTK_LABEL(ui->win11_pinned_btn), _("<b>Pinned</b>"));
         gtk_label_set_xalign(GTK_LABEL(ui->win11_pinned_btn), 0.0);
 
         ui->win11_all_btn = gtk_button_new_with_label(_("All apps  ›"));
@@ -5467,8 +5449,8 @@ static void on_fq_response(GtkDialog *dlg, gint response, UltimateShell *shell) 
     GtkWidget *confirm = gtk_message_dialog_new(GTK_WINDOW(dlg), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING,
         GTK_BUTTONS_NONE, _("Do you want to force “%s” to quit?"), name ? name : "this app");
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-        "You will lose any unsaved changes.");
-    gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
+        _("You will lose any unsaved changes."));
+    gtk_dialog_add_buttons(GTK_DIALOG(confirm), _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
     gint r = gtk_dialog_run(GTK_DIALOG(confirm));
     gtk_widget_destroy(confirm);
     if (r == GTK_RESPONSE_ACCEPT && pid > 1 && pid != getpid()) {
@@ -5481,8 +5463,8 @@ static void on_fq_response(GtkDialog *dlg, gint response, UltimateShell *shell) 
 
 static void show_force_quit(UltimateShell *shell) {
     if (g_fq_win) { gtk_window_present(GTK_WINDOW(g_fq_win)); return; }
-    GtkWidget *dlg = gtk_dialog_new_with_buttons("Force Quit Applications", NULL, 0,
-        "_Close", GTK_RESPONSE_CLOSE, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Force Quit Applications"), NULL, 0,
+        _("_Close"), GTK_RESPONSE_CLOSE, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
     gtk_window_set_default_size(GTK_WINDOW(dlg), 380, 360);
     gtk_window_set_position(GTK_WINDOW(dlg), GTK_WIN_POS_CENTER);
     gtk_window_set_keep_above(GTK_WINDOW(dlg), TRUE);
@@ -5764,15 +5746,9 @@ static void on_dock_popup_size_allocate(GtkWidget *popup_win, GdkRectangle *allo
    button opens - from the Start button in Windows mode, from the dock's Show Apps / Launchpad
    button in macOS and GNOME mode (the top-bar button there is the Apple menu / absent) */
 gboolean start_menu_is_launcher(UltimateShell *shell) { return shell && sm_style_fullscreen(shell); }
-/* Like the originals, macOS and GNOME have no such row - as long as the panel really offers another
-   way out: the logo menu at its start, or the power button in Quick Settings. In the Windows layout the launcher
-   is the Start menu, so it keeps them. The user's own choice always wins. */
+/* Like the originals, the launchers have no such row unless it was asked for. */
 gboolean start_menu_launcher_bar_shown(UltimateShell *shell) {
-    if (!shell) return TRUE;
-    if (shell->start_launcher_buttons) return shell->start_launcher_buttons == 1;
-    if (shell->mode != LAYOUT_MACOS) return TRUE;
-    if (!shell->layout_model || shell_slot_is_placed(shell, "start")) return FALSE;
-    return !(shell_slot_is_placed(shell, "systray") && systray_has_power_button(shell));
+    return !shell || shell->start_launcher_buttons == 1;
 }
 void start_menu_launcher_bar_sync(UltimateShell *shell) {
     if (!g_start_ui || !start_menu_is_launcher(shell)) return;

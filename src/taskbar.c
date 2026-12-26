@@ -1,5 +1,6 @@
 #include "i18n.h"
 #include "taskbar.h"
+#include "dock-window.h"
 #include "start-menu.h"
 #include "launcher-entry.h"
 #include "app-identity.h"
@@ -66,7 +67,7 @@ static void ensure_taskbar_anim_timer(TaskbarWidget *tb);
 
 static gint get_current_target_icon_size(TaskbarWidget *tb) {
     if (tb->shell && tb->shell->mode == LAYOUT_MACOS) {
-        return CLAMP(tb->shell->dock_icon_size, 20, 64);
+        return shell_dock_icon_px(tb->shell);
     }
     return CLAMP(tb->shell->tb_icon_size, 16, 48);
 }
@@ -359,6 +360,38 @@ static void draw_rounded_rect(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdou
     cairo_close_path(cr);
 }
 
+/* Windows 11: a flat card for the app in front. Behind the icon, so it is drawn before it. */
+static gboolean on_draw_taskbar_item_card(GtkWidget *btn, cairo_t *cr, AppGroupItem *grp) {
+    UltimateShell *sh = (grp && grp->tb) ? grp->tb->shell : NULL;
+    if (!sh || !grp->windows || sh->mode == LAYOUT_MACOS || sh->ind_style != IND_STYLE_WIN11) return FALSE;
+    const gboolean urgent = grp->needs_attention && sh->ind_urgent_pulse;
+    WnckWindow *active = wnck_screen_get_active_window(grp->tb->tracker->screen);
+    if (!urgent && g_list_find(grp->windows, active) == NULL) return FALSE;
+    const gint w = gtk_widget_get_allocated_width(btn), h = gtk_widget_get_allocated_height(btn);
+    const gdouble in = MAX(1, shell_panel_inset(sh));
+    if (w <= 4 || h <= 2.0 * in + 4) return FALSE;
+
+    cairo_save(cr);
+    draw_rounded_rect(cr, 1.0, in, w - 2.0, h - 2.0 * in, 5.0);
+    if (urgent) {
+        GdkRGBA c_act, c_ina, c_urg;
+        shell_taskbar_mark_colors(sh, &c_act, &c_ina, &c_urg);
+        const gdouble t_sec = g_get_monotonic_time() / 1000000.0;
+        const gdouble pulse = 0.65 + 0.35 * (0.5 + 0.5 * sin(t_sec * 6.5));
+        cairo_set_source_rgba(cr, c_urg.red, c_urg.green, c_urg.blue, 0.22 * pulse);
+        cairo_fill_preserve(cr);
+        cairo_set_source_rgba(cr, c_urg.red, c_urg.green, c_urg.blue, 0.55 * pulse);
+        cairo_set_line_width(cr, 0.75);
+        cairo_stroke(cr);
+    } else {
+        if (sh->dark_mode) cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.18);
+        else               cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.09);
+        cairo_fill(cr);
+    }
+    cairo_restore(cr);
+    return FALSE;
+}
+
 static gboolean on_draw_taskbar_item_indicator(GtkWidget *btn, cairo_t *cr, AppGroupItem *grp) {
     if (!grp || !grp->tb || !grp->tb->shell) return FALSE;
 
@@ -384,7 +417,7 @@ static gboolean on_draw_taskbar_item_indicator(GtkWidget *btn, cairo_t *cr, AppG
     gdouble pulse_alpha = 1.0;
 
     GdkRGBA c_act, c_ina, c_urg;
-    shell_indicator_colors(sh, &c_act, &c_ina, &c_urg);
+    shell_taskbar_mark_colors(sh, &c_act, &c_ina, &c_urg);
     if (urgent) {
         ac = c_urg;
         gdouble t_sec = g_get_monotonic_time() / 1000000.0;
@@ -433,29 +466,15 @@ static gboolean on_draw_taskbar_item_indicator(GtkWidget *btn, cairo_t *cr, AppG
         cairo_fill(cr);
 
     } else {
-        /* Windows 11 Style: Symmetric rounded active/urgent card + bottom pill */
-        if (has_active || urgent) {
-            draw_rounded_rect(cr, 2.0, 3.0, w - 4.0, h - 6.0, 5.0);
-            if (urgent) {
-                cairo_set_source_rgba(cr, ac.red, ac.green, ac.blue, 0.22 * pulse_alpha);
-                cairo_fill_preserve(cr);
-                cairo_set_source_rgba(cr, ac.red, ac.green, ac.blue, 0.55 * pulse_alpha);
-            } else {
-                cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.12);
-                cairo_fill_preserve(cr);
-                cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.18);
-            }
-            cairo_set_line_width(cr, 0.75);
-            cairo_stroke(cr);
-        }
-
+        /* Windows 11: a pill inside the lower edge of the card (on_draw_taskbar_item_card) */
+        const gdouble in = MAX(1, shell_panel_inset(sh));
         gdouble pill_h = 3.0;
-        gdouble pill_w = (has_active || urgent) ? MIN(16.0, w - 8.0) : (grp->is_hovered ? 10.0 : 6.0);
-        gdouble pill_x = (w - pill_w) / 2.0;
-        gdouble pill_y = h - pill_h - 1.0;
+        gdouble pill_w = (has_active || urgent) ? MIN(20.0, w - 8.0) : (grp->is_hovered ? 10.0 : 6.0);
+        gdouble pill_x = floor((w - pill_w) / 2.0);
+        gdouble pill_y = h - in - 1.0 - pill_h;
 
         draw_rounded_rect(cr, pill_x, pill_y, pill_w, pill_h, pill_h / 2.0);
-        cairo_set_source_rgba(cr, ac.red, ac.green, ac.blue, (has_active || urgent) ? pulse_alpha : 0.92);
+        cairo_set_source_rgba(cr, ac.red, ac.green, ac.blue, ac.alpha * ((has_active || urgent) ? pulse_alpha : 1.0));
         cairo_fill(cr);
     }
 
@@ -916,7 +935,81 @@ static gboolean on_icon_leave_notify(GtkWidget *btn, GdkEventCrossing *ev, AppGr
 /* =========================================================================
  * Scroll-Wheel Window Cycling & Click / Middle-Click Actions
  * ========================================================================= */
+/* ---- a dock with more apps than it has room for ----
+   A window onto the row: the apps outside it are hidden, so nothing else in the dock has to know. */
+static gint g_dock_apps_first = 0, g_dock_apps_fit = 0;    /* fit 0: all of them */
+
+static void dock_apps_show_range(void) {
+    if (!g_taskbar || !GTK_IS_CONTAINER(g_taskbar->box)) return;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(g_taskbar->box));
+    const gint n = (gint)g_list_length(kids);
+    if (g_dock_apps_fit <= 0 || g_dock_apps_fit >= n) g_dock_apps_first = 0;
+    else g_dock_apps_first = CLAMP(g_dock_apps_first, 0, n - g_dock_apps_fit);
+    gint i = 0;
+    for (GList *l = kids; l != NULL; l = l->next, i++) {
+        const gboolean on = g_dock_apps_fit <= 0 ||
+                            (i >= g_dock_apps_first && i < g_dock_apps_first + g_dock_apps_fit);
+        if (gtk_widget_get_visible(l->data) != on) gtk_widget_set_visible(l->data, on);
+    }
+    g_list_free(kids);
+}
+
+static void dock_apps_reveal_active(TaskbarWidget *tb, WnckWindow *active);
+void taskbar_dock_limit_apps(UltimateShell *shell, gint room) {
+    static gint last_n = 0;
+    if (!g_taskbar || !GTK_IS_CONTAINER(g_taskbar->box)) return;
+    gint fit = 0, n = 0;
+    if (room != G_MAXINT) {
+        GList *kids = gtk_container_get_children(GTK_CONTAINER(g_taskbar->box));
+        gint pitch = 0;
+        for (GList *l = kids; l != NULL && pitch == 0; l = l->next) {
+            if (!gtk_widget_get_visible(l->data)) continue;
+            GtkRequisition nat;
+            gtk_widget_get_preferred_size(l->data, NULL, &nat);
+            pitch = shell->dock_pos == DOCK_POS_BOTTOM ? nat.width : nat.height;
+        }
+        const gint gap = gtk_box_get_spacing(GTK_BOX(g_taskbar->box));
+        if (pitch > 0) fit = MAX(1, (room + gap) / (pitch + gap));
+        n = (gint)g_list_length(kids);
+        if (fit >= n) fit = 0;
+        g_list_free(kids);
+    }
+    const gboolean other = (fit != g_dock_apps_fit || n != last_n);
+    g_dock_apps_fit = fit;
+    last_n = n;
+    dock_apps_show_range();
+    if (other && fit > 0 && g_taskbar->tracker && g_taskbar->tracker->screen)
+        dock_apps_reveal_active(g_taskbar, wnck_screen_get_active_window(g_taskbar->tracker->screen));
+}
+
+gboolean taskbar_dock_scroll_apps(gint dir) {
+    if (!g_taskbar || g_dock_apps_fit <= 0) return FALSE;
+    g_dock_apps_first += dir;
+    dock_apps_show_range();
+    if (g_taskbar->shell && GTK_IS_WIDGET(g_taskbar->shell->dock_inner_box))
+        gtk_widget_queue_draw(g_taskbar->shell->dock_inner_box);
+    return TRUE;
+}
+
+/* The app that was switched to comes into view. */
+static void dock_apps_reveal_active(TaskbarWidget *tb, WnckWindow *active) {
+    if (g_dock_apps_fit <= 0 || !active) return;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(tb->box));
+    gint i = 0;
+    for (GList *l = kids; l != NULL; l = l->next, i++) {
+        AppGroupItem *grp = g_object_get_data(G_OBJECT(l->data), "app-group-item");
+        if (!grp || !g_list_find(grp->windows, active)) continue;
+        if (i < g_dock_apps_first) g_dock_apps_first = i;
+        else if (i >= g_dock_apps_first + g_dock_apps_fit) g_dock_apps_first = i - g_dock_apps_fit + 1;
+        break;
+    }
+    g_list_free(kids);
+    dock_apps_show_range();
+}
+
 static gboolean on_group_btn_scroll(GtkWidget *btn, GdkEventScroll *ev, AppGroupItem *grp) {
+    if (ev->direction == GDK_SCROLL_UP   && taskbar_dock_scroll_apps(-1)) return TRUE;
+    if (ev->direction == GDK_SCROLL_DOWN && taskbar_dock_scroll_apps(1))  return TRUE;
     if (!grp || !grp->windows) return FALSE;
     if (ev->direction != GDK_SCROLL_UP && ev->direction != GDK_SCROLL_DOWN) return FALSE;
 
@@ -1096,8 +1189,8 @@ static void on_ctx_force_quit(GtkMenuItem *mi, AppGroupItem *grp) {
     const gchar *name = grp->display_title ? grp->display_title : "this app";
     GtkWidget *d = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
                                           _("Force “%s” to quit?"), name);
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "You will lose any unsaved changes.");
-    gtk_dialog_add_buttons(GTK_DIALOG(d), "_Cancel", GTK_RESPONSE_CANCEL, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", _("You will lose any unsaved changes."));
+    gtk_dialog_add_buttons(GTK_DIALOG(d), _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Force Quit"), GTK_RESPONSE_ACCEPT, NULL);
     gtk_window_set_keep_above(GTK_WINDOW(d), TRUE);
     gint r = gtk_dialog_run(GTK_DIALOG(d));
     gtk_widget_destroy(d);
@@ -1511,6 +1604,7 @@ static AppGroupItem *ensure_group_item(TaskbarWidget *tb, const gchar *norm_key,
     g_signal_connect(vbox, "draw", G_CALLBACK(on_suppress_dock_child_draw), grp);
     gtk_container_add(GTK_CONTAINER(grp->button), vbox);
 
+    g_signal_connect(grp->button, "draw", G_CALLBACK(on_draw_taskbar_item_card), grp);
     g_signal_connect_after(grp->button, "draw", G_CALLBACK(on_draw_taskbar_item_indicator), grp);
     g_signal_connect_after(grp->button, "draw", G_CALLBACK(on_draw_taskbar_item_progress), grp);
     group_enable_file_drop(grp);
@@ -1582,8 +1676,11 @@ gint taskbar_collect_dock_render_items(DockRenderItem *out_items, gint max_items
         out_items[count].title           = grp->display_title;
         out_items[count].le_count        = group_le_count_shown(grp) ? grp->le.count : 0;
         out_items[count].le_progress     = group_progress(grp);
+        out_items[count].more            = (count == 0 && g_dock_apps_first > 0);
         count++;
     }
+    if (count > 0 && g_dock_apps_fit > 0 && g_dock_apps_first + g_dock_apps_fit < (gint)g_list_length(children))
+        out_items[count - 1].more = TRUE;
     g_list_free(children);
     return count;
 }
@@ -1707,6 +1804,7 @@ static void on_window_closed(WnckScreen *screen, WnckWindow *window, TaskbarWidg
 }
 
 static void on_active_window_changed(WnckScreen *screen, WnckWindow *prev, TaskbarWidget *tb) {
+    dock_apps_reveal_active(tb, wnck_screen_get_active_window(screen));
     GHashTableIter iter; gpointer k, v;
     g_hash_table_iter_init(&iter, tb->groups);
     while (g_hash_table_iter_next(&iter, &k, &v)) refresh_group_visuals((AppGroupItem *)v);

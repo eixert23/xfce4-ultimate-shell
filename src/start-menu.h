@@ -23,6 +23,7 @@ void     start_menu_clear_usage_history(void);
 /* App Grid or Launchpad: is it the chosen menu, and is it open (not on its way out)? */
 gboolean start_menu_is_launcher(UltimateShell *shell);
 gboolean start_menu_launcher_open(UltimateShell *shell);
+void start_menu_wallpaper_changed(void);   /* another wallpaper or workspace: repaint an open launcher */
 /* the user and power buttons at the bottom of a launcher: shown? / rebuild it when the answer changed */
 gboolean start_menu_launcher_bar_shown(UltimateShell *shell);
 void     start_menu_launcher_bar_sync(UltimateShell *shell);

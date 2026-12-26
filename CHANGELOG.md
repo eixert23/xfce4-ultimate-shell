@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.7.0 — 2026-12-26
+
+**New**
+- The settings have a new look: clear cards that show only the options that apply.
+- Quick Settings has a power button in the GNOME look, with Suspend, Restart, Power Off,
+  Log Out and Switch User.
+- In the GNOME layout, the dock can stay hidden until you open App Grid.
+- The macOS, Windows and GNOME layouts are now fixed, each with its own start menu, dock and
+  calendar. Change what you like and save it as your own shell. If you switch layout without
+  saving, you are asked first.
+- The shell always follows your GTK theme. Pick a theme, icons and title bars for light and for
+  dark in General ▸ System look. *Dark mode* in Quick Settings then switches your apps and the
+  shell together.
+- A saved shell also remembers your GTK, icon and title bar themes, for light and dark. Save
+  your older shells again to add them.
+- A *Save* button for the shell theme you are using. You also see right away when it has changes.
+
+**Better**
+- App Grid and Launchpad are cleaner: no user picture or power buttons at the bottom. Turn
+  them back on in the Start Menu settings.
+- Quick Settings is on in all three layouts, each with its own look.
+- The GNOME top bar always shows the workspace indicator, also with one workspace.
+- The Windows panel is 48 px high with larger icons, and the top bars are 30 px.
+- The running apps in the Windows panel look like Windows 11: the mark sits inside the card and
+  the other open apps have a grey one. You can set the space above and below the items.
+- Dock icons are a little smaller and closer together.
+- When the apps do not fit, you can scroll them in the Ubuntu dock, and the macOS dock shrinks
+  its icons.
+- Tray icons are smaller, one-colour and have more room. On new installs, a left click opens
+  an icon's menu.
+- App Grid and Launchpad stay open when you right-click a dock icon.
+- A hiding dock slides all the way to the screen edge.
+- Show Desktop and Network Speed can go in the Ubuntu dock.
+- Reset only changes the page you are on.
+- You are asked before a saved shell theme is replaced. Unsaved theme changes are asked about
+  when you close the settings, not on every page.
+- Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
+
+**Fixed**
+- The panel could crash at random, most often right after login.
+- Your changes in one layout no longer show up in the others.
+- The panel no longer jumps to the other edge before you are logged out.
+- The panel could stay away after a restart from the settings.
+- Removing Ultimate Shell from the panel no longer crashes it. Your panel and your apps'
+  menus come back as they were.
+- The Quick Settings button could be missing after login.
+- The tray no longer leaves a gap next to the ▼ arrow, or shows the arrow when nothing is
+  hidden.
+- Network Speed no longer comes back on its own when you move panel items.
+- The small workspaces in App Grid always show the current wallpaper.
+- Switching workspace in App Grid no longer leaves a piece of another wallpaper or
+  makes the icons jump.
+- The Super key closes an open right-click menu before it opens the start menu.
+- A dock on the left or right no longer grows past the screen when it holds many apps.
+- The dock follows the screen when its resolution changes.
+- Fedora users are no longer told to install Debian packages.
+- Options that did nothing are gone from the settings.
+
+**Good to know**
+- The colours *Light*, *Dark* and *Custom* are gone, and so are the four built-in macOS and
+  Windows 11 themes. If you used one, the shell now has the colours of your GTK theme.
+- After an update your layout stays as it is. Save it as a shell before you switch, or it is
+  replaced by the fixed one.
+- Global Menu is not available in the GNOME top bar any more.
+- The Panel layout option of the taskbar is gone. Use the Arrangement list instead.
+- If Quick Settings follows the layout, it looks different in the GNOME layout now. You can
+  choose another look in the System Tray settings.
+
 ## 0.6.1 — 2026-12-23
 
 **New**

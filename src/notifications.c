@@ -364,7 +364,7 @@ static void toast_build(Notif *n) {
     GtkWidget *x_btn = gtk_button_new_from_icon_name("window-close-symbolic", GTK_ICON_SIZE_MENU);
     gtk_button_set_relief(GTK_BUTTON(x_btn), GTK_RELIEF_NONE);
     gtk_widget_set_valign(x_btn, GTK_ALIGN_START);
-    gtk_widget_set_tooltip_text(x_btn, "Dismiss");
+    gtk_widget_set_tooltip_text(x_btn, _("Dismiss"));
     g_signal_connect(x_btn, "clicked", G_CALLBACK(on_toast_close_clicked), n);
     gtk_box_pack_end(GTK_BOX(top), x_btn, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(outer), top, FALSE, FALSE, 0);
@@ -522,7 +522,7 @@ static GtkWidget *build_history_row(Notif *n) {
     GtkWidget *x_btn = gtk_button_new_from_icon_name("window-close-symbolic", GTK_ICON_SIZE_MENU);
     gtk_button_set_relief(GTK_BUTTON(x_btn), GTK_RELIEF_NONE);
     gtk_widget_set_valign(x_btn, GTK_ALIGN_START);
-    gtk_widget_set_tooltip_text(x_btn, "Remove");
+    gtk_widget_set_tooltip_text(x_btn, _("Remove"));
     g_signal_connect(x_btn, "clicked", G_CALLBACK(on_row_dismiss_clicked), n);
     gtk_box_pack_end(GTK_BOX(hb), x_btn, FALSE, FALSE, 0);
     return eb;
@@ -707,7 +707,7 @@ static void handle_notif_method_call(
         g_dbus_method_invocation_return_value(invocation, g_variant_new("(^as)", caps));
     } else if (g_strcmp0(method_name, "GetServerInformation") == 0) {
         g_dbus_method_invocation_return_value(
-            invocation, g_variant_new("(ssss)", "UltimateShellNotify", _("Ultimate Shell"), "0.6.1", "1.2"));
+            invocation, g_variant_new("(ssss)", "UltimateShellNotify", _("Ultimate Shell"), "0.7.0", "1.2"));
     } else if (g_strcmp0(method_name, "CloseNotification") == 0) {
         guint32 id = 0;
         g_variant_get(params, "(u)", &id);
@@ -808,7 +808,7 @@ GtkWidget *notifications_widget_new(void) {
 
     GtkWidget *top_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *hdr = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(hdr), "<b>Notifications</b>");
+    gtk_label_set_markup(GTK_LABEL(hdr), _("<b>Notifications</b>"));
     gtk_box_pack_start(GTK_BOX(top_bar), hdr, FALSE, FALSE, 0);
 
     GtkWidget *clear_btn = gtk_button_new_with_label(_("Clear All"));

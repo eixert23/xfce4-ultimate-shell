@@ -39,8 +39,17 @@ static GtkWidget *g_dock_trash_img = NULL;
 static GtkWidget *g_dock_spacer_left = NULL;
 static GtkWidget *g_dock_spacer_right = NULL;
 
+/* The icon size in use: the chosen one, or smaller while the dock has more in it than the screen
+   is long (dock_fit_icons). Everything that draws or measures the dock goes by this. */
+#define DOCK_MIN_ICON 16
+static gint g_dock_fit_px = 0;                             /* 0: no need */
+gint shell_dock_icon_px(UltimateShell *shell) {
+    const gint want = CLAMP(shell->dock_icon_size, 24, 64);
+    return g_dock_fit_px > 0 ? MIN(want, g_dock_fit_px) : want;
+}
+
 static gint get_plank_buffer_thickness(UltimateShell *shell) {
-    gint base_icon = CLAMP(shell->dock_icon_size, 24, 64);
+    gint base_icon = shell_dock_icon_px(shell);
     gint pad_v     = CLAMP(shell->dock_pad_v, 0, 24);
     /* Ubuntu dock: no zoom and no hops, so the window is just the strip - the drawn icons
        and the real buttons share it exactly (the zoom room is what pushed them apart) */
@@ -81,13 +90,13 @@ static void on_dock_inner_allocate(GtkWidget *w, GdkRectangle *a, UltimateShell 
 }
 
 static gint get_plank_shelf_thickness(UltimateShell *shell) {
-    gint base_icon = CLAMP(shell->dock_icon_size, 24, 64);
+    gint base_icon = shell_dock_icon_px(shell);
     gint pad_v     = CLAMP(shell->dock_pad_v, 0, 24);
     return base_icon + (pad_v * 2) + 12;
 }
 
 static gint get_plank_side_headroom(UltimateShell *shell) {
-    gint base_icon = CLAMP(shell->dock_icon_size, 24, 64);
+    gint base_icon = shell_dock_icon_px(shell);
     return (gint)(base_icon * 1.8) + 24;
 }
 
@@ -481,7 +490,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         cairo_translate(cr, 0.0, slide_px);
     }
 
-    gint base_px       = CLAMP(shell->dock_icon_size, 24, 64);
+    gint base_px       = shell_dock_icon_px(shell);
     gint pad_h         = CLAMP(shell->dock_pad_h, 0, 40);
     gint pad_v         = CLAMP(shell->dock_pad_v, 0, 24);
     /* A full-length bar has nothing to outline - it meets three screen edges -
@@ -785,7 +794,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         } else {
             gint pb_w = gdk_pixbuf_get_width(pb);
             gint pb_h = gdk_pixbuf_get_height(pb);
-            if (pb_w > 0 && pb_h > 0 && shell->dock_icon_shadow) {
+            if (pb_w > 0 && pb_h > 0 && shell->dock_icon_shadow && !items[i].more) {
                 /* soft drop shadow: the icon's own shape, dark, nudged down and spread a little */
                 static const gdouble OFF[][2] = { {0, 2.5}, {-1.0, 3.0}, {1.0, 3.0}, {0, 3.8}, {0, 1.6} };
                 gdouble k = draw_sz / 48.0;
@@ -807,7 +816,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
                 cairo_scale(cr, draw_sz / (gdouble)pb_w, draw_sz / (gdouble)pb_h);
                 gdk_cairo_set_source_pixbuf(cr, pb, 0.0, 0.0);
                 cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
-                cairo_paint(cr);
+                cairo_paint_with_alpha(cr, items[i].more ? 0.4 : 1.0);           /* there are others behind it */
                 cairo_restore(cr);
             }
         }
@@ -977,6 +986,9 @@ static void sync_dock_ws_view(UltimateShell *shell, GtkWidget *ib, gboolean befo
    the Launchpad and the Trash, which was the same thing while they were always
    first and last - once the arrangement can move them, it has to follow the ends
    instead or it shows up as a gap in the middle. */
+static gint dock_section_sizes(UltimateShell *shell, gint sec_sz[3]);
+static gint dock_room_along(UltimateShell *shell);
+static gint g_dock_end_room = 0;                           /* as it was last given to both ends */
 static void dock_apply_end_headroom(UltimateShell *shell) {
     GtkWidget *ib = shell->dock_inner_box;
     if (!GTK_IS_BOX(ib)) return;
@@ -989,6 +1001,14 @@ static void dock_apply_end_headroom(UltimateShell *shell) {
     gint room = shell->dock_full_width
                     ? MAX(14, CLAMP(shell->dock_pad_h, 0, 40))
                     : get_plank_side_headroom(shell);
+    if (!shell->dock_full_width) {
+        /* a long floating dock: no more than the screen has, or the window manager moves it */
+        gint sec[3];
+        const gint between = dock_section_sizes(shell, sec);
+        const gint content = between + sec[0] + sec[1] + sec[2] - 2 * g_dock_end_room;
+        room = CLAMP((dock_room_along(shell) - content) / 2, 8, room);
+    }
+    g_dock_end_room = room;
     GtkWidget *first = NULL, *last = NULL;
     GList *kids = gtk_container_get_children(GTK_CONTAINER(ib));
     for (GList *l = kids; l != NULL; l = l->next) {
@@ -1017,8 +1037,125 @@ static void dock_apply_end_headroom(UltimateShell *shell) {
 
 static gboolean dock_spacer_grows(UltimateShell *shell, GtkWidget *sp);
 
+/* What lies along the dock, section by section, the spacers left out. Returns what the box puts
+   between all of them. */
+static gint dock_section_sizes(UltimateShell *shell, gint sec_sz[3]) {
+    gint shown = 0;
+    const gboolean horiz = (shell->dock_pos == DOCK_POS_BOTTOM);
+    gint cur = 0;
+    sec_sz[0] = sec_sz[1] = sec_sz[2] = 0;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
+    for (GList *l = kids; l != NULL; l = l->next) {
+        GtkWidget *w = GTK_WIDGET(l->data);
+        if (gtk_widget_get_visible(w)) shown++;
+        if (w == g_dock_spacer_left)  { cur = 1; continue; }
+        if (w == g_dock_spacer_right) { cur = 2; continue; }
+        if (!gtk_widget_get_visible(w)) continue;
+        GtkRequisition nat;                              /* its margins are in it */
+        gtk_widget_get_preferred_size(w, NULL, &nat);
+        sec_sz[cur] += horiz ? nat.width : nat.height;
+    }
+    g_list_free(kids);
+    return gtk_box_get_spacing(GTK_BOX(shell->dock_inner_box)) * MAX(0, shown - 1);
+}
+
+/* Where a full-length dock on its side starts and ends: below the top bar, down to the bottom. */
+static void dock_side_span(UltimateShell *shell, GdkMonitor *monitor, gint *top, gint *bottom) {
+    GdkRectangle geom, wa;
+    gdk_monitor_get_geometry(monitor, &geom);
+    wa = geom;
+    gdk_monitor_get_workarea(monitor, &wa);
+    gint full_top = MAX(geom.y, wa.y);
+    if (shell->mode == LAYOUT_MACOS && GTK_IS_WIDGET(shell->root_box)) {
+        GtkWidget *ptop = gtk_widget_get_toplevel(shell->root_box);
+        if (GTK_IS_WINDOW(ptop) && gtk_widget_get_visible(ptop)) {
+            gint px = 0, py = 0, pw = 0, ph = 0;
+            gtk_window_get_position(GTK_WINDOW(ptop), &px, &py);
+            gtk_window_get_size(GTK_WINDOW(ptop), &pw, &ph);
+            /* if the panel sits at the top of this monitor, start the dock below it */
+            if (px + pw > geom.x && px < geom.x + geom.width &&
+                py >= geom.y && py < geom.y + geom.height / 2) {
+                full_top = MAX(full_top, py + ph);
+            }
+        }
+    }
+    gint full_bot = MIN(geom.y + geom.height, wa.y + wa.height);
+    if (full_bot <= full_top) full_bot = geom.y + geom.height;
+    *top = full_top;
+    *bottom = full_bot;
+}
+
+/* How long the dock may be. */
+static gint dock_room_along(UltimateShell *shell) {
+    GdkDisplay *display = gdk_display_get_default();
+    GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+    if (!monitor) monitor = gdk_display_get_monitor(display, 0);
+    if (!monitor) return G_MAXINT;
+    GdkRectangle geom;
+    gdk_monitor_get_geometry(monitor, &geom);
+    if (shell->dock_pos == DOCK_POS_BOTTOM) return MAX(100, geom.width - (shell->dock_full_width ? 0 : 16));
+    gint top = 0, bottom = 0;
+    dock_side_span(shell, monitor, &top, &bottom);
+    if (shell->dock_full_width) return MAX(100, bottom - top);
+    return MAX(100, geom.height - 2 * (top - geom.y) - 16);       /* it is centred on the whole edge */
+}
+
+static void dock_use_icon_px(UltimateShell *shell, gint fit) {
+    const gint now = shell_dock_icon_px(shell);
+    if (fit == g_dock_fit_px) return;
+    g_dock_fit_px = fit;
+    if (shell_dock_icon_px(shell) == now) return;
+    update_dock_special_icon_masters(shell, shell_dock_icon_px(shell));
+    taskbar_update_icon_sizes(shell);
+    workspace_view_apply_settings(shell);
+    dock_apply_end_headroom(shell);
+    gtk_widget_queue_draw(shell->dock_inner_box);
+}
+
+/* More icons than fit, and the last of them - often the start menu - would end up off the screen.
+   As in the originals: the Ubuntu dock scrolls its apps and keeps the rest in place, the macOS
+   dock makes all of it smaller, until there is room again. */
+static void dock_fit_icons(UltimateShell *shell) {
+    if (!GTK_IS_BOX(shell->dock_inner_box) || !GTK_IS_WIDGET(shell->taskbar_box)) return;
+    gint sec[3];
+    const gint between = dock_section_sizes(shell, sec);
+    gint need = between + sec[0] + sec[1] + sec[2];
+    if (!shell->dock_full_width) need += 2 * (8 - g_dock_end_room);   /* the rest is only air for the zoom */
+    if (shell->dock_style == 1) {
+        dock_use_icon_px(shell, 0);
+        GtkRequisition apps;
+        gtk_widget_get_preferred_size(shell->taskbar_box, NULL, &apps);
+        const gint rest = need - (shell->dock_pos == DOCK_POS_BOTTOM ? apps.width : apps.height);
+        taskbar_dock_limit_apps(shell, dock_room_along(shell) - rest);
+        return;
+    }
+    taskbar_dock_limit_apps(shell, G_MAXINT);
+    gint n = 0;
+    GtkWidget *own[] = { shell->dock_trash_btn, g_dock_launchpad_btn, shell->workspace_view_btn };
+    for (guint i = 0; i < G_N_ELEMENTS(own); i++)
+        if (GTK_IS_WIDGET(own[i]) && gtk_widget_get_visible(own[i]) &&
+            gtk_widget_get_parent(own[i]) == shell->dock_inner_box) n++;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->taskbar_box));
+    for (GList *l = kids; l != NULL; l = l->next) if (gtk_widget_get_visible(l->data)) n++;
+    g_list_free(kids);
+    if (n == 0) return;
+
+    const gint now = shell_dock_icon_px(shell), want = CLAMP(shell->dock_icon_size, 24, 64);
+    const gint over = need + n * (want - now) - dock_room_along(shell);      /* at the chosen size */
+    const gint fit = over > 0 ? MAX(DOCK_MIN_ICON, want - (over + n - 1) / n) : 0;
+    dock_use_icon_px(shell, fit);
+}
+
+static gboolean on_dock_scroll(GtkWidget *w, GdkEventScroll *ev, gpointer d) {      /* between or beside the apps */
+    (void)w; (void)d;
+    if (ev->direction == GDK_SCROLL_UP)   return taskbar_dock_scroll_apps(-1);
+    if (ev->direction == GDK_SCROLL_DOWN) return taskbar_dock_scroll_apps(1);
+    return FALSE;
+}
+
 /* Balance the two spacers so the Middle/Centre section sits at the exact
-   geometric centre of the expanded dock even when Top and Bottom differ. */
+   geometric centre of the expanded dock even when Top and Bottom differ - as far as the
+   screen has room for that. */
 static void dock_balance_center_spacers(UltimateShell *shell) {
     if (!shell || !GTK_IS_BOX(shell->dock_inner_box)) return;
     if (!GTK_IS_WIDGET(g_dock_spacer_left) || !GTK_IS_WIDGET(g_dock_spacer_right)) return;
@@ -1032,26 +1169,13 @@ static void dock_balance_center_spacers(UltimateShell *shell) {
     }
 
     gboolean horiz = (shell->dock_pos == DOCK_POS_BOTTOM);
-    gint sec_sz[3] = { 0, 0, 0 };
-    gint cur = 0;
-    GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
-    for (GList *l = kids; l != NULL; l = l->next) {
-        GtkWidget *w = GTK_WIDGET(l->data);
-        if (w == g_dock_spacer_left)  { cur = 1; continue; }
-        if (w == g_dock_spacer_right) { cur = 2; continue; }
-        if (!gtk_widget_get_visible(w)) continue;
-        GtkRequisition nat;
-        gtk_widget_get_preferred_size(w, NULL, &nat);
-        if (horiz)
-            sec_sz[cur] += nat.width + gtk_widget_get_margin_start(w) + gtk_widget_get_margin_end(w);
-        else
-            sec_sz[cur] += nat.height + gtk_widget_get_margin_top(w) + gtk_widget_get_margin_bottom(w);
-    }
-    g_list_free(kids);
+    gint sec_sz[3];
+    const gint between = dock_section_sizes(shell, sec_sz);
 
-    gint diff = sec_sz[2] - sec_sz[0];
-    gint min_l = MAX(0, diff);
-    gint min_r = MAX(0, -diff);
+    const gint free_sz = MAX(0, dock_room_along(shell) - 4 - between - sec_sz[0] - sec_sz[1] - sec_sz[2]);
+    const gint diff  = sec_sz[1] > 0 ? sec_sz[2] - sec_sz[0] : 0;       /* nothing there to centre */
+    const gint min_l = MIN(free_sz, MAX(0, diff));
+    const gint min_r = MIN(free_sz, MAX(0, -diff));
     gtk_widget_set_size_request(g_dock_spacer_left,  horiz ? (min_l > 0 ? min_l : -1) : -1,
                                                     !horiz ? (min_l > 0 ? min_l : -1) : -1);
     gtk_widget_set_size_request(g_dock_spacer_right, horiz ? (min_r > 0 ? min_r : -1) : -1,
@@ -1259,7 +1383,7 @@ static gboolean dock_hit_rect(UltimateShell *shell, gboolean with_zoom_room, cai
     gint shelf_t = get_plank_shelf_thickness(shell);
     gint zoom_extra = 0;
     if (with_zoom_room && shell->dock_magnify && shell->dock_style != 1) {
-        gint base = CLAMP(shell->dock_icon_size, 24, 64);
+        gint base = shell_dock_icon_px(shell);
         gdouble max_ratio = (shell->dock_zoom_scale >= 100) ? (shell->dock_zoom_scale / 100.0) : 1.0;
         if (max_ratio > 1.0) zoom_extra = (gint)(base * (max_ratio - 1.0) + 0.5) + 12;
     }
@@ -1338,6 +1462,7 @@ static void update_dock_input_shape(UltimateShell *shell) {
 void dock_window_reposition(UltimateShell *shell) {
     if (!shell || !shell->dock_window || !gtk_widget_get_visible(shell->dock_window)) return;
 
+    dock_fit_icons(shell);
     sync_dock_button_alignment(shell);
     dock_apply_end_headroom(shell);
 
@@ -1353,24 +1478,8 @@ void dock_window_reposition(UltimateShell *shell) {
     dock_apply_gap(shell);
     gboolean vert_full = shell->dock_full_width && shell->dock_pos != DOCK_POS_BOTTOM;
     /* full height: from under the top bar to the bottom of the screen */
-    GdkRectangle wa = geom;
-    gdk_monitor_get_workarea(monitor, &wa);
-    gint full_top = MAX(geom.y, wa.y);
-    if (shell->mode == LAYOUT_MACOS && GTK_IS_WIDGET(shell->root_box)) {
-        GtkWidget *ptop = gtk_widget_get_toplevel(shell->root_box);
-        if (GTK_IS_WINDOW(ptop) && gtk_widget_get_visible(ptop)) {
-            gint px = 0, py = 0, pw = 0, ph = 0;
-            gtk_window_get_position(GTK_WINDOW(ptop), &px, &py);
-            gtk_window_get_size(GTK_WINDOW(ptop), &pw, &ph);
-            /* if the panel sits at the top of this monitor, start the dock below it */
-            if (px + pw > geom.x && px < geom.x + geom.width &&
-                py >= geom.y && py < geom.y + geom.height / 2) {
-                full_top = MAX(full_top, py + ph);
-            }
-        }
-    }
-    gint full_bot = MIN(geom.y + geom.height, wa.y + wa.height);
-    if (full_bot <= full_top) full_bot = geom.y + geom.height;
+    gint full_top = 0, full_bot = 0;
+    dock_side_span(shell, monitor, &full_top, &full_bot);
     gint full_h   = MAX(100, full_bot - full_top);
 
     GtkRequisition req;
@@ -1462,6 +1571,39 @@ static void on_dock_size_allocate(GtkWidget *widget, GdkRectangle *alloc, gpoint
         last_h = alloc->height;
         dock_window_reposition((UltimateShell *)user_data);
     }
+}
+
+/* An app came or went. The window of a full-length dock keeps its size then, so look here. */
+static guint g_dock_apps_idle = 0;
+static gboolean dock_apps_resized_idle(gpointer user_data) {
+    g_dock_apps_idle = 0;
+    return dock_reposition_idle_cb(user_data);
+}
+static void on_dock_apps_allocate(GtkWidget *widget, GdkRectangle *alloc, gpointer user_data) {
+    static gint last_w = 0, last_h = 0;
+    (void)widget;
+    if (alloc->width == last_w && alloc->height == last_h) return;
+    last_w = alloc->width;
+    last_h = alloc->height;
+    if (!g_dock_apps_idle) g_dock_apps_idle = g_idle_add(dock_apps_resized_idle, user_data);
+}
+
+/* Another resolution, or another screen: at once, and again while the window manager and the
+   panel follow. In a virtual machine that is every login, and every time its window is resized. */
+static guint g_dock_screen_id = 0;
+static gint  g_dock_screen_n  = 0;
+static gboolean dock_screen_again(gpointer user_data) {
+    dock_reposition_idle_cb(user_data);
+    if (++g_dock_screen_n < 8) return G_SOURCE_CONTINUE;
+    g_dock_screen_id = 0;
+    return G_SOURCE_REMOVE;
+}
+static void on_dock_screen_changed(GdkScreen *screen, gpointer user_data) {
+    (void)screen;
+    dock_reposition_idle_cb(user_data);
+    if (g_dock_screen_id) g_source_remove(g_dock_screen_id);
+    g_dock_screen_n = 0;
+    g_dock_screen_id = g_timeout_add(350, dock_screen_again, user_data);
 }
 
 static gboolean dock_zoom_anim_tick(gpointer user_data) {
@@ -1990,7 +2132,7 @@ void dock_layout_apply(UltimateShell *shell, const gchar *left, const gchar *cen
 void dock_window_apply_settings(UltimateShell *shell) {
     if (!shell || !shell->dock_window) return;
 
-    gint icon_sz = CLAMP(shell->dock_icon_size, 24, 64);
+    gint icon_sz = shell_dock_icon_px(shell);
     update_dock_special_icon_masters(shell, icon_sz);
     sync_dock_button_alignment(shell);
     dock_apply_end_headroom(shell);
@@ -2030,7 +2172,7 @@ static void on_dock_icon_theme_changed(GtkIconTheme *theme, UltimateShell *shell
         g_object_set_data(G_OBJECT(imgs[i]), "pb-master", NULL);
         g_object_set_data(G_OBJECT(imgs[i]), "loaded-icon-key", NULL);
     }
-    update_dock_special_icon_masters(shell, CLAMP(shell->dock_icon_size, 24, 64));
+    update_dock_special_icon_masters(shell, shell_dock_icon_px(shell));
     if (GTK_IS_WIDGET(shell->dock_window)) gtk_widget_queue_draw(shell->dock_window);
 }
 
@@ -2088,7 +2230,7 @@ void dock_window_init(UltimateShell *shell) {
     gtk_box_pack_end(GTK_BOX(shell->dock_inner_box), shell->dock_trash_btn, FALSE, FALSE, 2);
     gtk_box_pack_end(GTK_BOX(shell->dock_inner_box), g_dock_spacer_right, FALSE, FALSE, 0);
 
-    update_dock_special_icon_masters(shell, CLAMP(shell->dock_icon_size, 24, 64));
+    update_dock_special_icon_masters(shell, shell_dock_icon_px(shell));
     sync_dock_button_alignment(shell);
     dock_apply_end_headroom(shell);
     static gboolean theme_hooked = FALSE;
@@ -2102,6 +2244,12 @@ void dock_window_init(UltimateShell *shell) {
     g_signal_connect(shell->dock_window, "motion-notify-event", G_CALLBACK(on_dock_motion), shell);
     g_signal_connect(shell->dock_window, "leave-notify-event", G_CALLBACK(on_dock_leave), shell);
     g_signal_connect(shell->dock_window, "size-allocate", G_CALLBACK(on_dock_size_allocate), shell);
+    g_signal_connect(gdk_screen_get_default(), "monitors-changed", G_CALLBACK(on_dock_screen_changed), shell);
+    g_signal_connect(gdk_screen_get_default(), "size-changed", G_CALLBACK(on_dock_screen_changed), shell);
+    gtk_widget_add_events(shell->dock_window, GDK_SCROLL_MASK);
+    g_signal_connect(shell->dock_window, "scroll-event", G_CALLBACK(on_dock_scroll), NULL);
+    if (GTK_IS_WIDGET(shell->taskbar_box))
+        g_signal_connect(shell->taskbar_box, "size-allocate", G_CALLBACK(on_dock_apps_allocate), shell);
 
     if (g_dock_poll_id == 0) {
         g_dock_poll_id = g_timeout_add(60, dock_autohide_tick, shell);
@@ -2116,4 +2264,8 @@ void dock_window_shutdown(void) {
     if (g_dock_poll_id)       { g_source_remove(g_dock_poll_id);       g_dock_poll_id = 0; }
     if (g_dock_zoom_anim_id)  { g_source_remove(g_dock_zoom_anim_id);  g_dock_zoom_anim_id = 0; }
     if (g_dock_slide_anim_id) { g_source_remove(g_dock_slide_anim_id); g_dock_slide_anim_id = 0; }
+    if (g_dock_screen_id)     { g_source_remove(g_dock_screen_id);     g_dock_screen_id = 0; }
+    if (g_dock_apps_idle)     { g_source_remove(g_dock_apps_idle);     g_dock_apps_idle = 0; }
+    g_signal_handlers_disconnect_matched(gdk_screen_get_default(), G_SIGNAL_MATCH_FUNC, 0, 0, NULL,
+                                         G_CALLBACK(on_dock_screen_changed), NULL);
 }

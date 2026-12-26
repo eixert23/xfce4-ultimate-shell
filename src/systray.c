@@ -6,6 +6,7 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "i18n.h"
 #include "settings-cards.h"
+#include "system-look.h"
 #include "systray.h"
 #include "notifications.h"
 #include "start-menu.h"
@@ -4196,7 +4197,7 @@ GtkWidget *systray_build_audio_settings(UltimateShell *shell) {
 
     GtkWidget *c = sc_card(page, _("Volume"));
     sc_slider(c, _("Step"), _("For the keys and the mouse wheel"), 1, 25, 1, "%", &shell->audio_vol_step, after_pa_save, shell);
-    sc_slider(c, _("Loudest"), _("Above 100 % the sound can get rough"), 100, 200, 5, "%", &shell->audio_max_vol, after_pa_max, shell);
+    sc_slider(c, _("Loudest"), _("Above 100 percent the sound can get rough"), 100, 200, 5, "%", &shell->audio_max_vol, after_pa_max, shell);
     sc_switch(c, _("Volume keys"), _("The shell handles the keys on the keyboard"), &shell->audio_key_shortcuts, after_pa_keys, shell);
     const gchar *pop[] = { _("Sound and microphone"), _("Sound only"), _("Microphone only"), _("Never"), NULL };
     sc_choice(c, _("Show changes"), _("A small pop-up with the new volume"), pop, NULL, &shell->audio_notif_mode, after_pa_save, shell);
@@ -4238,7 +4239,7 @@ void systray_open_audio_properties_dialog(UltimateShell *shell) {
 
     GtkWidget *dlg = gtk_dialog_new_with_buttons(
         _("Sound"), NULL, 0,
-        "_Close", GTK_RESPONSE_CLOSE, NULL);
+        _("_Close"), GTK_RESPONSE_CLOSE, NULL);
     gtk_window_set_type_hint(GTK_WINDOW(dlg), GDK_WINDOW_TYPE_HINT_NORMAL);
     gtk_window_set_keep_above(GTK_WINDOW(dlg), FALSE);
     gtk_window_set_position(GTK_WINDOW(dlg), GTK_WIN_POS_CENTER);
@@ -4481,7 +4482,7 @@ static void ap_sync_levels(AudioPopup *ap) {
     ap_set_btn_icon(ap->in_btn, ap_in_icon(t->pa_mic, t->pa_mic_muted));
     gtk_widget_set_opacity(ap->out_scale, t->pa_muted ? 0.45 : 1.0);
     gtk_widget_set_opacity(ap->in_scale, t->pa_mic_muted ? 0.45 : 1.0);
-    gtk_widget_set_tooltip_text(ap->out_btn, t->pa_muted ? "Unmute" : "Mute");
+    gtk_widget_set_tooltip_text(ap->out_btn, t->pa_muted ? _("Unmute") : _("Mute"));
     gtk_widget_set_tooltip_text(ap->in_btn, t->pa_mic_muted ? _("Unmute microphone") : _("Mute microphone"));
     gtk_widget_set_visible(ap->rec_row, t->pa_recording);
     ap->updating = FALSE;
@@ -5442,8 +5443,6 @@ static gint qs_eff_style(UltimateShell *sh) {
     return sh->mode == LAYOUT_MACOS ? (sh->gnome_style ? 2 : 1) : 0;
 }
 
-gboolean systray_has_power_button(UltimateShell *shell) { return shell && shell->tray_quick_settings && qs_eff_style(shell) == 2; }
-
 static void qs_css(void) {
     static GtkCssProvider *css = NULL;
     if (css) return;
@@ -5705,9 +5704,13 @@ static void qs_set_caffeine(gboolean on) {
 
 
 static void qs_sync_toggles(QuickSettings *q) {
-    ShellPalette p; shell_palette_get(q->tray->shell, &p);
     qs_tile_set(q->dnd_tile, notifications_get_dnd());
-    qs_tile_set(q->dark_tile, p.dark);
+    qs_tile_set(q->dark_tile, system_look_is_dark());
+    if (q->dark_tile) {
+        const gboolean can = system_look_can_switch();
+        gtk_widget_set_sensitive(q->dark_tile, can);
+        gtk_widget_set_tooltip_text(q->dark_tile, can ? NULL : _("Choose another theme for light or dark in General ▸ System look"));
+    }
     XfconfChannel *pm = xfconf_channel_get("xfce4-power-manager");
     if (pm) q->caf_on = xfconf_channel_get_bool(pm, "/xfce4-power-manager/presentation-mode", q->caf_on);
     qs_tile_set(q->caf_tile, q->caf_on);
@@ -5846,8 +5849,8 @@ static void on_qs_bt(GtkButton *b, QuickSettings *q) {
 }
 static void on_qs_dnd(GtkButton *b, QuickSettings *q) { notifications_set_dnd(!notifications_get_dnd()); qs_sync_toggles(q); }
 static void on_qs_dark(GtkButton *b, QuickSettings *q) {
-    ShellPalette p; shell_palette_get(q->tray->shell, &p);
-    shell_set_dark_mode(q->tray->shell, !p.dark);
+    (void)b;
+    system_look_switch(!system_look_is_dark());
     qs_sync_toggles(q);
 }
 static void on_qs_caffeine(GtkButton *b, QuickSettings *q) { q->caf_on = !q->caf_on; qs_set_caffeine(q->caf_on); qs_tile_set(q->caf_tile, q->caf_on); }
@@ -6178,13 +6181,13 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
     GtkWidget *cells[6];
     gint n = 0;
-    cells[n++] = qs_tile(q, "network-wireless-symbolic", "Network", G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
+    cells[n++] = qs_tile(q, "network-wireless-symbolic", _("Network"), G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
     q->bt_cell = qs_tile(q, "bluetooth-active-symbolic", _("Bluetooth"), G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
     cells[n++] = q->bt_cell;
-    cells[n++] = qs_tile(q, "airplane-mode-symbolic", "Airplane mode", G_CALLBACK(on_qs_airplane), NULL, &q->air_tile, NULL, NULL);
-    cells[n++] = qs_tile(q, "notifications-disabled-symbolic", "Do not disturb", G_CALLBACK(on_qs_dnd), NULL, &q->dnd_tile, NULL, NULL);
-    cells[n++] = qs_tile(q, "weather-clear-night-symbolic", "Dark mode", G_CALLBACK(on_qs_dark), NULL, &q->dark_tile, NULL, NULL);
-    cells[n++] = qs_tile(q, "preferences-desktop-screensaver-symbolic", "Caffeine", G_CALLBACK(on_qs_caffeine), NULL, &q->caf_tile, NULL, NULL);
+    cells[n++] = qs_tile(q, "airplane-mode-symbolic", _("Airplane mode"), G_CALLBACK(on_qs_airplane), NULL, &q->air_tile, NULL, NULL);
+    cells[n++] = qs_tile(q, "notifications-disabled-symbolic", _("Do not disturb"), G_CALLBACK(on_qs_dnd), NULL, &q->dnd_tile, NULL, NULL);
+    cells[n++] = qs_tile(q, "weather-clear-night-symbolic", _("Dark mode"), G_CALLBACK(on_qs_dark), NULL, &q->dark_tile, NULL, NULL);
+    cells[n++] = qs_tile(q, "preferences-desktop-screensaver-symbolic", _("Caffeine"), G_CALLBACK(on_qs_caffeine), NULL, &q->caf_tile, NULL, NULL);
     for (gint i = 0; i < n; i++) { q->cells[i] = cells[i]; gtk_widget_show_all(cells[i]); }
     q->ncells = n;
     q->grid = grid;
@@ -6320,7 +6323,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     if (q->style == 2) gtk_box_reorder_child(GTK_BOX(q->main), foot, 0);   /* GNOME look: the row goes on top */
 
     gtk_stack_add_named(GTK_STACK(q->stack), q->main, "main");
-    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, "Network", &q->net_slot), "net");
+    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Network"), &q->net_slot), "net");
     gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Bluetooth"), &q->bt_slot), "bt");
     q->sound_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_style_context_add_class(gtk_widget_get_style_context(q->sound_slot), "qs-card");
@@ -6331,7 +6334,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     g_object_set(q->mixer_slot, "margin", 10, NULL);
     gtk_stack_add_named(GTK_STACK(q->stack), q->mixer_slot, "mixer");
     gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Displays"), &q->bright_slot), "bright");
-    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, "Power", &q->bat_slot), "power");
+    gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Power"), &q->bat_slot), "power");
     if (q->style == 2) {
         GtkWidget *off = NULL;
         gtk_stack_add_named(GTK_STACK(q->stack), qs_page(q, _("Power Off"), &off), "off");
@@ -8353,7 +8356,7 @@ static void bt_agent_ask(SystrayWidget *tray, GDBusMethodInvocation *inv, const 
 
     GtkWidget *dlg = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", title);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg), "%s", body);
-    gtk_dialog_add_buttons(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_REJECT, ok_label, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_add_buttons(GTK_DIALOG(dlg), _("_Cancel"), GTK_RESPONSE_REJECT, ok_label, GTK_RESPONSE_ACCEPT, NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_ACCEPT);
     gtk_window_set_title(GTK_WINDOW(dlg), _("Bluetooth"));
     gtk_window_set_keep_above(GTK_WINDOW(dlg), TRUE);
@@ -9536,7 +9539,7 @@ static void on_rem_mount_clicked(GtkButton *btn, SystrayWidget *tray) {
     GVolume *vol = G_VOLUME(g_object_get_data(G_OBJECT(btn), "rem-vol"));
     if (!vol) return;
     gtk_widget_set_sensitive(GTK_WIDGET(btn), FALSE);
-    gtk_button_set_label(btn, "Mounting…");
+    gtk_button_set_label(btn, _("Mounting…"));
     GMountOperation *mop = rem_new_mount_op();
     g_volume_mount(vol, G_MOUNT_MOUNT_NONE, mop, NULL, on_rem_mount_finish,
                    rem_op_new(tray, g_object_get_data(G_OBJECT(btn), "rem-name")));
@@ -9587,7 +9590,7 @@ static void on_rem_eject_clicked(GtkButton *btn, SystrayWidget *tray) {
     GMount *mnt = G_MOUNT(g_object_get_data(G_OBJECT(btn), "rem-mnt"));
     if (!mnt) return;
     gtk_widget_set_sensitive(GTK_WIDGET(btn), FALSE);
-    gtk_button_set_label(btn, "Ejecting…");   /* eject/unmount flushes all pending writes itself */
+    gtk_button_set_label(btn, _("Ejecting…"));   /* eject/unmount flushes all pending writes itself */
     RemOp *op = rem_op_new(tray, g_object_get_data(G_OBJECT(btn), "rem-name"));
     GMountOperation *mop = rem_new_mount_op();
     if (g_mount_can_eject(mnt)) {
@@ -9622,7 +9625,7 @@ static void on_rem_drive_eject_clicked(GtkButton *btn, SystrayWidget *tray) {
     GDrive *drv = G_DRIVE(g_object_get_data(G_OBJECT(btn), "rem-drive"));
     if (!drv) return;
     gtk_widget_set_sensitive(GTK_WIDGET(btn), FALSE);
-    gtk_button_set_label(btn, "Ejecting…");
+    gtk_button_set_label(btn, _("Ejecting…"));
     RemOp *op = rem_op_new(tray, g_object_get_data(G_OBJECT(btn), "rem-name"));
     GMountOperation *mop = rem_new_mount_op();
     if (g_drive_can_eject(drv)) {
@@ -10499,7 +10502,7 @@ GtkWidget *systray_widget_new(UltimateShell *shell) {
 
     GtkWidget *bt_hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     tray->bt_status_lbl = gtk_label_new(NULL);
-    gtk_label_set_markup(GTK_LABEL(tray->bt_status_lbl), "<b>Bluetooth</b>");
+    gtk_label_set_markup(GTK_LABEL(tray->bt_status_lbl), _("<b>Bluetooth</b>"));
     gtk_widget_set_halign(tray->bt_status_lbl, GTK_ALIGN_START);
     gtk_label_set_line_wrap(GTK_LABEL(tray->bt_status_lbl), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(tray->bt_status_lbl), 30);

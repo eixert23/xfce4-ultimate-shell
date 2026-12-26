@@ -15,6 +15,10 @@ void       workspace_view_shutdown(void);
 cairo_surface_t *workspace_view_blurred_wallpaper(gint w, gint h, gint scale);
 void             workspace_view_blur_drop(void);
 
+/* The wallpaper of workspace ws_num, w x h (times scale), for App Grid's small maps. The
+   caller owns the reference; NULL when there is no picture to be had. */
+cairo_surface_t *workspace_view_map_wallpaper(gint ws_num, gint w, gint h, gint scale);
+
 /* The same wallpaper, blurred as softly as the popups are and not dimmed: what is behind
    the panel and the dock. Fills in the monitor it belongs to; not the caller's to unref. */
 cairo_surface_t *workspace_view_bar_wallpaper(GdkRectangle *mon);

@@ -478,13 +478,7 @@ static void cal_update_accent_css(UltimateShell *shell) {
         gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(ap),
                                                   GTK_STYLE_PROVIDER_PRIORITY_USER + 120);
     }
-    ShellPalette pl;
-    shell_palette_get(shell, &pl);
-    g_autofree gchar *ac  = gdk_rgba_to_string(&pl.accent);
-    g_autofree gchar *afg = gdk_rgba_to_string(&pl.accent_fg);
-    gboolean follow_gtk = (shell && shell->color_mode == COLOR_FOLLOW_GTK);
-    const gchar *use_ac  = follow_gtk ? "@theme_selected_bg_color" : ac;
-    const gchar *use_afg = follow_gtk ? "@theme_selected_fg_color" : afg;
+    const gchar *use_ac = "@theme_selected_bg_color", *use_afg = "@theme_selected_fg_color";
 
     /* Today only. GtkCalendar renders a day marked with gtk_calendar_mark_day() in
        the :checked state; .highlight is NOT it - that class belongs to the day-name

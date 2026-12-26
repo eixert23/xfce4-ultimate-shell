@@ -6,6 +6,7 @@
 #include <libintl.h>
 #include "i18n.h"
 #include "settings-cards.h"
+#include "system-look.h"
 #include "shell-plugin.h"
 #include "start-menu.h"
 #include "clock-widget.h"
@@ -70,61 +71,11 @@ void shell_set_badge_count(GtkWidget *badge_label, guint count) {
 /* =========================================================================
  * The palette: one set of colours for the whole shell
  * ========================================================================= */
-static void rgba_or(GdkRGBA *c, const gchar *s, const gchar *fallback) {
-    if (!(s && s[0] && gdk_rgba_parse(c, s))) gdk_rgba_parse(c, fallback);
-}
 static gdouble rgba_luma(const GdkRGBA *c) { return 0.2126 * c->red + 0.7152 * c->green + 0.0722 * c->blue; }
-static gchar *rgba_css(const GdkRGBA *c) {
-    /* CSS wants a dot. printf("%f") follows the locale, so in es_ES or fr_FR it
-       would emit "0,85" and GTK would reject the whole colour. */
-    gchar a[G_ASCII_DTOSTR_BUF_SIZE];
-    g_ascii_formatd(a, sizeof a, "%.3f", c->alpha);
-    return g_strdup_printf("rgba(%d,%d,%d,%s)", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5),
-                           (int)(c->blue * 255 + .5), a);
-}
-static gchar *rgba_css_solid(const GdkRGBA *c) {
-    return g_strdup_printf("rgb(%d,%d,%d)", (int)(c->red * 255 + .5), (int)(c->green * 255 + .5), (int)(c->blue * 255 + .5));
-}
-
-/* Literal palette for Light / Dark / Custom. FALSE for "Follow GTK theme". */
-static gboolean palette_literal(UltimateShell *shell, GdkRGBA *bg, GdkRGBA *fg, GdkRGBA *ac) {
-    switch (shell->color_mode) {
-        case COLOR_LIGHT: gdk_rgba_parse(bg, "#F5F5F7"); gdk_rgba_parse(fg, "#1D1D1F"); break;
-        case COLOR_DARK:  gdk_rgba_parse(bg, "#1E1E1E"); gdk_rgba_parse(fg, "#F2F2F7"); break;
-        case COLOR_CUSTOM:
-            rgba_or(bg, shell->custom_bg, "#F5F5F7");      /* never falls back to pure black */
-            rgba_or(fg, shell->custom_fg, rgba_luma(bg) < 0.5 ? "#F2F2F7" : "#1D1D1F");
-            break;
-        default: return FALSE;
-    }
-    rgba_or(ac, shell->custom_accent, "#0A84FF");
-    return TRUE;
-}
-
 /* @define-color lines for the current palette */
 static gchar *shell_palette_define_css(UltimateShell *shell) {
     GString *d = g_string_new("");
-    GdkRGBA bg, fg, ac;
-    gboolean literal = palette_literal(shell, &bg, &fg, &ac);
-    if (literal) {
-        GdkRGBA afg; gdk_rgba_parse(&afg, rgba_luma(&ac) > 0.6 ? "#111111" : "#FFFFFF");
-        gchar *B = rgba_css(&bg), *BS = rgba_css_solid(&bg), *F = rgba_css(&fg), *A = rgba_css(&ac), *AF = rgba_css(&afg);
-        gboolean dark = rgba_luma(&bg) < 0.5;
-        g_string_append_printf(d,
-            "@define-color theme_bg_color %s; @define-color theme_fg_color %s;"
-            "@define-color theme_base_color mix(%s, %s, %s); @define-color theme_text_color %s;"
-            "@define-color theme_selected_bg_color %s; @define-color theme_selected_fg_color %s;"
-            "@define-color theme_unfocused_bg_color %s; @define-color theme_unfocused_fg_color %s;"
-            "@define-color theme_unfocused_base_color mix(%s, %s, %s); @define-color theme_unfocused_text_color %s;"
-            "@define-color theme_unfocused_selected_bg_color %s; @define-color theme_unfocused_selected_fg_color %s;"
-            "@define-color borders alpha(%s, 0.16); @define-color unfocused_borders alpha(%s, 0.16);"
-            "@define-color insensitive_fg_color alpha(%s, 0.45); @define-color ult_bg_solid %s;",
-            B, F, BS, dark ? "#FFFFFF" : "#FFFFFF", dark ? "0.06" : "0.70", F, A, AF,
-            B, F, BS, "#FFFFFF", dark ? "0.06" : "0.70", F, A, AF, F, F, F, BS);
-        g_free(B); g_free(BS); g_free(F); g_free(A); g_free(AF);
-    } else {
-        g_string_append(d, "@define-color ult_bg_solid @theme_bg_color;");
-    }
+    g_string_append(d, "@define-color ult_bg_solid @theme_bg_color;");
     if (shell->ui_hover_color && shell->ui_hover_color[0])
         g_string_append_printf(d, "@define-color ult_hover alpha(%s, 0.28);", shell->ui_hover_color);
     else
@@ -138,16 +89,13 @@ static gchar *shell_palette_define_css(UltimateShell *shell) {
 
 /* Resolved colours for code that draws by hand (dock, indicators, Launchpad dots) */
 void shell_palette_get(UltimateShell *shell, ShellPalette *out) {
-    GdkRGBA bg, fg, ac;
-    if (!shell || !palette_literal(shell, &bg, &fg, &ac)) {
-        gdk_rgba_parse(&bg, "#F5F5F7"); gdk_rgba_parse(&fg, "#1D1D1F"); gdk_rgba_parse(&ac, "#3584E4");
-        GtkWidget *ref = shell ? shell->root_box : NULL;
-        GtkStyleContext *ctx = ref ? gtk_widget_get_style_context(ref) : NULL;
-        GdkRGBA t;
-        if (ctx && gtk_style_context_lookup_color(ctx, "theme_bg_color", &t) && t.alpha > 0.01) bg = t;
-        if (ctx && gtk_style_context_lookup_color(ctx, "theme_fg_color", &t) && t.alpha > 0.01) fg = t;
-        if (ctx && gtk_style_context_lookup_color(ctx, "theme_selected_bg_color", &t) && t.alpha > 0.01) ac = t;
-    }
+    GdkRGBA bg, fg, ac, t;
+    gdk_rgba_parse(&bg, "#F5F5F7"); gdk_rgba_parse(&fg, "#1D1D1F"); gdk_rgba_parse(&ac, "#3584E4");
+    GtkWidget *ref = shell ? shell->root_box : NULL;
+    GtkStyleContext *ctx = ref ? gtk_widget_get_style_context(ref) : NULL;
+    if (ctx && gtk_style_context_lookup_color(ctx, "theme_bg_color", &t) && t.alpha > 0.01) bg = t;
+    if (ctx && gtk_style_context_lookup_color(ctx, "theme_fg_color", &t) && t.alpha > 0.01) fg = t;
+    if (ctx && gtk_style_context_lookup_color(ctx, "theme_selected_bg_color", &t) && t.alpha > 0.01) ac = t;
     out->bg = bg; out->fg = fg; out->accent = ac;
     gdk_rgba_parse(&out->accent_fg, rgba_luma(&ac) > 0.6 ? "#111111" : "#FFFFFF");
     out->dark = rgba_luma(&bg) < 0.5;
@@ -170,9 +118,7 @@ void shell_apply_theme(UltimateShell *shell) {
     gint dock_radius = shell->dock_full_width ? 0 : 16;
     gchar *css = NULL;
 
-    /* One template for every colour mode. In Light / Dark / Custom the palette
-       redefines GTK's own colour names, so this CSS - and every other @theme_*
-       rule in the shell - follows it; in "Follow GTK theme" the theme defines them. */
+    /* Every colour is one of the GTK theme's own names, so the shell looks like the theme. */
     gchar *defs = shell_palette_define_css(shell);
     gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
     gdouble pop_a = CLAMP(shell->start_opacity > 0 ? shell->start_opacity : 95, 20, 100) / 100.0;
@@ -318,7 +264,7 @@ void shell_apply_theme(UltimateShell *shell) {
 
     gint wck_pad = CLAMP(shell->winck_btn_pad, 0, 20);
     gchar *dock_extra_css = g_strdup_printf(
-        _(" #ultimate-macos-dock,"
+        " #ultimate-macos-dock,"
         " #ultimate-dock-box {"
         "   background: transparent;"
         "   background-color: transparent;"
@@ -365,7 +311,7 @@ void shell_apply_theme(UltimateShell *shell) {
         "   background: transparent;"
         "   background-color: transparent;"
         "   text-shadow: none;"
-        " }"),
+        " }",
         MAX(6, dock_ph),
         dock_item_pad, ico_sh,
         wck_pad / 2,
@@ -384,11 +330,10 @@ void shell_apply_theme(UltimateShell *shell) {
         ShellPalette pl;
         shell_palette_get(shell, &pl);
         shell->dark_mode = pl.dark;
-        /* xfce4-panel's own "Dark mode" makes GTK draw the dark variant of the theme in
-           the panel (popups, settings window). Keep it in step with the shell colours. */
-        gboolean want = (shell->color_mode == COLOR_FOLLOW_GTK) ? FALSE : pl.dark;
-        if (shell->channel && xfconf_channel_get_bool(shell->channel, "/panels/dark-mode", FALSE) != want)
-            xfconf_channel_set_bool(shell->channel, "/panels/dark-mode", want);
+        /* xfce4-panel's own "Dark mode" draws a dark variant whatever the theme is; the shell
+           goes by the theme. */
+        if (shell->channel && xfconf_channel_get_bool(shell->channel, "/panels/dark-mode", FALSE))
+            xfconf_channel_set_bool(shell->channel, "/panels/dark-mode", FALSE);
     }
     clock_widget_update_accent(shell);
     GdkScreen *scr = gdk_screen_get_default();
@@ -467,20 +412,24 @@ static gboolean dock_style_is_fresh(UltimateShell *shell) {
     return !xfconf_channel_has_property(shell->channel, dock_key(shell, "dock_pos"));
 }
 
+/* the Ubuntu dock down the side of the screen */
+#define DOCK_STRIP_TOP    "dock-apps;dock-trash"
+#define DOCK_STRIP_BOTTOM "dock-ws-view;dock-launchpad"
+
 static void dock_settings_load(UltimateShell *shell) {
     gboolean fresh = dock_style_is_fresh(shell);
 
     shell->dock_pos            = (DockPositionMode) dock_get_int(shell, "dock_pos", DOCK_POS_BOTTOM);
     shell->dock_autohide       = (DockAutohideMode) dock_get_int(shell, "dock_autohide", DOCK_HIDE_INTELLIGENT);
     shell->dock_hide_delay_sec = dock_get_int(shell, "dock_hide_delay_sec", 10);
-    shell->dock_icon_size      = dock_get_int(shell, "dock_icon_size", 36);
+    shell->dock_icon_size      = dock_get_int(shell, "dock_icon_size", 32);
     shell->dock_opacity        = dock_get_int(shell, "dock_opacity", 100);
     shell->dock_full_width_layout = dock_get_int(shell, "dock_full_width_layout", 0);
     shell->dock_border_w       = dock_get_int(shell, "dock_border_w", 1);
     shell->dock_border_opacity = dock_get_int(shell, "dock_border_opacity", 65);
     shell->dock_radius_val     = dock_get_int(shell, "dock_radius_val", 16);
-    shell->dock_pad_h          = dock_get_int(shell, "dock_pad_h", 12);
-    shell->dock_pad_v          = dock_get_int(shell, "dock_pad_v", 6);
+    shell->dock_pad_h          = dock_get_int(shell, "dock_pad_h", 10);
+    shell->dock_pad_v          = dock_get_int(shell, "dock_pad_v", 4);
     shell->dock_zoom_scale     = dock_get_int(shell, "dock_zoom_scale", 148);
     shell->dock_edge_dist      = dock_get_int(shell, "dock_edge_dist", 6);
 
@@ -526,6 +475,9 @@ static void dock_settings_load(UltimateShell *shell) {
         shell->dock_full_width = TRUE;
         shell->dock_magnify    = FALSE;
         shell->dock_autohide   = DOCK_HIDE_NEVER;
+        shell->dock_icon_size  = 32;
+        shell->dock_pad_h      = 10;
+        shell->dock_pad_v      = 4;
 
         /* The familiar split - apps at the top, Show Apps pinned at the bottom -
            is the arrangement's job now, not a hard-coded order in the dock. */
@@ -534,8 +486,8 @@ static void dock_settings_load(UltimateShell *shell) {
             (shell->dock_slots[2] == NULL || shell->dock_slots[2][0] == '\0')) {
             g_free(shell->dock_slots[0]);
             g_free(shell->dock_slots[2]);
-            shell->dock_slots[0] = g_strdup("dock-ws-view;dock-apps;dock-trash");
-            shell->dock_slots[2] = g_strdup("dock-launchpad");
+            shell->dock_slots[0] = g_strdup(DOCK_STRIP_TOP);
+            shell->dock_slots[2] = g_strdup(DOCK_STRIP_BOTTOM);
         }
     }
 }
@@ -583,15 +535,17 @@ static const gchar *ws_enabled_key_for(ShellLayoutMode mode, gboolean gnome) {
 static const gint START_DEF_W[START_STYLE_COUNT] = { 420, 520, 600, 540, 900, 760, 900 };
 static const gint START_DEF_H[START_STYLE_COUNT] = { 520, 540, 620, 540, 680, 600, 680 };
 
+/* Another layout has been written for the next session: what is in memory still belongs to
+   this one and must not be saved over it. */
+static gboolean g_settings_frozen = FALSE;
+static void layout_builtin_write(UltimateShell *shell, ShellArrangement arr, const gchar *const *only);
+
 static void save_settings_to_xfconf(UltimateShell *shell) {
-    if (!shell || !shell->channel) return;
+    if (!shell || !shell->channel || g_settings_frozen) return;
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/layout_mode", (gint)shell->mode);
-    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/color_mode", shell->color_mode);
-    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/custom_bg", shell->custom_bg ? shell->custom_bg : "#000000");
-    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/custom_fg", shell->custom_fg ? shell->custom_fg : "#FFFFFF");
-    xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/custom_accent", shell->custom_accent ? shell->custom_accent : "#1A73E8");
 
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/win_panel_size", shell->win_panel_size);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/win_panel_gap", shell->win_panel_gap);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/mac_panel_size", shell->mac_panel_size);
     {
         static const gchar *const pfx[SHELL_ARR_COUNT] = { "", "mac_", "gnome_" };
@@ -807,20 +761,21 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     if (xfconf_init(NULL)) {
         shell->channel = xfconf_channel_get("xfce4-panel");
     }
+    /* A new install starts with the locked version of its layout. */
+    const gboolean new_install = shell->channel &&
+        !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/start_style");
+    if (new_install) {
+        const gboolean mac = xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/layout_mode", LAYOUT_WINDOWS) == LAYOUT_MACOS;
+        const gboolean gn  = xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE);
+        layout_builtin_write(shell, !mac ? SHELL_ARR_WIN : gn ? SHELL_ARR_GNOME : SHELL_ARR_MAC, NULL);
+        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/layout_base_wanted", TRUE);
+    }
     shell->mode = shell->channel ? (ShellLayoutMode)xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/layout_mode", LAYOUT_WINDOWS) : LAYOUT_WINDOWS;
-    shell->theme_mode = shell->channel ? (ShellThemeMode)xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/theme_mode", THEME_FOLLOW_XFCE) : THEME_FOLLOW_XFCE;
-    /* colour mode; older versions stored theme_mode (0 follow, 1 custom, 2 installed theme) */
-    if (shell->channel && xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/color_mode"))
-        shell->color_mode = CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/color_mode", 0), 0, 3);
-    else
-        shell->color_mode = (shell->theme_mode == THEME_CUSTOM_COLOR) ? COLOR_CUSTOM : COLOR_FOLLOW_GTK;
-    shell->dark_mode = FALSE;      /* worked out from the palette in shell_apply_theme() */
-    shell->custom_bg = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/custom_bg", "#000000") : g_strdup("#000000");
-    shell->custom_fg = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/custom_fg", "#FFFFFF") : g_strdup("#FFFFFF");
-    shell->custom_accent = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/custom_accent", "#1A73E8") : g_strdup("#1A73E8");
+    shell->dark_mode = FALSE;      /* worked out from the GTK theme in shell_apply_theme() */
     shell->specific_theme_name = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/specific_theme_name", "") : g_strdup("");
 
     shell->win_panel_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win_panel_size", 42) : 42;
+    shell->win_panel_gap = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win_panel_gap", 0) : 0, 0, 8);
     shell->mac_panel_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/mac_panel_size", 28) : 28;
     {
         static const gchar *const pfx[SHELL_ARR_COUNT] = { "", "mac_", "gnome_" };
@@ -954,8 +909,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     {
         /* A new install starts with the blur, and see-through enough to show it. Whoever
            already has settings keeps the look they have. */
-        const gboolean fresh = shell->channel &&
-            !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/start_style");
+        const gboolean fresh = new_install;
         const gint d_pop = fresh ? BLUR_POPUP_OPACITY : 95, d_card = fresh ? BLUR_CARD_OPACITY : 85;
         shell->start_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_opacity", d_pop) : d_pop;
         shell->card_opacity = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/card_opacity", d_card) : d_card;
@@ -1008,14 +962,12 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_label_pt_%d", i);
         shell->start_style_label_pt[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, 10) : 10;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_grid_cols_%d", i);
-        gint def_gc = (i == START_STYLE_GNOME) ? 8 : 6;
+        gint def_gc = (i == START_STYLE_GNOME) ? 8 : (i == START_STYLE_WIN10) ? 4 : 6;
         shell->start_style_grid_cols[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_gc) : def_gc;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_cat_mode_%d", i);
-        /* Launchpad starts without categories, but only on a new install: whoever
-           already has settings keeps the row they know. */
-        const gint def_cm = (i == START_STYLE_FULLSCREEN && shell->channel &&
-                             !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/start_style"))
-                            ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_ICON_LABEL;
+        /* Launchpad without categories is part of the locked layouts, not a default here:
+           whoever already has settings keeps the row they know. */
+        const gint def_cm = START_CAT_DISPLAY_ICON_LABEL;
         const gint cm = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_cm) : def_cm;
         shell->start_style_cat_mode[i] = (StartCatDisplayMode)CLAMP(cm, 0,
             i == START_STYLE_FULLSCREEN ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_LABEL_ONLY);
@@ -1046,7 +998,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
                                                                      shell->anim_mode ? shell->anim_mode : 1) : 1, 1, 2);
     if (shell->anim_mode != 0) shell->anim_mode = shell->anim_style;
     shell->anim_speed = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/anim_speed", 100) : 100, 50, 200);
-    shell->tray_menu_is_primary = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_menu_is_primary", FALSE) : FALSE;
+    shell->tray_menu_is_primary = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_menu_is_primary", TRUE) : TRUE;
     shell->tray_quick_settings = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_quick_settings", FALSE) : FALSE;
     shell->tray_qs_bluetooth = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_qs_bluetooth", FALSE) : FALSE;
     shell->tray_qs_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_qs_style", 0), 0, 3) : 0;
@@ -1062,6 +1014,18 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
             g_free(shell->layout_slots[a][i]);
             shell->layout_slots[a][i] = shell->channel
                 ? xfconf_channel_get_string(shell->channel, shell_layout_keys[a][i], "") : g_strdup("");
+            if (a == SHELL_ARR_GNOME) {                  /* it could be placed there up to 0.6 */
+                gchar **e = g_strsplit(shell->layout_slots[a][i], ";", -1);
+                GString *keep = g_string_new(NULL);
+                for (gint n = 0; e[n] != NULL; n++) {
+                    if (e[n][0] == '\0' || g_str_has_prefix(e[n], "global-menu:")) continue;
+                    if (keep->len > 0) g_string_append_c(keep, ';');
+                    g_string_append(keep, e[n]);
+                }
+                g_strfreev(e);
+                g_free(shell->layout_slots[a][i]);
+                shell->layout_slots[a][i] = g_string_free(keep, FALSE);
+            }
         }
     shell->tray_request_symbolic = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", FALSE) : FALSE;
     shell->tray_enable_network = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", TRUE) : TRUE;
@@ -1107,6 +1071,22 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
 
     /* Dock: the style first, then that style's own settings */
     shell->dock_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_style", 0), 0, 1) : 0;
+    /* The docks' sizes were 36, 12 and 6 up to 0.6. Whoever never touched them gets the new ones. */
+    if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_sizes_v7", FALSE)) {
+        static const gchar *const sfx[] = { "", "_u" };
+        for (gint i = 0; i < 2; i++) {
+            gchar sz[80], ph[80], pv[80];
+            g_snprintf(sz, sizeof sz, "/plugins/ultimateshell/dock_icon_size%s", sfx[i]);
+            g_snprintf(ph, sizeof ph, "/plugins/ultimateshell/dock_pad_h%s", sfx[i]);
+            g_snprintf(pv, sizeof pv, "/plugins/ultimateshell/dock_pad_v%s", sfx[i]);
+            if (xfconf_channel_get_int(shell->channel, sz, 0) != 36 || xfconf_channel_get_int(shell->channel, ph, 0) != 12 ||
+                xfconf_channel_get_int(shell->channel, pv, 0) != 6) continue;
+            xfconf_channel_set_int(shell->channel, sz, 32);
+            xfconf_channel_set_int(shell->channel, ph, 10);
+            xfconf_channel_set_int(shell->channel, pv, 4);
+        }
+        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_sizes_v7", TRUE);
+    }
     dock_settings_load(shell);
 
     /* The panel and the dock used to share one opacity. On the first run after
@@ -1745,10 +1725,10 @@ static void notify_appmenu_missing_once(void) {
     static gboolean shown = FALSE;
     if (shown || shell_os_is_like("fedora")) return;      /* nothing the user could do about it there */
     shown = TRUE;
-    gchar *text = g_strconcat("GTK apps (Thunar, Mousepad, GIMP…) need the app-menu helper to show their menus in the top bar. ",
+    gchar *text = g_strconcat(_("GTK apps (Thunar, Mousepad, GIMP…) need the app-menu helper to show their menus in the top bar."), " ",
                               shell_appmenu_help(), NULL);
     gchar *argv[] = { "notify-send", "-a", _("Ultimate Shell"), "-i", "dialog-information",
-        "Global menus for GTK apps", text, NULL };
+        (gchar *)_("Global menus for GTK apps"), text, NULL };
     g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
                   NULL, NULL, NULL, NULL);
     g_free(text);
@@ -1960,7 +1940,7 @@ typedef struct {
 static const ShellSlot shell_slots[] = {
     { "start",         N_("Start Menu"),              SHELL_SLOT(start_btn),            SLOT_ALL },
     { "winck",         N_("Windowck Buttons"),        SHELL_SLOT(windowck_widget),      SLOT_ALL },
-    { "global-menu",   N_("Global Menu"),             SHELL_SLOT(global_menu_widget),   SLOT_ALL },
+    { "global-menu",   N_("Global Menu"),             SHELL_SLOT(global_menu_widget),   SLOT_WIN | SLOT_MAC },
     { "app-title",     N_("Application Title"),       SHELL_SLOT(app_title_widget),     SLOT_ALL },
     { "taskbar",       N_("Taskbar"),                 SHELL_SLOT(taskbar_box),          SLOT_WIN },
     { "ws-indicator",  N_("Workspace Indicator"),     SHELL_SLOT(ws_widget),            SLOT_ALL },
@@ -2503,24 +2483,27 @@ void shell_layout_apply_model(UltimateShell *shell) {
 }
 
 void shell_layout_store(UltimateShell *shell) {
-    if (shell == NULL || shell->channel == NULL) return;
+    if (shell == NULL || shell->channel == NULL || g_settings_frozen) return;
     const ShellArrangement arr = shell_arrangement(shell);
     for (gint i = 0; i < SHELL_SEC_COUNT; i++)
         xfconf_channel_set_string(shell->channel, shell_layout_keys[arr][i],
                                   shell->layout_slots[arr][i] ? shell->layout_slots[arr][i] : "");
 }
 
-/* Throw the arrangement away so the next shell_apply_layout() records what the
-   built-in layout produces. This is what choosing a layout preset does. */
+/* Back to the arrangement of the locked layout. */
+static const gchar *layout_builtin_value(ShellArrangement arr, const gchar *base);
 void shell_layout_reset_to_preset(UltimateShell *shell) {
     if (shell == NULL) return;
     const ShellArrangement arr = shell_arrangement(shell);
     for (gint i = 0; i < SHELL_SEC_COUNT; i++) {
+        const gchar *v = layout_builtin_value(arr, shell_layout_keys[arr][i] + strlen("/plugins/ultimateshell/"));
         g_free(shell->layout_slots[arr][i]);
-        shell->layout_slots[arr][i] = g_strdup("");
+        shell->layout_slots[arr][i] = g_strdup(v ? v : "");
     }
+    shell->layout_model = TRUE;
+    save_settings_to_xfconf(shell);
     shell_layout_store(shell);
-    shell_apply_layout(shell, shell->mode);   /* re-arranges, then recaptures */
+    shell_apply_layout(shell, shell->mode);
 }
 
 /* ---- named layouts ---------------------------------------------------
@@ -2892,9 +2875,14 @@ static gboolean on_layout_combo_changed_suppressed = FALSE;
 static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar *body, const gchar *ok);
 static void settings_sync_memory_then_restart(UltimateShell *shell);
 static void bar_blur_changed(UltimateShell *shell);
-static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path);
+static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path, gboolean layout_only);
 static gchar *shell_file_for(const gchar *name);
 static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell);
+static gboolean layout_is_changed(UltimateShell *shell);
+static gboolean layout_ask_to_save(UltimateShell *shell, GtkWidget *any);
+static void layout_switch_undo_later(UltimateShell *shell);
+static void layout_reset_owned(UltimateShell *shell, gboolean theme_too);
+static void layout_base_forget(UltimateShell *shell);
 
 static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     if (on_layout_combo_changed_suppressed) return;
@@ -2903,14 +2891,15 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
         gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
         if (!name) return;
         gchar *msg = g_strdup_printf(_("Switch to saved shell \"%s\"?"), name);
-        if (settings_confirm(GTK_WIDGET(combo), msg,
+        if (layout_ask_to_save(shell, GTK_WIDGET(combo)) && settings_confirm(GTK_WIDGET(combo), msg,
                 _("Your current Ultimate Shell settings will be replaced by this saved shell. The panel restarts to apply them."),
                 _("_Switch"))) {
             gchar *path = shell_file_for(name);
-            if (shell_import_from_path(shell, path)) {
+            if (shell_import_from_path(shell, path, TRUE)) {
                 if (shell->channel) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
                 g_free(path); g_free(msg); g_free(name);
                 settings_sync_memory_then_restart(shell);
+                g_settings_frozen = TRUE;
                 return;
             }
             g_free(path);
@@ -2923,8 +2912,19 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     ShellLayoutMode target_mode = (active == 1) ? LAYOUT_WINDOWS : LAYOUT_MACOS;   /* GNOME = top bar + dock too */
     gboolean target_gnome = (active == 2);
 
+    const ShellArrangement target = (active == 1) ? SHELL_ARR_WIN : target_gnome ? SHELL_ARR_GNOME : SHELL_ARR_MAC;
+    if (!shell->channel) return;
+    if (!layout_ask_to_save(shell, GTK_WIDGET(combo))) {
+        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
+        return;
+    }
     if (active == shell_layout_combo_index(shell)) {
-        if (shell->channel) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+        /* from a saved shell to the locked layout it was made from: no need to log out */
+        layout_reset_owned(shell, FALSE);
+        layout_builtin_write(shell, target, NULL);
+        layout_base_forget(shell);
+        settings_sync_memory_then_restart(shell);
+        g_settings_frozen = TRUE;
         return;
     }
 
@@ -2940,9 +2940,9 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     );
     gtk_message_dialog_format_secondary_text(
         GTK_MESSAGE_DIALOG(dlg),
-        "Switching to %s requires logging out of your session so Global Menu modules, "
+        _("Switching to %s requires logging out of your session so Global Menu modules, "
         "X11 struts, and panel layouts initialize cleanly. "
-        "Please make sure any open documents are saved before continuing.",
+        "Please make sure any open documents are saved before continuing."),
         target_gnome ? _("GNOME Top Bar + Bottom Dock Layout")
         : (target_mode == LAYOUT_MACOS)
             ? _("macOS Menu Bar + Bottom Dock Layout")
@@ -2950,7 +2950,7 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     );
     gtk_dialog_add_buttons(
         GTK_DIALOG(dlg),
-        "_Cancel", GTK_RESPONSE_CANCEL,
+        _("_Cancel"), GTK_RESPONSE_CANCEL,
         _("_Switch & Log Out"), GTK_RESPONSE_ACCEPT,
         NULL
     );
@@ -2964,19 +2964,13 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
         return;
     }
 
-    /* Silently persist the new mode, panel edge/size, and xsettings to xfconf
-       without rearranging live panel widgets before the session closes */
-    shell->mode = target_mode;
-    shell->gnome_style = target_gnome;
-    if (shell->channel) {
-        gboolean dflt = (target_mode == LAYOUT_MACOS && target_gnome);
-        shell->ws_enabled = xfconf_channel_get_bool(shell->channel,
-            ws_enabled_key_for(target_mode, target_gnome), dflt);
-        xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
-    }
-    save_settings_to_xfconf(shell);
-    /* put the panel at the new layout's edge and height now, so it comes back right */
-    sync_xfce_panel_edge_and_size(shell, target_mode == LAYOUT_MACOS);
+    /* Write the locked layout for the next session. The panel itself, and what is in memory,
+       stay as they are until then. */
+    layout_switch_undo_later(shell);                /* in case the session does not end */
+    layout_reset_owned(shell, FALSE);
+    layout_builtin_write(shell, target, NULL);
+    layout_base_forget(shell);
+    g_settings_frozen = TRUE;
     shell->size_guard_until = G_MAXINT64;           /* nothing more is remembered before logout */
 
     /* Pre-save GTK xsettings for the next login session without moving the live panel */
@@ -3081,6 +3075,41 @@ void shell_indicator_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inac
         if (!(shell && shell->ind_urgent_color && shell->ind_urgent_color[0] &&
               gdk_rgba_parse(urgent, shell->ind_urgent_color))) gdk_rgba_parse(urgent, "#FF9500");
     }
+}
+
+/* The marks in the Windows panel. "Card and pill" goes by Windows 11: the accent light enough to
+   stand out on a dark panel, and grey for the apps that are open but not in front. A colour that
+   was picked is used as it is. */
+void shell_taskbar_mark_colors(UltimateShell *shell, GdkRGBA *active, GdkRGBA *inactive, GdkRGBA *urgent) {
+    shell_indicator_colors(shell, active, inactive, urgent);
+    if (!shell || shell->ind_style != IND_STYLE_WIN11) return;
+    ShellPalette pl;
+    shell_palette_get(shell, &pl);
+    if (shell->dark_mode && !(shell->ind_color && shell->ind_color[0])) {
+        const gdouble hi = MAX(active->red, MAX(active->green, active->blue));
+        const gdouble lo = MIN(active->red, MIN(active->green, active->blue));
+        const gdouble l = (hi + lo) / 2.0, want = 0.65;
+        if (l < want) {                                      /* towards white, the hue stays */
+            const gdouble k = (want - l) / (1.0 - l);
+            active->red   += (1.0 - active->red)   * k;
+            active->green += (1.0 - active->green) * k;
+            active->blue  += (1.0 - active->blue)  * k;
+        }
+    }
+    if (!(shell->ind_inactive_color && shell->ind_inactive_color[0])) {
+        *inactive = pl.fg;
+        inactive->alpha = 0.55;
+    }
+}
+
+/* The highlights of a Windows panel keep off its edges, all by the same amount, so that they line
+   up with the card of the active app. Not with the marks that are lines along the very edge. */
+gint shell_panel_inset(UltimateShell *shell) {
+    if (!shell || shell->mode == LAYOUT_MACOS) return 0;
+    if (shell->ind_style != IND_STYLE_WIN11 && shell->ind_style != IND_STYLE_NONE) return 0;
+    const gint inner = MAX(CLAMP(shell->tb_icon_size, 16, 48), 32);              /* two lines of clock */
+    return CLAMP(3 + CLAMP(shell->win_panel_gap, 0, 8), 0,
+                 MAX(0, (CLAMP(shell->win_panel_size, 32, 64) - inner) / 2));
 }
 
 static void indicators_redraw(UltimateShell *shell) {
@@ -3278,7 +3307,7 @@ static gboolean try_run_native_exo_icon_chooser(GtkWindow *parent, const gchar *
 
     GtkWidget *dlg = fn_new(title ? title : _("Select an Icon"),
                             parent,
-                            "_Cancel", GTK_RESPONSE_CANCEL,
+                            _("_Cancel"), GTK_RESPONSE_CANCEL,
                             "_OK", GTK_RESPONSE_ACCEPT,
                             NULL);
     if (!dlg) return FALSE;
@@ -3372,8 +3401,8 @@ static void rebuild_fast_icon_store(FastIconChooserUI *ui) {
 static void on_fast_chooser_filter_changed(GtkWidget *w, FastIconChooserUI *ui) {
     if (GTK_IS_COMBO_BOX(w) && gtk_combo_box_get_active(GTK_COMBO_BOX(w)) == 5) {
         GtkWidget *fc = gtk_file_chooser_dialog_new(
-            "Select Image File", GTK_WINDOW(ui->dialog), GTK_FILE_CHOOSER_ACTION_OPEN,
-            "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, NULL);
+            _("Select Image File"), GTK_WINDOW(ui->dialog), GTK_FILE_CHOOSER_ACTION_OPEN,
+            _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Open"), GTK_RESPONSE_ACCEPT, NULL);
         GtkFileFilter *filter = gtk_file_filter_new();
         gtk_file_filter_set_name(filter, _("Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"));
         gtk_file_filter_add_pixbuf_formats(filter);
@@ -3433,7 +3462,7 @@ static void on_icon_picker_browse_clicked(GtkButton *btn, IconPickerRowData *d) 
         d->dialog_title ? d->dialog_title : _("Select an Icon"),
         parent_win,
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Cancel", GTK_RESPONSE_CANCEL,
+        _("_Cancel"), GTK_RESPONSE_CANCEL,
         "_OK", GTK_RESPONSE_ACCEPT,
         NULL
     );
@@ -3599,8 +3628,12 @@ static GtkWidget *g_active_prefs_dlg = NULL;
 
 enum { PAGE_ANY = -1, PAGE_MAC_ONLY = 0, PAGE_WIN_ONLY = 1 };
 
+/* The new panel can start before the old one is quite gone, and then gives up ("already a
+   running instance"): look for a few seconds, and start it if there is none left. */
 static void settings_restart_panel(void) {
-    gchar *argv[] = { "xfce4-panel", "-r", NULL };
+    gchar *argv[] = { "sh", "-c",
+        "xfce4-panel -r; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.4; "
+        "pgrep -x -u \"$(id -u)\" xfce4-panel >/dev/null || exec xfce4-panel; done", NULL };
     g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
 }
 
@@ -3642,7 +3675,7 @@ static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar
     GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
                                           GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", title);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", body);
-    gtk_dialog_add_buttons(GTK_DIALOG(d), "_Cancel", GTK_RESPONSE_CANCEL, ok, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_dialog_add_buttons(GTK_DIALOG(d), _("_Cancel"), GTK_RESPONSE_CANCEL, ok, GTK_RESPONSE_ACCEPT, NULL);
     gint r = gtk_dialog_run(GTK_DIALOG(d));
     gtk_widget_destroy(d);
     return r == GTK_RESPONSE_ACCEPT;
@@ -3681,6 +3714,7 @@ static void on_reset_page_clicked(GtkButton *btn, UltimateShell *shell) {
         }
         g_hash_table_destroy(props);
     }
+    layout_builtin_write(shell, shell_arrangement(shell), prefixes);   /* this layout's own defaults */
     settings_sync_memory_then_restart(shell);
 }
 
@@ -3708,7 +3742,7 @@ static void after_start_opt(gpointer p) {
 }
 static void after_start_opt_refill(gpointer p) { after_start_opt(p); start_cards_refill(p); }
 static gboolean g_pick_launcher_bar;
-static void after_launcher_bar(gpointer p) {      /* from here on the user's own choice, whatever the layout */
+static void after_launcher_bar(gpointer p) {
     ((UltimateShell *)p)->start_launcher_buttons = g_pick_launcher_bar ? 1 : 2;
     after_start_opt_refill(p);
 }
@@ -3963,7 +3997,25 @@ static GtkWidget *build_start_page(UltimateShell *shell) {
 static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell);
 
 /* ---- Export / Import (a simple key file: name=type:value) ---- */
-static gboolean shell_export_to_path(UltimateShell *shell, const gchar *path, GError **err) {
+static gboolean layout_key_is_shared(const gchar *base);
+
+/* A saved shell also keeps the system's own themes: windows and apps, icons, title bars. */
+static const gchar *const SYS_THEME_NAME[SYS_KINDS] = { "GtkTheme", "IconTheme", "WmTheme" };
+static void sys_themes_store(GKeyFile *kf) {
+    for (gint k = 0; k < SYS_KINDS; k++) {
+        gchar *t = system_look_current(k);
+        if (t[0]) g_key_file_set_string(kf, "Theme", SYS_THEME_NAME[k], t);
+        g_free(t);
+    }
+}
+static void sys_themes_load(GKeyFile *kf) {
+    gchar *t[SYS_KINDS];
+    for (gint k = 0; k < SYS_KINDS; k++) t[k] = g_key_file_get_string(kf, "Theme", SYS_THEME_NAME[k], NULL);
+    system_look_set_all((const gchar *const *)t);
+    for (gint k = 0; k < SYS_KINDS; k++) g_free(t[k]);
+}
+
+static gboolean shell_export_to_path(UltimateShell *shell, const gchar *path, gboolean layout_only, GError **err) {
     if (!shell || !shell->channel || !path) return FALSE;
     GKeyFile *kf = g_key_file_new();
     GHashTable *props = xfconf_channel_get_properties(shell->channel, ULT_PROP_ROOT);
@@ -3978,6 +4030,7 @@ static gboolean shell_export_to_path(UltimateShell *shell, const gchar *path, GE
             if (g_strcmp0(base, "prefs_w") == 0 || g_strcmp0(base, "prefs_h") == 0 ||
                 g_strcmp0(base, "active_shell_name") == 0 ||
                 g_str_has_prefix(base, "prefs_split")) continue;   /* this window's own geometry */
+            if (layout_only && layout_key_is_shared(base)) continue;
             GValue *val = (GValue *)v;
             gchar *enc = NULL;
             if (G_VALUE_HOLDS_BOOLEAN(val))     enc = g_strdup_printf("b:%s", g_value_get_boolean(val) ? "true" : "false");
@@ -4008,12 +4061,13 @@ static gboolean shell_export_to_path(UltimateShell *shell, const gchar *path, GE
         }
         g_hash_table_destroy(props);
     }
+    if (layout_only) sys_themes_store(kf);
     gboolean ok = g_key_file_save_to_file(kf, path, err);
     g_key_file_free(kf);
     return ok;
 }
 
-static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path) {
+static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path, gboolean layout_only) {
     if (!shell || !shell->channel || !path) return FALSE;
     GKeyFile *kf = g_key_file_new();
     if (!g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL)) {
@@ -4022,8 +4076,13 @@ static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path) 
     }
     gsize nkeys = 0;
     gchar **keys = g_key_file_get_keys(kf, "ultimateshell", &nkeys, NULL);
+    if (nkeys == 0) { g_strfreev(keys); g_key_file_free(kf); return FALSE; }
+    if (layout_only) layout_reset_owned(shell, TRUE);       /* nothing of the old layout stays behind */
+    layout_base_forget(shell);
     for (gsize i = 0; keys && i < nkeys; i++) {
+        if (layout_only && layout_key_is_shared(keys[i])) continue;
         if (strchr(keys[i], '/') || strstr(keys[i], "..")) continue;   /* only plain names */
+        if (system_look_key_retired(keys[i])) continue;
         gchar *enc = g_key_file_get_string(kf, "ultimateshell", keys[i], NULL);
         if (!enc || strlen(enc) < 2 || enc[1] != ':') { g_free(enc); continue; }
         gchar *full = g_strdup_printf(ULT_PROP_ROOT "/%s", keys[i]);
@@ -4056,10 +4115,12 @@ static gboolean shell_import_from_path(UltimateShell *shell, const gchar *path) 
         g_free(enc);
     }
     g_strfreev(keys);
+    if (layout_only) sys_themes_load(kf);
     g_key_file_free(kf);
     return TRUE;
 }
 
+static void layout_base_write(UltimateShell *shell);
 static gchar *shells_dir(void) {
     gchar *d = g_build_filename(g_get_user_data_dir(), "xfce4-ultimate-shell", "shells", NULL);
     g_mkdir_with_parents(d, 0755);
@@ -4160,10 +4221,30 @@ static gchar *shell_pick_saved_dialog(GtkWidget *parent_any, const gchar *title,
     return picked;
 }
 
-static void on_shell_save_clicked(GtkButton *b, GtkComboBoxText *combo) {
-    UltimateShell *shell = g_object_get_data(G_OBJECT(combo), "shell-ptr");
-    if (!shell || !shell->channel) return;
-    GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(b));
+/* Write what is set now to the saved shell of that name and make it the current one. */
+static gboolean shell_save_named(UltimateShell *shell, const gchar *name, GtkWidget *any) {
+    GtkWidget *top = gtk_widget_get_toplevel(any);
+    gchar *path = shell_file_for(name);
+    GError *err = NULL;
+    save_settings_to_xfconf(shell);
+    const gboolean ok = shell_export_to_path(shell, path, TRUE, &err);
+    if (ok) {
+        xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
+        layout_base_write(shell);
+    } else {
+        GtkWidget *ed = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+            GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't save shell"));
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(ed), "%s", err ? err->message : "");
+        gtk_dialog_run(GTK_DIALOG(ed)); gtk_widget_destroy(ed);
+        g_clear_error(&err);
+    }
+    g_free(path);
+    return ok;
+}
+
+/* Asks for a name first. FALSE: cancelled, or it could not be written. */
+static gboolean shell_save_as(UltimateShell *shell, GtkWidget *any) {
+    GtkWidget *top = gtk_widget_get_toplevel(any);
     GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Save as Shell"),
         GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
         _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Save"), GTK_RESPONSE_OK, NULL);
@@ -4174,26 +4255,47 @@ static void on_shell_save_clicked(GtkButton *b, GtkComboBoxText *combo) {
     gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
     gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), entry);
     gtk_widget_show_all(dlg);
+    gboolean ok = FALSE;
     if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK) {
         gchar *name = g_strstrip(g_strdup(gtk_entry_get_text(GTK_ENTRY(entry))));
-        if (name[0] != '\0') {
-            gchar *path = shell_file_for(name);
-            GError *err = NULL;
-            if (shell_export_to_path(shell, path, &err)) {
-                xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
-                shell_fill_paradigm_combo(combo, shell);
-            } else {
-                GtkWidget *ed = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
-                    GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't save shell"));
-                gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(ed), "%s", err ? err->message : "");
-                gtk_dialog_run(GTK_DIALOG(ed)); gtk_widget_destroy(ed);
-                g_clear_error(&err);
-            }
-            g_free(path);
-        }
+        ok = name[0] != '\0' && shell_save_named(shell, name, any);
         g_free(name);
     }
     gtk_widget_destroy(dlg);
+    return ok;
+}
+
+/* Before another layout replaces this one. TRUE: go on, FALSE: stay here. */
+static gboolean layout_ask_to_save(UltimateShell *shell, GtkWidget *any) {
+    if (!layout_is_changed(shell)) return TRUE;
+    gchar *cur = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+    gchar *path = cur[0] ? shell_file_for(cur) : NULL;
+    const gboolean own = path && g_file_test(path, G_FILE_TEST_EXISTS);
+    GtkWidget *top = gtk_widget_get_toplevel(any);
+    GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+                                          GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "%s", _("Save your changes?"));
+    if (own)
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
+            _("You changed the shell “%s”. If you don’t save it, your changes will be lost."), cur);
+    else
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s",
+            _("You changed this layout. If you don’t save it as a shell, your changes will be lost."));
+    gtk_dialog_add_button(GTK_DIALOG(d), _("_Cancel"), GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(d), _("_Don’t Save"), 1);
+    gtk_dialog_add_button(GTK_DIALOG(d), own ? _("_Save") : _("Save as _Shell…"), 2);
+    gtk_dialog_set_default_response(GTK_DIALOG(d), 2);
+    const gint resp = gtk_dialog_run(GTK_DIALOG(d));
+    gtk_widget_destroy(d);
+    const gboolean go = resp == 1 || (resp == 2 && (own ? shell_save_named(shell, cur, any) : shell_save_as(shell, any)));
+    g_free(path);
+    g_free(cur);
+    return go;
+}
+
+static void on_shell_save_clicked(GtkButton *b, GtkComboBoxText *combo) {
+    UltimateShell *shell = g_object_get_data(G_OBJECT(combo), "shell-ptr");
+    if (!shell || !shell->channel) return;
+    if (shell_save_as(shell, GTK_WIDGET(b))) shell_fill_paradigm_combo(combo, shell);
 }
 
 static void on_shell_save_existing_clicked(GtkButton *b, GtkComboBoxText *combo) {
@@ -4201,20 +4303,7 @@ static void on_shell_save_existing_clicked(GtkButton *b, GtkComboBoxText *combo)
     if (!shell || !shell->channel) return;
     gchar *name = shell_pick_saved_dialog(GTK_WIDGET(b), _("Save to Existing Shell"), _("_Save"), shell);
     if (!name) return;
-    gchar *path = shell_file_for(name);
-    GError *err = NULL;
-    if (shell_export_to_path(shell, path, &err)) {
-        xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
-        shell_fill_paradigm_combo(combo, shell);
-    } else {
-        GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(b));
-        GtkWidget *ed = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
-            GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't save shell"));
-        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(ed), "%s", err ? err->message : "");
-        gtk_dialog_run(GTK_DIALOG(ed)); gtk_widget_destroy(ed);
-        g_clear_error(&err);
-    }
-    g_free(path);
+    if (shell_save_named(shell, name, GTK_WIDGET(b))) shell_fill_paradigm_combo(combo, shell);
     g_free(name);
 }
 
@@ -4243,13 +4332,13 @@ static void on_shell_delete_clicked(GtkButton *b, GtkComboBoxText *combo) {
 static void on_export_clicked(GtkButton *btn, UltimateShell *shell) {
     GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(btn));
     GtkFileChooserNative *fc = gtk_file_chooser_native_new("Export Ultimate Shell Settings",
-        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_SAVE, "_Export", "_Cancel");
+        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_SAVE, _("_Export"), _("_Cancel"));
     gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(fc), TRUE);
     gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(fc), "ultimate-shell-settings.ini");
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(fc)) == GTK_RESPONSE_ACCEPT && shell->channel) {
         gchar *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
         GError *err = NULL;
-        if (!shell_export_to_path(shell, path, &err)) {
+        if (!shell_export_to_path(shell, path, FALSE, &err)) {
             GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
                 GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, _("Couldn't export settings"));
             gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", err ? err->message : "");
@@ -4264,13 +4353,13 @@ static void on_export_clicked(GtkButton *btn, UltimateShell *shell) {
 static void on_import_clicked(GtkButton *btn, UltimateShell *shell) {
     GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(btn));
     GtkFileChooserNative *fc = gtk_file_chooser_native_new("Import Ultimate Shell Settings",
-        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_OPEN, "_Import", "_Cancel");
+        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_OPEN, _("_Import"), _("_Cancel"));
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(fc)) == GTK_RESPONSE_ACCEPT && shell->channel) {
         gchar *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
         if (settings_confirm(GTK_WIDGET(btn), "Import these settings?",
                 "Your current Ultimate Shell settings will be replaced by the ones in the file. The panel restarts to apply them.",
                 "_Import") &&
-            shell_import_from_path(shell, path)) {
+            shell_import_from_path(shell, path, FALSE)) {
             xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
             settings_sync_memory_then_restart(shell);
         }
@@ -4413,6 +4502,22 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         g_string_append_printf(css, "%s { border-radius: %dpx; }", POPUPS, shell->ui_radius);
     if (shell->ui_btn_radius >= 0)
         g_string_append_printf(css, "%s { border-radius: %dpx; }", BTNS, shell->ui_btn_radius);
+    if (shell_panel_inset(shell) > 0) {
+        /* A see-through border the background does not reach into: the highlight gets smaller,
+           the part that can be clicked does not. */
+        const gint in = shell_panel_inset(shell);
+        const gint r = shell->ui_btn_radius >= 0 ? shell->ui_btn_radius : 5;
+        static const gchar *const ITEMS[] = {
+            "#ultimate-start-btn", "#ultimate-clock-btn", ".ultimate-module-btn", ".taskbar-item-btn", NULL };
+        for (gint i = 0; ITEMS[i]; i++)
+            g_string_append_printf(css,
+                "#ultimate-root-box %s, #ultimate-root-box %s:hover, #ultimate-root-box %s:active, #ultimate-root-box %s:checked"
+                " { border-style: solid; border-color: transparent; border-width: %dpx 1px; background-clip: padding-box;"
+                "   border-radius: %dpx / %dpx; }",
+                ITEMS[i], ITEMS[i], ITEMS[i], ITEMS[i], in, r > 0 ? r + 1 : 0, r > 0 ? r + in : 0);
+        g_string_append_printf(css, "#ultimate-root-box #ultimate-show-desktop-btn"
+            " { border-top: %dpx solid transparent; border-bottom: %dpx solid transparent; background-clip: padding-box; }", in, in);
+    }
     if (shell->ui_border_w >= 0 || (shell->ui_border_color && shell->ui_border_color[0])) {
         gint bw = shell->ui_border_w >= 0 ? shell->ui_border_w : 1;
         const gchar *bc = "@ult_border";
@@ -4433,12 +4538,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
        says here is what the menus get. A custom Appearance hover colour wins; with
        none set the item takes the shell accent and its text the accent's contrast. */
     {
-        ShellPalette mp;
-        shell_palette_get(shell, &mp);
-        gchar *m_acc = gdk_rgba_to_string(&mp.accent);
-        gchar *m_afg = gdk_rgba_to_string(&mp.accent_fg);
         gboolean custom = (shell->ui_hover_color && shell->ui_hover_color[0]);
-        gboolean follow_gtk = (shell->color_mode == COLOR_FOLLOW_GTK);
         g_string_append_printf(css,
             "menu.ultimate-themed-menu menuitem:hover, .ultimate-themed-menu menuitem:hover"
             " { background-color: %s; background-image: none; }"
@@ -4446,166 +4546,12 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             " menu.ultimate-themed-menu menuitem:hover > arrow,"
             " menu.ultimate-themed-menu menuitem:hover > label > accelerator"
             " { color: %s; }",
-            custom ? "@ult_hover" : (follow_gtk ? "@theme_selected_bg_color" : m_acc),
-            custom ? "@theme_fg_color" : (follow_gtk ? "@theme_selected_fg_color" : m_afg));
-        g_free(m_acc);
-        g_free(m_afg);
+            custom ? "@ult_hover" : "@theme_selected_bg_color",
+            custom ? "@theme_fg_color" : "@theme_selected_fg_color");
     }
 
-    /* Shell palette (Light / Dark / Custom): GTK draws entries, checks, sliders and
-       tooltips with the GTK theme's own colours, so give them the palette inside the
-       shell's popups, menus and settings window. Follow-GTK mode needs none of this. */
-    if (shell->color_mode != COLOR_FOLLOW_GTK) {
-        const gchar *SC[] = { ".ultimate-popup-win", "menu.ultimate-themed-menu", ".ultimate-settings-win", NULL };
-        for (gint i = 0; SC[i]; i++) {
-            const gchar *S = SC[i];
-            g_string_append_printf(css,
-                "%1$s entry, %1$s spinbutton, %1$s spinbutton entry {"
-                " background-color: @theme_base_color; background-image: none; color: @theme_fg_color;"
-                " border-color: @ult_border; caret-color: @theme_fg_color; box-shadow: none; text-shadow: none; }"
-                "%1$s entry:focus, %1$s spinbutton:focus { border-color: @theme_selected_bg_color; }"
-                "%1$s entry placeholder, %1$s entry image { color: alpha(@theme_fg_color, 0.55); }"
-                "%1$s selection, %1$s entry selection { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }"
-                "%1$s button:not(.flat) { background-color: alpha(@theme_fg_color, 0.06); background-image: none;"
-                " color: @theme_fg_color; border-color: @ult_border; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }"
-                "%1$s button:hover { background-color: @ult_hover; background-image: none; }"
-                "%1$s button:checked:not(.flat), %1$s button:active:not(.flat) { background-color: alpha(@theme_fg_color, 0.16); }"
-                "%1$s button label, %1$s button image { color: @theme_fg_color; }"
-                "%1$s check, %1$s radio { background-color: @theme_base_color; background-image: none;"
-                " border: 1px solid alpha(@theme_fg_color, 0.35); color: @theme_selected_fg_color; box-shadow: none; -gtk-icon-shadow: none; }"
-                "%1$s check:checked, %1$s radio:checked, %1$s check:indeterminate {"
-                " background-color: @theme_selected_bg_color; border-color: @theme_selected_bg_color; }"
-                "%1$s scale trough { background-color: alpha(@theme_fg_color, 0.16); background-image: none; border: none; }"
-                "%1$s scale highlight { background-color: @theme_selected_bg_color; background-image: none; border: none; }"
-                "%1$s scale slider { background-color: @ult_bg_solid; background-image: none; border: 1px solid @ult_border; box-shadow: 0 1px 2px alpha(black, 0.25); }"
-                "%1$s switch { background-color: alpha(@theme_fg_color, 0.16); background-image: none; border-color: @ult_border; color: @theme_fg_color; }"
-                "%1$s switch:checked { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }"
-                "%1$s switch slider { background-color: #FFFFFF; background-image: none; border-color: @ult_border; }"
-                "%1$s scrollbar, %1$s scrollbar trough { background-color: transparent; background-image: none; border: none; }"
-                "%1$s scrollbar slider { background-color: alpha(@theme_fg_color, 0.30); border: none; }"
-                "%1$s scrollbar slider:hover { background-color: alpha(@theme_fg_color, 0.45); }"
-                "%1$s label:disabled, %1$s *:disabled { color: alpha(@theme_fg_color, 0.45); }"
-                "%1$s separator { background-color: @ult_border; }",
-                S);
-        }
-        /* the settings window itself */
-        g_string_append(css,
-            ".ultimate-settings-win, .ultimate-settings-win.background,"
-            " .ultimate-settings-win > *, .ultimate-settings-win scrolledwindow,"
-            " .ultimate-settings-win viewport, .ultimate-settings-win stack, .ultimate-settings-win box"
-            " { background-color: @ult_bg_solid; background-image: none; color: @theme_fg_color; }"
-            ".ultimate-settings-win label { color: @theme_fg_color; }"
-            ".ultimate-settings-win headerbar, .ultimate-settings-win .titlebar"
-            " { background-color: @ult_bg_solid; background-image: none; color: @theme_fg_color; border-color: @ult_border; box-shadow: none; }"
-            ".ultimate-settings-win list, .ultimate-settings-win row,"
-            " .ultimate-settings-win stacksidebar, .ultimate-settings-win stacksidebar list"
-            " { background-color: transparent; color: @theme_fg_color; border-color: @ult_border; }"
-            ".ultimate-settings-win row:hover { background-color: @ult_hover; }"
-            ".ultimate-settings-win row:selected, .ultimate-settings-win stacksidebar row:selected"
-            " { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }"
-            ".ultimate-settings-win row:selected label { color: @theme_selected_fg_color; }"
-            ".ultimate-settings-win frame > border, .ultimate-settings-win .frame { border-color: @ult_border; }");
-        /* drop-downs, tooltips and pop-overs that open from the shell */
-        g_string_append(css,
-            "menu, .menu, .context-menu, popover, popover.background"
-            " { background-color: @ult_bg_solid; background-image: none; color: @theme_fg_color; border-color: @ult_border; }"
-            "menu menuitem, popover modelbutton { color: @theme_fg_color; }"
-            /* sub-menus (e.g. Terminal > Set Encoding > ...) carry no shell class: make sure
-               their labels, arrows and checks use the palette, not the GTK theme's colours */
-            "menu menuitem label, .menu menuitem label, menu menuitem accelerator,"
-            " menu menuitem arrow, menu menuitem check, menu menuitem radio { color: @theme_fg_color; }"
-            "menu menuitem accelerator { color: alpha(@theme_fg_color, 0.55); }"
-            "menu menuitem:hover > arrow, menu menuitem:hover > label > accelerator { color: @theme_selected_fg_color; }"
-            "menu menuitem:disabled, menu menuitem:disabled > label, menu menuitem:disabled > arrow"
-            " { color: alpha(@theme_fg_color, 0.40); }"
-            "menu menuitem:hover, popover modelbutton:hover { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }"
-            "menu menuitem:hover > label { color: @theme_selected_fg_color; }"
-            "menu menuitem:disabled > label { color: alpha(@theme_fg_color, 0.45); }"
-            "tooltip, tooltip.background { background-color: @ult_bg_solid; background-image: none;"
-            " color: @theme_fg_color; border: 1px solid @ult_border; box-shadow: none; text-shadow: none; }"
-            "tooltip label, tooltip * { color: @theme_fg_color; }");
-    }
     gtk_css_provider_load_from_data(prov, css->str, -1, NULL);
     g_string_free(css, TRUE);
-}
-
-/* ---- xsettings: the system GTK theme and icon theme ---- */
-static XfconfChannel *xsettings_channel(void) {
-    return xfconf_init(NULL) ? xfconf_channel_get("xsettings") : NULL;
-}
-
-/* kind: 0 GTK theme, 1 icon theme, 2 xfwm4 title bar theme */
-static GList *list_theme_dirs(gint kind) {
-    gboolean icons = (kind == 1);
-    GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-    GList *out = NULL;
-    gchar *dirs[4];
-    if (icons) {
-        dirs[0] = g_build_filename(g_get_home_dir(), ".icons", NULL);
-        dirs[1] = g_build_filename(g_get_user_data_dir(), "icons", NULL);
-        dirs[2] = g_strdup("/usr/share/icons");
-    } else {
-        dirs[0] = g_build_filename(g_get_home_dir(), ".themes", NULL);
-        dirs[1] = g_build_filename(g_get_user_data_dir(), "themes", NULL);
-        dirs[2] = g_strdup("/usr/share/themes");
-    }
-    dirs[3] = NULL;
-    for (gint d = 0; dirs[d]; d++) {
-        GDir *dir = g_dir_open(dirs[d], 0, NULL);
-        if (!dir) continue;
-        const gchar *n;
-        while ((n = g_dir_read_name(dir))) {
-            if (g_hash_table_contains(seen, n)) continue;
-            gchar *probe = icons ? g_build_filename(dirs[d], n, "index.theme", NULL)
-                                 : g_build_filename(dirs[d], n, kind == 2 ? "xfwm4" : "gtk-3.0", NULL);
-            gboolean ok = g_file_test(probe, icons ? G_FILE_TEST_IS_REGULAR : G_FILE_TEST_IS_DIR);
-            if (ok && icons) {                     /* skip cursor-only themes */
-                gchar *cur = g_build_filename(dirs[d], n, "cursors", NULL);
-                GDir *sub = g_dir_open(g_build_filename(dirs[d], n, NULL), 0, NULL);
-                gint entries = 0;
-                if (sub) { while (g_dir_read_name(sub)) entries++; g_dir_close(sub); }
-                if (g_file_test(cur, G_FILE_TEST_IS_DIR) && entries <= 2) ok = FALSE;
-                g_free(cur);
-            }
-            if (ok) { g_hash_table_add(seen, g_strdup(n)); out = g_list_insert_sorted(out, g_strdup(n), (GCompareFunc)g_ascii_strcasecmp); }
-            g_free(probe);
-        }
-        g_dir_close(dir);
-    }
-    for (gint d = 0; dirs[d]; d++) g_free(dirs[d]);
-    g_hash_table_destroy(seen);
-    if (kind == 0 && !g_list_find_custom(out, "Adwaita", (GCompareFunc)g_strcmp0))
-        out = g_list_prepend(out, g_strdup("Adwaita"));   /* built into GTK */
-    return out;
-}
-
-static XfconfChannel *xfwm4_channel(void) {
-    return xfconf_init(NULL) ? xfconf_channel_get("xfwm4") : NULL;
-}
-
-static void on_sys_theme_combo_changed(GtkComboBox *c, gpointer prop) {
-    gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(c));
-    XfconfChannel *xs = g_str_has_prefix((const gchar *)prop, "/general/") ? xfwm4_channel() : xsettings_channel();
-    if (name && xs) xfconf_channel_set_string(xs, (const gchar *)prop, name);
-    g_free(name);
-}
-
-static GtkWidget *make_sys_theme_combo(gint kind) {
-    const gchar *prop = kind == 1 ? "/Net/IconThemeName" : kind == 2 ? "/general/theme" : "/Net/ThemeName";
-    XfconfChannel *xs = kind == 2 ? xfwm4_channel() : xsettings_channel();
-    gchar *cur = xs ? xfconf_channel_get_string(xs, prop, "") : g_strdup("");
-    GtkWidget *c = gtk_combo_box_text_new();
-    gint i = 0, active = -1;
-    GList *names = list_theme_dirs(kind);
-    for (GList *l = names; l; l = l->next, i++) {
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), l->data);
-        if (g_strcmp0(l->data, cur) == 0) active = i;
-    }
-    g_list_free_full(names, g_free);
-    if (active >= 0) gtk_combo_box_set_active(GTK_COMBO_BOX(c), active);
-    g_signal_connect(c, "changed", G_CALLBACK(on_sys_theme_combo_changed), (gpointer)prop);
-    g_free(cur);
-    return c;
 }
 
 /* ---- General-tab appearance handlers ---- */
@@ -4620,14 +4566,6 @@ static void shell_refresh_look(UltimateShell *shell) {
 static void appearance_changed(UltimateShell *shell) {
     shell_refresh_look(shell);
     save_settings_to_xfconf(shell);
-}
-
-static gboolean theme_apply_default_for(UltimateShell *shell, gboolean dark);
-void shell_set_dark_mode(UltimateShell *shell, gboolean dark) {
-    if (!shell) return;
-    if (theme_apply_default_for(shell, dark)) return;   /* a default theme is set for this mode */
-    shell->color_mode = dark ? COLOR_DARK : COLOR_LIGHT;
-    appearance_changed(shell);
 }
 
 /* ---- blur of the panel and the dock: switching it on lowers the opacity if needed, switching it
@@ -4715,17 +4653,17 @@ static void on_root_box_map_blur(GtkWidget *root, UltimateShell *shell) {
     if (shell->bar_blur) workspace_view_bar_invalidate();
 }
 
-static void after_color_mode(gpointer p);
+static void after_look_refill(gpointer p);
 static void on_ui_font_set(GtkFontButton *b, UltimateShell *shell) {
     g_free(shell->ui_font);
     shell->ui_font = gtk_font_chooser_get_font(GTK_FONT_CHOOSER(b));
-    after_color_mode(shell);
+    after_look_refill(shell);
 }
 static void on_ui_font_default(GtkButton *b, UltimateShell *shell) {
     (void)b;
     g_free(shell->ui_font);
     shell->ui_font = g_strdup("");
-    after_color_mode(shell);
+    after_look_refill(shell);
 }
 
 /* The panel window is a plain rectangle with its own background and edge line.
@@ -5011,15 +4949,16 @@ static void on_win_panel_wnck_screen(WnckScreen *scr, gpointer arg, UltimateShel
     win_panel_schedule_defloat(shell);
 }
 
-/* ---- Shell themes: a key file with the look settings + GTK / icon theme ----
+/* ---- Shell themes: a key file with the look settings + the system themes for light and dark ----
    Saved in ~/.local/share/xfce4-ultimate-shell/themes/<name>.theme */
 static const gchar *const THEME_KEYS[] = {
-    "color_mode", "custom_bg", "custom_fg", "custom_accent",
-    "ui_", "ind_", "dock_ind_style", "panel_opacity", "dock_opacity", "dock_border", "dock_radius_val", "dock_icon_shadow",
+    "sys_light_", "sys_dark_",
+    "ui_", "ind_", "dock_ind_", "panel_opacity", "dock_opacity", "dock_border", "dock_radius_val", "dock_icon_shadow",
     "start_opacity", "card_opacity", "popup_blur", "bar_blur", "tb_show_inactive_ind", NULL
 };
 
 static gboolean is_theme_key(const gchar *base) {
+    if (g_strcmp0(base, "ui_language") == 0) return FALSE;
     for (gint i = 0; THEME_KEYS[i]; i++) if (g_str_has_prefix(base, THEME_KEYS[i])) return TRUE;
     return FALSE;
 }
@@ -5055,25 +4994,227 @@ static void set_encoded_prop(XfconfChannel *ch, const gchar *base, const gchar *
     g_free(full);
 }
 
+/* ===========================================================================
+ * The three locked layouts
+ *
+ * A built-in layout is always the one written here. Whoever changes it works on a copy, which
+ * lives on as a saved shell or is given up when another layout is chosen.
+ * ======================================================================== */
+typedef struct { const gchar *base, *enc; } LayoutValue;
+
+static const LayoutValue LAYOUT_WIN[] = {
+    { "layout_mode", "i:1" }, { "gnome_style", "b:false" }, { "layout_model", "b:true" },
+    { "start_style", "i:2" }, { "start_cat_mode_4", "i:3" }, { "cal_style", "i:0" },
+    { "tray_quick_settings", "b:true" }, { "tray_qs_style", "i:0" },
+    { "tray_icon_size", "i:16" }, { "tray_icon_spacing", "i:8" }, { "tray_request_symbolic", "b:true" },
+    { "win_panel_size", "i:48" }, { "win_panel_gap", "i:0" },
+    { "tb_icon_size", "i:30" }, { "tb_icon_spacing", "i:0" }, { "tb_icon_padding", "i:8" },
+    { "layout_win_left",   "s:start:0:0;ws-view:0:2" },
+    { "layout_win_center", "s:taskbar:0:0" },
+    { "layout_win_right",  "s:systray:0:4;clock:0:2;show-desktop:0:0" },
+    { NULL, NULL }
+};
+static const LayoutValue LAYOUT_MAC[] = {
+    { "layout_mode", "i:0" }, { "gnome_style", "b:false" }, { "layout_model", "b:true" },
+    { "start_style", "i:4" }, { "start_cat_mode_4", "i:3" }, { "cal_style", "i:0" },
+    { "tray_quick_settings", "b:true" }, { "tray_qs_style", "i:0" },
+    { "tray_icon_size", "i:16" }, { "tray_icon_spacing", "i:8" }, { "tray_request_symbolic", "b:true" },
+    { "mac_panel_size", "i:30" },
+    { "layout_mac_left",   "s:start:0:0;global-menu:0:4" },
+    { "layout_mac_center", "s:" },
+    { "layout_mac_right",  "s:systray:0:4;clock:0:2" },
+    { "dock_style", "i:0" }, { "dock_pos", "i:0" }, { "dock_full_width", "b:false" }, { "dock_edge_dist", "i:6" },
+    { "dock_autohide", "i:1" },                                                  /* when covered */
+    { "dock_sec_left", "s:" }, { "dock_sec_right", "s:" },
+    { "dock_sec_center", "s:dock-launchpad;dock-ws-view;dock-apps;dock-trash" },
+    { NULL, NULL }
+};
+static const LayoutValue LAYOUT_GNOME[] = {
+    { "layout_mode", "i:0" }, { "gnome_style", "b:true" }, { "layout_model", "b:true" },
+    { "start_style", "i:6" }, { "start_cat_mode_4", "i:3" }, { "cal_style", "i:3" },
+    { "tray_quick_settings", "b:true" }, { "tray_qs_style", "i:0" },
+    { "tray_icon_size", "i:16" }, { "tray_icon_spacing", "i:8" }, { "tray_request_symbolic", "b:true" },
+    { "mac_panel_size", "i:30" },
+    { "layout_gnome_left",   "s:ws-indicator:0:4;app-title:0:2" },
+    { "layout_gnome_center", "s:clock:0:0" },
+    { "layout_gnome_right",  "s:systray:0:4" },
+    { "ws_hide_single", "b:false" },                    /* always there, like in GNOME */
+    { "dock_style", "i:1" }, { "dock_ubu_mode", "i:1" }, { "dock_pos_u", "i:0" }, { "dock_full_width_u", "b:false" },
+    { "dock_edge_dist_u", "i:6" }, { "dock_magnify_u", "b:false" }, { "dock_show_trash_u", "b:false" },
+    { "dock_autohide_u", "i:3" },                                                /* only in App Grid */
+    { "dock_sec_left_u", "s:" }, { "dock_sec_right_u", "s:" },
+    { "dock_sec_center_u", "s:dock-apps;dock-ws-view;dock-launchpad" },
+    { NULL, NULL }
+};
+static const LayoutValue *const LAYOUT_BUILTIN[SHELL_ARR_COUNT] = { LAYOUT_WIN, LAYOUT_MAC, LAYOUT_GNOME };
+
+static const gchar *layout_builtin_value(ShellArrangement arr, const gchar *base) {
+    for (const LayoutValue *v = LAYOUT_BUILTIN[arr]; v->base; v++)
+        if (g_strcmp0(v->base, base) == 0) return v->enc + 2;
+    return NULL;
+}
+
+/* only: the prefixes to write, NULL for the whole layout */
+static void layout_builtin_write(UltimateShell *shell, ShellArrangement arr, const gchar *const *only) {
+    for (const LayoutValue *v = LAYOUT_BUILTIN[arr]; v->base; v++) {
+        gboolean take = (only == NULL);
+        for (gint i = 0; !take && only[i]; i++) take = g_str_has_prefix(v->base, only[i]);
+        if (take) set_encoded_prop(shell->channel, v->base, v->enc);
+    }
+    if (only == NULL) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+}
+
+/* What is yours whatever the layout: never replaced by one, never a reason to ask. */
+static gboolean layout_key_is_shared(const gchar *base) {
+    static const gchar *const SHARED[] = {
+        "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
+        "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab",
+        "tb_orig_", "winck_saved_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
+        "shell_theme_", "desktop_label", "dock_sizes_v7", NULL
+    };
+    static const gchar *const TRAY_LOOK[] = {            /* the tray's look is the layout's, the rest is habit */
+        "tray_quick_settings", "tray_qs_style", "tray_icon_size", "tray_icon_spacing", "tray_request_symbolic", NULL
+    };
+    if (g_strv_contains(TRAY_LOOK, base)) return FALSE;
+    for (gint i = 0; SHARED[i]; i++) if (g_str_has_prefix(base, SHARED[i])) return TRUE;
+    return FALSE;
+}
+static gboolean layout_key_is_theme(const gchar *base) {
+    return is_theme_key(base) || g_str_has_prefix(base, "bar_prev_") || g_str_has_prefix(base, "blur_prev_");
+}
+
+/* Forget everything that belongs to the current layout. */
+static void layout_reset_owned(UltimateShell *shell, gboolean theme_too) {
+    GHashTable *props = xfconf_channel_get_properties(shell->channel, ULT_PROP_ROOT);
+    if (!props) return;
+    GHashTableIter it; gpointer k;
+    g_hash_table_iter_init(&it, props);
+    while (g_hash_table_iter_next(&it, &k, NULL)) {
+        const gchar *full = k;
+        if (!g_str_has_prefix(full, ULT_PROP_ROOT "/")) continue;
+        const gchar *base = full + strlen(ULT_PROP_ROOT "/");
+        if (layout_key_is_shared(base) || (!theme_too && layout_key_is_theme(base))) continue;
+        xfconf_channel_reset_property(shell->channel, full, FALSE);
+    }
+    g_hash_table_destroy(props);
+}
+
+/* ---- has it been changed? ----
+   A layout is compared with a copy made when it was first shown (or last saved), because that
+   is when every setting has its value. No copy: the settings come from an older version. */
+static gchar *layout_base_path(void) {
+    gchar *dir = g_build_filename(g_get_user_data_dir(), "xfce4-ultimate-shell", NULL);
+    g_mkdir_with_parents(dir, 0755);
+    gchar *p = g_build_filename(dir, "current-layout.base", NULL);
+    g_free(dir);
+    return p;
+}
+static void layout_base_write(UltimateShell *shell) {
+    gchar *p = layout_base_path();
+    save_settings_to_xfconf(shell);
+    shell_export_to_path(shell, p, TRUE, NULL);
+    g_free(p);
+    xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/layout_base_wanted", FALSE);
+}
+/* The next start makes the copy. */
+static void layout_base_forget(UltimateShell *shell) {
+    gchar *p = layout_base_path();
+    g_unlink(p);
+    g_free(p);
+    xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/layout_base_wanted", TRUE);
+}
+
+static gboolean layout_is_changed(UltimateShell *shell) {
+    save_settings_to_xfconf(shell);
+    gchar *p = layout_base_path();
+    GKeyFile *was = g_key_file_new(), *now = g_key_file_new();
+    const gboolean have = g_key_file_load_from_file(was, p, G_KEY_FILE_NONE, NULL);
+    g_free(p);
+    gboolean changed = !have;
+    gchar *tmp = NULL;
+    const gint fd = have ? g_file_open_tmp("ultimateshell-XXXXXX", &tmp, NULL) : -1;
+    if (fd >= 0) {
+        close(fd);
+        gchar *cur = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+        const gboolean saved_shell = cur[0] != '\0';                    /* its theme is part of it */
+        g_free(cur);
+        if (shell_export_to_path(shell, tmp, TRUE, NULL) &&
+            g_key_file_load_from_file(now, tmp, G_KEY_FILE_NONE, NULL)) {
+            /* A setting only one side knows came with another version; the list of ticked
+               native plugins is the one that is not there until it is used. */
+            gchar **keys = g_key_file_get_keys(was, "ultimateshell", NULL, NULL);
+            for (gint i = 0; keys && keys[i] && !changed; i++) {
+                if (g_strcmp0(keys[i], "native_plugins") == 0 || layout_key_is_shared(keys[i])) continue;
+                if (!saved_shell && layout_key_is_theme(keys[i])) continue;
+                gchar *a = g_key_file_get_string(was, "ultimateshell", keys[i], NULL);
+                gchar *c = g_key_file_get_string(now, "ultimateshell", keys[i], NULL);
+                changed = a && c && g_strcmp0(a, c) != 0;
+                if (changed) g_debug("layout changed: %s %s -> %s", keys[i], a, c);
+                g_free(a); g_free(c);
+            }
+            g_strfreev(keys);
+            gchar *a = g_key_file_get_string(was, "ultimateshell", "native_plugins", NULL);
+            gchar *c = g_key_file_get_string(now, "ultimateshell", "native_plugins", NULL);
+            changed = changed || g_strcmp0(a ? a : "a:", c ? c : "a:") != 0;
+            g_free(a); g_free(c);
+        }
+        g_unlink(tmp);
+    }
+    g_free(tmp);
+    g_key_file_free(was); g_key_file_free(now);
+    return changed;
+}
+
+/* Still here long after "log out"? Then it was cancelled: put this layout's settings back. */
+#define LAYOUT_UNDO_SEC 45
+typedef struct { UltimateShell *shell; gchar *props, *base; gboolean had_base; } LayoutUndo;
+static gboolean layout_switch_undo(gpointer data) {
+    LayoutUndo *u = data;
+    gchar *base = layout_base_path();
+    gchar *name = NULL;
+    GKeyFile *kf = g_key_file_new();
+    if (g_key_file_load_from_file(kf, u->props, G_KEY_FILE_NONE, NULL))
+        name = g_key_file_get_string(kf, "undo", "active", NULL);
+    g_key_file_free(kf);
+    shell_import_from_path(u->shell, u->props, TRUE);
+    xfconf_channel_set_string(u->shell->channel, ULT_PROP_ROOT "/active_shell_name", name ? name : "");
+    if (u->had_base) g_file_set_contents(base, u->base, -1, NULL);
+    xfconf_channel_reset_property(u->shell->channel, ULT_PROP_ROOT "/layout_base_wanted", FALSE);
+    g_settings_frozen = FALSE;
+    u->shell->size_guard_until = 0;
+    apply_appmenu_xsettings(xfconf_channel_get("xsettings"), u->shell->mode == LAYOUT_MACOS && !u->shell->gnome_style);
+    g_unlink(u->props);
+    g_free(base); g_free(name); g_free(u->props); g_free(u->base); g_free(u);
+    return G_SOURCE_REMOVE;
+}
+static void layout_switch_undo_later(UltimateShell *shell) {
+    LayoutUndo *u = g_new0(LayoutUndo, 1);
+    u->shell = shell;
+    gchar *base = layout_base_path();
+    u->had_base = g_file_get_contents(base, &u->base, NULL, NULL);
+    g_free(base);
+    save_settings_to_xfconf(shell);
+    const gint fd = g_file_open_tmp("ultimateshell-XXXXXX", &u->props, NULL);
+    if (fd < 0) { g_free(u->base); g_free(u); return; }
+    close(fd);
+    shell_export_to_path(shell, u->props, TRUE, NULL);
+    GKeyFile *kf = g_key_file_new();
+    if (g_key_file_load_from_file(kf, u->props, G_KEY_FILE_NONE, NULL)) {
+        gchar *name = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
+        g_key_file_set_string(kf, "undo", "active", name);
+        g_key_file_save_to_file(kf, u->props, NULL);
+        g_free(name);
+    }
+    g_key_file_free(kf);
+    g_timeout_add_seconds(LAYOUT_UNDO_SEC, layout_switch_undo, u);
+}
+
 /* Current look -> key file */
 static GKeyFile *theme_capture(UltimateShell *shell, const gchar *name) {
     save_settings_to_xfconf(shell);
     GKeyFile *kf = g_key_file_new();
     g_key_file_set_string(kf, "Theme", "Name", name);
-    XfconfChannel *xs = xsettings_channel();
-    if (xs) {
-        gchar *g = xfconf_channel_get_string(xs, "/Net/ThemeName", "");
-        gchar *i = xfconf_channel_get_string(xs, "/Net/IconThemeName", "");
-        g_key_file_set_string(kf, "Theme", "GtkTheme", g);
-        g_key_file_set_string(kf, "Theme", "IconTheme", i);
-        g_free(g); g_free(i);
-    }
-    XfconfChannel *wm = xfwm4_channel();
-    if (wm) {
-        gchar *t = xfconf_channel_get_string(wm, "/general/theme", "");
-        g_key_file_set_string(kf, "Theme", "WmTheme", t);
-        g_free(t);
-    }
+    sys_themes_store(kf);
     GHashTable *props = xfconf_channel_get_properties(shell->channel, ULT_PROP_ROOT);
     if (props) {
         GHashTableIter it; gpointer k, v;
@@ -5094,6 +5235,15 @@ static GKeyFile *theme_capture(UltimateShell *shell, const gchar *name) {
 /* Key file -> settings */
 static void theme_apply(UltimateShell *shell, GKeyFile *kf) {
     if (!shell->channel) return;
+    /* A theme from an older version knows one mode only; the other is worked out from it. */
+    if (!g_key_file_has_key(kf, "ultimateshell", "sys_light_gtk", NULL)) {
+        xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/sys_light_gtk", FALSE);
+        xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/sys_light_icons", FALSE);
+        xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/sys_light_wm", FALSE);
+        xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/sys_dark_gtk", FALSE);
+        xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/sys_dark_icons", FALSE);
+        xfconf_channel_reset_property(shell->channel, ULT_PROP_ROOT "/sys_dark_wm", FALSE);
+    }
     /* only the settings in the theme change; everything else stays as you set it */
     gsize n = 0;
     gchar **keys = g_key_file_get_keys(kf, "ultimateshell", &n, NULL);
@@ -5107,65 +5257,15 @@ static void theme_apply(UltimateShell *shell, GKeyFile *kf) {
 
     gchar *name = g_key_file_get_string(kf, "Theme", "Name", NULL);
     xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", name ? name : "");
-    xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", FALSE);
     g_free(name);
-
-    XfconfChannel *xs = xsettings_channel();
-    gchar *g = g_key_file_get_string(kf, "Theme", "GtkTheme", NULL);
-    gchar *ic = g_key_file_get_string(kf, "Theme", "IconTheme", NULL);
-    if (xs && g && g[0])  xfconf_channel_set_string(xs, "/Net/ThemeName", g);
-    if (xs && ic && ic[0]) xfconf_channel_set_string(xs, "/Net/IconThemeName", ic);
-    g_free(g); g_free(ic);
-    gchar *wmt = g_key_file_get_string(kf, "Theme", "WmTheme", NULL);
-    XfconfChannel *wm = xfwm4_channel();
-    if (wm && wmt && wmt[0]) xfconf_channel_set_string(wm, "/general/theme", wmt);
-    g_free(wmt);
+    sys_themes_load(kf);
     settings_sync_memory_then_restart(shell);
 }
 
-/* Built-in themes: colours, accent and GTK theme only - they never touch your
-   shapes, transparency or indicators (your own saved themes restore everything) */
-typedef struct { const gchar *name, *gtk, *kv; } BuiltinTheme;
-static const BuiltinTheme BUILTIN_THEMES[] = {
-    { "macOS Light", "Adwaita",
-      "color_mode=i:1;custom_accent=s:#007AFF;"
-      "" },
-    { "macOS Dark", "Adwaita-dark",
-      "color_mode=i:2;custom_accent=s:#0A84FF;"
-      "" },
-    { "Windows 11 Light", "Adwaita",
-      "color_mode=i:1;custom_accent=s:#0067C0;"
-      "" },
-    { "Windows 11 Dark", "Adwaita-dark",
-      "color_mode=i:2;custom_accent=s:#4CC2FF;"
-      "" },
-};
-
-static GKeyFile *builtin_theme_keyfile(const BuiltinTheme *t) {
-    GKeyFile *kf = g_key_file_new();
-    g_key_file_set_string(kf, "Theme", "Name", t->name);
-    g_key_file_set_string(kf, "Theme", "GtkTheme", t->gtk);
-    gchar **pairs = g_strsplit(t->kv, ";", -1);
-    for (gint i = 0; pairs[i]; i++) {
-        gchar *eq = strchr(pairs[i], '=');
-        if (!eq) continue;
-        *eq = '\0';
-        g_key_file_set_string(kf, "ultimateshell", pairs[i], eq + 1);
-    }
-    g_strfreev(pairs);
-    return kf;
-}
-
-/* Theme picker: id = "builtin:<n>" or a file path */
+/* Theme picker: id = the file */
 static void theme_combo_fill(GtkComboBoxText *c, const gchar *current) {
     gtk_combo_box_text_remove_all(c);
     gint idx = 0, active = -1;
-    for (guint i = 0; i < G_N_ELEMENTS(BUILTIN_THEMES); i++, idx++) {
-        gchar *id = g_strdup_printf("builtin:%u", i);
-        gtk_combo_box_text_append(c, id, BUILTIN_THEMES[i].name);
-        if (g_strcmp0(current, BUILTIN_THEMES[i].name) == 0) active = idx;
-        g_free(id);
-    }
     gchar *dir = themes_dir();
     GDir *d = g_dir_open(dir, 0, NULL);
     if (d) {
@@ -5192,10 +5292,6 @@ static void theme_combo_fill(GtkComboBoxText *c, const gchar *current) {
 static GKeyFile *theme_load_selected(GtkComboBox *c) {
     const gchar *id = gtk_combo_box_get_active_id(c);
     if (!id) return NULL;
-    if (g_str_has_prefix(id, "builtin:")) {
-        guint i = (guint)g_ascii_strtoull(id + 8, NULL, 10);
-        return i < G_N_ELEMENTS(BUILTIN_THEMES) ? builtin_theme_keyfile(&BUILTIN_THEMES[i]) : NULL;
-    }
     GKeyFile *kf = g_key_file_new();
     if (!g_key_file_load_from_file(kf, id, G_KEY_FILE_NONE, NULL)) { g_key_file_free(kf); return NULL; }
     return kf;
@@ -5205,17 +5301,18 @@ static void on_theme_apply_clicked(GtkButton *b, UltimateShell *shell) {
     GtkComboBox *c = g_object_get_data(G_OBJECT(b), "theme-combo");
     GKeyFile *kf = theme_load_selected(c);
     if (!kf) return;
-    if (settings_confirm(GTK_WIDGET(b), "Apply this shell theme?",
-            "Colours, fonts, shapes, indicators and the GTK, icon and title bar themes change. "
-            "Layout and behaviour stay as they are. The panel restarts to apply it.", "_Apply"))
+    if (settings_confirm(GTK_WIDGET(b), _("Apply this shell theme?"),
+            _("Colours, fonts, shapes, indicators and the GTK, icon and title bar themes change. "
+              "Layout and behaviour stay as they are. The panel restarts to apply it."), _("_Apply")))
         theme_apply(shell, kf);
     g_key_file_free(kf);
 }
 
+static gchar *theme_file_for(const gchar *name);
 static gchar *ask_theme_name(GtkWidget *any) {
     GtkWidget *top = gtk_widget_get_toplevel(any);
-    GtkWidget *d = gtk_dialog_new_with_buttons("Save Shell Theme", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
-        GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_OK, NULL);
+    GtkWidget *d = gtk_dialog_new_with_buttons(_("Save Shell Theme"), GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+        GTK_DIALOG_MODAL, _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Save"), GTK_RESPONSE_OK, NULL);
     GtkWidget *e = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(e), _("Theme name"));
     gtk_entry_set_activates_default(GTK_ENTRY(e), TRUE);
@@ -5231,6 +5328,15 @@ static gchar *ask_theme_name(GtkWidget *any) {
         if (!name[0]) { g_free(name); name = NULL; }
     }
     gtk_widget_destroy(d);
+    if (name) {
+        gchar *path = theme_file_for(name);
+        if (g_file_test(path, G_FILE_TEST_EXISTS)) {
+            gchar *q = g_strdup_printf(_("Replace the theme “%s”?"), name);
+            if (!settings_confirm(any, q, _("A theme with this name already exists."), _("_Replace"))) { g_free(name); name = NULL; }
+            g_free(q);
+        }
+        g_free(path);
+    }
     return name;
 }
 
@@ -5246,83 +5352,46 @@ static gchar *theme_file_for(const gchar *name) {
 
 static void look_snapshot_reset(UltimateShell *shell);
 static void theme_status_update(UltimateShell *shell);
-static void on_theme_save_clicked(GtkButton *b, UltimateShell *shell) {
-    gchar *name = ask_theme_name(GTK_WIDGET(b));
-    if (!name) return;
+static GtkWidget *g_theme_combo = NULL, *g_theme_status = NULL, *g_theme_save = NULL;
+
+static void theme_write(UltimateShell *shell, const gchar *name) {
     GKeyFile *kf = theme_capture(shell, name);
     gchar *path = theme_file_for(name);
     g_key_file_save_to_file(kf, path, NULL);
     xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", name);
-    xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", FALSE);
-    theme_combo_fill(GTK_COMBO_BOX_TEXT(g_object_get_data(G_OBJECT(b), "theme-combo")), name);
+    if (GTK_IS_COMBO_BOX_TEXT(g_theme_combo)) theme_combo_fill(GTK_COMBO_BOX_TEXT(g_theme_combo), name);
     look_snapshot_reset(shell);
     theme_status_update(shell);
-    g_key_file_free(kf); g_free(path); g_free(name);
+    g_key_file_free(kf); g_free(path);
 }
-
-/* ---- default dark / light theme: the Dark mode toggle switches between them ---- */
-static GKeyFile *theme_load_id(const gchar *id) {
-    if (!id || !id[0]) return NULL;
-    if (g_str_has_prefix(id, "builtin:")) {
-        guint i = (guint)g_ascii_strtoull(id + 8, NULL, 10);
-        return i < G_N_ELEMENTS(BUILTIN_THEMES) ? builtin_theme_keyfile(&BUILTIN_THEMES[i]) : NULL;
-    }
-    GKeyFile *kf = g_key_file_new();
-    if (!g_key_file_load_from_file(kf, id, G_KEY_FILE_NONE, NULL)) { g_key_file_free(kf); return NULL; }
-    return kf;
+/* Apply, Delete and Export need a theme from the list */
+static void on_theme_list_changed(GtkComboBox *c, GtkWidget *button) {
+    gtk_widget_set_sensitive(button, gtk_combo_box_get_active(c) >= 0);
 }
-static gboolean theme_apply_default_for(UltimateShell *shell, gboolean dark) {
-    if (!shell || !shell->channel) return FALSE;
-    gchar *id = xfconf_channel_get_string(shell->channel,
-        dark ? ULT_PROP_ROOT "/shell_theme_default_dark" : ULT_PROP_ROOT "/shell_theme_default_light", "");
-    GKeyFile *kf = theme_load_id(id);
-    g_free(id);
-    if (!kf) return FALSE;                  /* none set, or the theme was deleted: plain Light / Dark */
-    theme_apply(shell, kf);
-    g_key_file_free(kf);
-    return TRUE;
+static void theme_button_needs_choice(GtkWidget *combo, GtkWidget *button) {
+    g_signal_connect_object(combo, "changed", G_CALLBACK(on_theme_list_changed), button, 0);
+    on_theme_list_changed(GTK_COMBO_BOX(combo), button);
 }
-static GtkWidget *g_theme_def_lbl[2] = { NULL, NULL }, *g_theme_def_clear[2] = { NULL, NULL };   /* light, dark */
-static void theme_defaults_update(UltimateShell *shell) {
-    if (!shell->channel) return;
-    for (gint dark = 0; dark < 2; dark++) {
-        if (!g_theme_def_lbl[dark]) continue;
-        gchar *n = xfconf_channel_get_string(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark_name"
-                                                                  : ULT_PROP_ROOT "/shell_theme_default_light_name", "");
-        gtk_label_set_text(GTK_LABEL(g_theme_def_lbl[dark]), n[0] ? n : _("Plain colours"));
-        if (g_theme_def_clear[dark]) gtk_widget_set_sensitive(g_theme_def_clear[dark], n[0] != '\0');
-        g_free(n);
-    }
-}
-static void theme_set_default(GtkButton *b, UltimateShell *shell, gboolean dark) {
-    GtkComboBox *c = g_object_get_data(G_OBJECT(b), "theme-combo");
-    const gchar *id = c ? gtk_combo_box_get_active_id(c) : NULL;
-    if (!id || !shell->channel) return;
-    gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(c));
-    xfconf_channel_set_string(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark" : ULT_PROP_ROOT "/shell_theme_default_light", id);
-    xfconf_channel_set_string(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark_name" : ULT_PROP_ROOT "/shell_theme_default_light_name", name ? name : "");
+static void on_theme_save_as_clicked(GtkButton *b, UltimateShell *shell) {
+    gchar *name = ask_theme_name(GTK_WIDGET(b));
+    if (name) theme_write(shell, name);
     g_free(name);
-    theme_defaults_update(shell);
 }
-static void on_theme_default_dark_clicked(GtkButton *b, UltimateShell *shell) { theme_set_default(b, shell, TRUE); }
-static void on_theme_default_light_clicked(GtkButton *b, UltimateShell *shell) { theme_set_default(b, shell, FALSE); }
-static void on_theme_default_clear_clicked(GtkButton *b, UltimateShell *shell) {
-    if (!shell->channel) return;
-    const gboolean dark = g_object_get_data(G_OBJECT(b), "dark") != NULL;
-    xfconf_channel_reset_property(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark"
-                                                       : ULT_PROP_ROOT "/shell_theme_default_light", FALSE);
-    xfconf_channel_reset_property(shell->channel, dark ? ULT_PROP_ROOT "/shell_theme_default_dark_name"
-                                                       : ULT_PROP_ROOT "/shell_theme_default_light_name", FALSE);
-    theme_defaults_update(shell);
+static void on_theme_save_clicked(GtkButton *b, UltimateShell *shell) {
+    (void)b;
+    gchar *name = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", "");
+    if (name[0]) theme_write(shell, name);
+    g_free(name);
 }
 
 static void on_theme_delete_clicked(GtkButton *b, UltimateShell *shell) {
     GtkComboBox *c = g_object_get_data(G_OBJECT(b), "theme-combo");
     const gchar *id = gtk_combo_box_get_active_id(c);
-    if (!id || g_str_has_prefix(id, "builtin:")) return;          /* built-ins can't be deleted */
-    if (!settings_confirm(GTK_WIDGET(b), "Delete this theme?", "The theme file is removed. Your current look does not change.", "_Delete")) return;
+    if (!id) return;
+    if (!settings_confirm(GTK_WIDGET(b), _("Delete this theme?"), _("The theme file is removed. Your current look does not change."), _("_Delete"))) return;
     g_unlink(id);
     theme_combo_fill(GTK_COMBO_BOX_TEXT(c), NULL);
+    theme_status_update(shell);
 }
 
 static void on_theme_export_clicked(GtkButton *b, UltimateShell *shell) {
@@ -5330,8 +5399,8 @@ static void on_theme_export_clicked(GtkButton *b, UltimateShell *shell) {
     GKeyFile *kf = theme_load_selected(c);
     if (!kf) return;
     GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(b));
-    GtkFileChooserNative *fc = gtk_file_chooser_native_new("Export Shell Theme",
-        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_SAVE, "_Export", "_Cancel");
+    GtkFileChooserNative *fc = gtk_file_chooser_native_new(_("Export Shell Theme"),
+        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_SAVE, _("_Export"), _("_Cancel"));
     gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(fc), TRUE);
     gchar *name = g_key_file_get_string(kf, "Theme", "Name", NULL);
     gchar *fn = g_strdup_printf("%s.theme", name ? name : "shell");
@@ -5346,8 +5415,8 @@ static void on_theme_export_clicked(GtkButton *b, UltimateShell *shell) {
 
 static void on_theme_import_clicked(GtkButton *b, UltimateShell *shell) {
     GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(b));
-    GtkFileChooserNative *fc = gtk_file_chooser_native_new("Import Shell Theme",
-        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_OPEN, "_Import", "_Cancel");
+    GtkFileChooserNative *fc = gtk_file_chooser_native_new(_("Import Shell Theme"),
+        GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_FILE_CHOOSER_ACTION_OPEN, _("_Import"), _("_Cancel"));
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(fc)) == GTK_RESPONSE_ACCEPT) {
         gchar *src = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
         GKeyFile *kf = g_key_file_new();
@@ -5364,102 +5433,108 @@ static void on_theme_import_clicked(GtkButton *b, UltimateShell *shell) {
     g_object_unref(fc);
 }
 
-/* ---- Unsaved look changes: offer to save them to the current shell theme ---- */
-static gchar     *g_look_snapshot = NULL;     /* the look when the settings opened / were last saved */
-static GtkWidget *g_theme_combo = NULL;
-static GtkWidget *g_theme_status = NULL;
+/* ---- Changes to the look that are not in the current theme yet ---- */
+static gchar *g_look_snapshot = NULL;         /* the look when the settings opened / were last saved */
 
+/* Without the themes in use now: going from light to dark is not a change. */
 static gchar *look_fingerprint(UltimateShell *shell) {
     GKeyFile *kf = theme_capture(shell, "");
+    g_key_file_remove_group(kf, "Theme", NULL);
     gchar *data = g_key_file_to_data(kf, NULL, NULL);
     g_key_file_free(kf);
     return data;
 }
-
-static gboolean is_builtin_theme_name(const gchar *name) {
-    for (guint i = 0; i < G_N_ELEMENTS(BUILTIN_THEMES); i++)
-        if (g_strcmp0(name, BUILTIN_THEMES[i].name) == 0) return TRUE;
-    return FALSE;
-}
-
-static void theme_status_update(UltimateShell *shell) {
-    if (!GTK_IS_LABEL(g_theme_status) || !shell->channel) return;
-    gchar *cur = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", "");
-    gboolean mod = xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", FALSE);
-    gchar *t = cur[0] ? g_markup_printf_escaped(_("Current look: <b>%s</b>%s"), cur, mod ? " (modified)" : "")
-                      : g_strdup(_("Current look: <b>your own settings</b>"));
-    gtk_label_set_markup(GTK_LABEL(g_theme_status), t);
-    g_free(t); g_free(cur);
-}
-
 static void look_snapshot_reset(UltimateShell *shell) {
     g_free(g_look_snapshot);
     g_look_snapshot = look_fingerprint(shell);
 }
 
-/* Called when leaving the General page and when the settings window closes */
+/* The current theme if it is saved here, else NULL. *changed: the look is not the saved one any
+   more. *old: the file is from a version that knew one mode only. */
+static gchar *theme_in_use(UltimateShell *shell, gboolean *changed, gboolean *old) {
+    *changed = *old = FALSE;
+    gchar *name = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", "");
+    gchar *path = name[0] ? theme_file_for(name) : NULL;
+    GKeyFile *was = g_key_file_new();
+    if (!path || !g_key_file_load_from_file(was, path, G_KEY_FILE_NONE, NULL)) {
+        g_free(name);
+        name = NULL;
+    } else {
+        GKeyFile *now = theme_capture(shell, name);
+        *old = !g_key_file_has_key(was, "ultimateshell", "sys_light_gtk", NULL);
+        gchar **keys = g_key_file_get_keys(was, "ultimateshell", NULL, NULL);
+        for (gint i = 0; keys && keys[i] && !*changed; i++) {
+            if (!is_theme_key(keys[i])) continue;
+            gchar *a = g_key_file_get_string(was, "ultimateshell", keys[i], NULL);
+            gchar *b = g_key_file_get_string(now, "ultimateshell", keys[i], NULL);
+            *changed = a && b && g_strcmp0(a, b) != 0;
+            g_free(a); g_free(b);
+        }
+        g_strfreev(keys);
+        g_key_file_free(now);
+    }
+    g_key_file_free(was);
+    g_free(path);
+    return name;
+}
+
+static void theme_status_update(UltimateShell *shell) {
+    if (!GTK_IS_LABEL(g_theme_status) || !shell->channel) return;
+    gboolean changed, old;
+    gchar *cur = theme_in_use(shell, &changed, &old);
+    gchar *t = cur ? g_markup_printf_escaped(changed ? _("Current look: <b>%s</b> (modified)") : _("Current look: <b>%s</b>"), cur)
+                   : g_strdup(_("Current look: <b>your own settings</b>"));
+    gtk_label_set_markup(GTK_LABEL(g_theme_status), t);
+    if (g_theme_save) gtk_widget_set_sensitive(g_theme_save, cur && (changed || old));
+    g_free(t); g_free(cur);
+}
+static guint g_theme_status_id = 0;
+static gboolean theme_status_idle(gpointer shell) {
+    g_theme_status_id = 0;
+    theme_status_update(shell);
+    return G_SOURCE_REMOVE;
+}
+static void on_look_setting_changed(XfconfChannel *ch, const gchar *prop, const GValue *v, gpointer shell) {
+    (void)ch; (void)v;
+    if (!g_theme_status || !g_str_has_prefix(prop, ULT_PROP_ROOT "/") || !is_theme_key(prop + strlen(ULT_PROP_ROOT "/"))) return;
+    if (g_theme_status_id) g_source_remove(g_theme_status_id);
+    g_theme_status_id = g_timeout_add(200, theme_status_idle, shell);
+}
+
+/* Called when the settings window closes */
 static void theme_check_unsaved(GtkWidget *any, UltimateShell *shell) {
     if (!shell || !shell->channel || !g_look_snapshot) return;
     gchar *now = look_fingerprint(shell);
-    gboolean changed = g_strcmp0(now, g_look_snapshot) != 0;
+    const gboolean touched = g_strcmp0(now, g_look_snapshot) != 0;
     g_free(now);
-    if (!changed) return;
-
-    gchar *name = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", "");
-    gchar *path = name[0] ? theme_file_for(name) : NULL;
-    gboolean own = name[0] && !is_builtin_theme_name(name) && path && g_file_test(path, G_FILE_TEST_EXISTS);
+    if (!touched) return;
+    gboolean changed, old;
+    gchar *name = theme_in_use(shell, &changed, &old);
+    if (name && !changed) { g_free(name); return; }          /* changed and changed back */
 
     GtkWidget *top = any ? gtk_widget_get_toplevel(any) : NULL;
     GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
                                           GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s",
-                                          own ? _("Save your look changes to the theme?") : "Save your look changes as a theme?");
-    if (own)
+                                          name ? _("Save your look changes to the theme?") : _("Save your look changes as a theme?"));
+    if (name)
         gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
-            "You changed the look while “%s” is the current theme.", name);
-    else if (name[0])
-        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
-            "“%s” is a built-in theme and can’t be changed, but you can save your look as a new theme.", name);
+            _("You changed the look while “%s” is the current theme."), name);
     else
-        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "Your changes are kept either way.");
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", _("Your changes are kept either way."));
     gtk_dialog_add_button(GTK_DIALOG(d), _("_Keep Without Saving"), 3);
     gtk_dialog_add_button(GTK_DIALOG(d), _("Save as _New Theme…"), 2);
-    if (own) gtk_dialog_add_button(GTK_DIALOG(d), _("_Save to Theme"), 1);
-    gtk_dialog_set_default_response(GTK_DIALOG(d), own ? 1 : 2);
-    gint r = gtk_dialog_run(GTK_DIALOG(d));
+    if (name) gtk_dialog_add_button(GTK_DIALOG(d), _("_Save to Theme"), 1);
+    gtk_dialog_set_default_response(GTK_DIALOG(d), name ? 1 : 2);
+    const gint r = gtk_dialog_run(GTK_DIALOG(d));
     gtk_widget_destroy(d);
-
-    if (r == 1 && own) {
-        GKeyFile *kf = theme_capture(shell, name);
-        g_key_file_save_to_file(kf, path, NULL);
-        g_key_file_free(kf);
-        xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", FALSE);
+    if (r == 1 && name) {
+        theme_write(shell, name);
     } else if (r == 2) {
         gchar *nn = ask_theme_name(any);
-        if (nn) {
-            GKeyFile *kf = theme_capture(shell, nn);
-            gchar *np = theme_file_for(nn);
-            g_key_file_save_to_file(kf, np, NULL);
-            xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/shell_theme_current", nn);
-            xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", FALSE);
-            if (GTK_IS_COMBO_BOX_TEXT(g_theme_combo)) theme_combo_fill(GTK_COMBO_BOX_TEXT(g_theme_combo), nn);
-            g_key_file_free(kf); g_free(np); g_free(nn);
-        } else if (name[0]) {
-            xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", TRUE);
-        }
-    } else if (name[0]) {
-        xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/shell_theme_modified", TRUE);   /* kept */
+        if (nn) theme_write(shell, nn);
+        g_free(nn);
     }
-    look_snapshot_reset(shell);
-    theme_status_update(shell);
-    g_free(path); g_free(name);
-}
-
-static void on_settings_page_switched(GObject *stack, GParamSpec *ps, UltimateShell *shell) {
-    const gchar *now = gtk_stack_get_visible_child_name(GTK_STACK(stack));
-    const gchar *prev = g_object_get_data(stack, "prev-page");
-    if (g_strcmp0(prev, "general") == 0 && g_strcmp0(now, "general") != 0)
-        theme_check_unsaved(GTK_WIDGET(stack), shell);
-    g_object_set_data_full(stack, "prev-page", g_strdup(now), g_free);
+    g_free(name);
 }
 
 static void on_settings_closing(GtkDialog *dlg, gint resp, UltimateShell *shell) {
@@ -5498,7 +5573,9 @@ static void after_dock_space(gpointer p) {
     shell_apply_theme(p);
     save_settings_to_xfconf(p);
 }
+static void dock_strip_take_split(UltimateShell *shell);
 static void after_dock_pos(gpointer p) {
+    dock_strip_take_split(p);
     taskbar_update_icon_sizes(p);
     after_dock_refill(p);
 }
@@ -5526,11 +5603,23 @@ static void dock_shape_changed(UltimateShell *shell) {
     ssui_refresh_lists(shell);
     dock_pages_rebuild_later(shell);
 }
+/* The locked GNOME dock has everything in the middle. Made into a strip down the side it gets the
+   arrangement that belongs there - unless it was rearranged by hand. */
+static void dock_strip_take_split(UltimateShell *shell) {
+    if (shell->dock_style != 1 || !shell->dock_full_width || shell->dock_pos == DOCK_POS_BOTTOM) return;
+    const gchar *mid = layout_builtin_value(SHELL_ARR_GNOME, "dock_sec_center_u");
+    if ((shell->dock_slots[0] && shell->dock_slots[0][0]) || (shell->dock_slots[2] && shell->dock_slots[2][0]) ||
+        g_strcmp0(shell->dock_slots[1], mid) != 0) return;
+    const gchar *split[SHELL_SEC_COUNT] = { DOCK_STRIP_TOP, "", DOCK_STRIP_BOTTOM };
+    for (gint i = 0; i < SHELL_SEC_COUNT; i++) { g_free(shell->dock_slots[i]); shell->dock_slots[i] = g_strdup(split[i]); }
+    shell->dock_show_trash = TRUE;
+}
 static void after_dock_mode(gpointer p) {
     UltimateShell *shell = p;
     shell->dock_ubu_mode = g_dock_mode_pick;
     if (g_dock_mode_pick == 0)      shell->dock_full_width = TRUE;    /* the strip spans the edge */
     else if (g_dock_mode_pick == 1) shell->dock_full_width = FALSE;   /* the shelf floats */
+    dock_strip_take_split(shell);
     dock_shape_changed(shell);                                        /* a panel keeps its Full length */
 }
 static void after_dock_widgets(gpointer p) { dock_shape_changed(p); }
@@ -5574,18 +5663,25 @@ static void on_dock_reset_clicked(GtkButton *btn, UltimateShell *shell) {
     shell->dock_magnify        = !ubu;
     shell->dock_edge_dist      = ubu ? 0 : 6;
     shell->dock_hide_delay_sec = 10;
-    shell->dock_icon_size      = 36;
+    shell->dock_icon_size      = 32;
     shell->dock_opacity        = shell->bar_blur ? BLUR_BAR_OPACITY : 100;
     shell->dock_border_w       = 1;
     shell->dock_border_opacity = 65;
     shell->dock_radius_val     = 16;
-    shell->dock_pad_h          = 12;
-    shell->dock_pad_v          = 6;
+    shell->dock_pad_h          = 10;
+    shell->dock_pad_v          = 4;
     shell->dock_zoom_scale     = 148;
     shell->dock_show_tooltips  = FALSE;
     g_free(shell->dock_border_color);
     shell->dock_border_color   = g_strdup("#3894FF");
     if (ubu) { shell->dock_ubu_mode = 0; shell->dock_use_panel_widgets = FALSE; }
+    if (ubu && shell->gnome_style) {                     /* as in the locked GNOME layout */
+        shell->dock_ubu_mode   = 1;
+        shell->dock_pos        = DOCK_POS_BOTTOM;
+        shell->dock_full_width = FALSE;
+        shell->dock_edge_dist  = 6;
+        shell->dock_autohide   = DOCK_HIDE_GRID;
+    }
     taskbar_update_icon_sizes(shell);
     dock_shape_changed(shell);
 }
@@ -7560,7 +7656,7 @@ static void settings_ensure_css(void) {
 }
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
-static const gchar *const RESET_GENERAL[] = { "color_mode", "theme_mode", "custom_", "ui_font", "ui_radius", "ui_border_", "ui_hover_color",
+static const gchar *const RESET_GENERAL[] = { "ui_font", "ui_radius", "ui_border_", "ui_hover_color",
                                               "ui_popup_shadow", "ui_btn_radius", "anim_", "start_opacity", "card_opacity", "popup_blur", "blur_prev_", NULL };
 static const gchar *const RESET_PANELGRP[] = { "panel_opacity", "bar_blur", "bar_prev_", "ui_panel_", "wm_fill_maximized", NULL };
 static const gchar *const RESET_PANELWIN[SHELL_ARR_COUNT][8] = {
@@ -7571,7 +7667,7 @@ static const gchar *const RESET_PANELWIN[SHELL_ARR_COUNT][8] = {
 static const gchar *const RESET_APPLE[]   = { "mac_apple_icon", NULL };
 static const gchar *const RESET_WINCK[]   = { "winck_btn_", "winck_pos", "titlebar_btn_side", NULL };
 static const gchar *const RESET_GMENU[]   = { "gm_", "desktop_label", NULL };
-static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close", "tb_show_inactive_ind", "show_thumbnails", "ind_", "win_layout", NULL };
+static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close", "tb_show_inactive_ind", "show_thumbnails", "ind_", NULL };
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_", NULL };
 static const gchar *const RESET_TRAY[]    = { "tray_", NULL };
 static const gchar *const RESET_SOUND[]   = { "audio_", NULL };
@@ -7586,8 +7682,11 @@ static void settings_make_shrinkable(GtkWidget *w) {
     if (GTK_IS_COMBO_BOX(w)) {
         GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(w));
         for (GList *l = cells; l; l = l->next)
-            if (GTK_IS_CELL_RENDERER_TEXT(l->data))
-                g_object_set(l->data, "ellipsize", PANGO_ELLIPSIZE_END, "width-chars", 8, NULL);
+            if (GTK_IS_CELL_RENDERER_TEXT(l->data)) {
+                PangoEllipsizeMode cut;
+                g_object_get(l->data, "ellipsize", &cut, NULL);
+                g_object_set(l->data, "ellipsize", cut == PANGO_ELLIPSIZE_NONE ? PANGO_ELLIPSIZE_END : cut, "width-chars", 8, NULL);
+            }
         g_list_free(cells);
         gtk_combo_box_set_popup_fixed_width(GTK_COMBO_BOX(w), FALSE);
         /* a one-column "grid" makes GTK open the list below the button (above if there is no
@@ -7690,52 +7789,41 @@ static GtkWidget *build_general_top(UltimateShell *shell, GtkWidget *layout_comb
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *apply = cards_button(_("Apply"), G_CALLBACK(on_theme_apply_clicked), shell);
     g_object_set_data(G_OBJECT(apply), "theme-combo", combo);
+    theme_button_needs_choice(combo, apply);
     gtk_box_pack_start(GTK_BOX(box), combo, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), apply, FALSE, FALSE, 0);
     g_theme_status = g_object_get_data(G_OBJECT(sc_row(c, _("Theme"), " ", box)), "sc-hint");
     g_signal_connect(g_theme_status, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_status);
     theme_status_update(shell);
 
-    const gchar *what[2] = { _("In light mode"), _("In dark mode") };
-    for (gint dark = 0; dark < 2; dark++) {
-        box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-        GtkWidget *clr = gtk_button_new_from_icon_name("edit-clear-symbolic", GTK_ICON_SIZE_BUTTON);
-        gtk_widget_set_tooltip_text(clr, _("Back to the plain colours"));
-        g_object_set_data(G_OBJECT(clr), "dark", GINT_TO_POINTER(dark));
-        g_signal_connect(clr, "clicked", G_CALLBACK(on_theme_default_clear_clicked), shell);
-        GtkWidget *use = cards_button(_("Use Selected"), dark ? G_CALLBACK(on_theme_default_dark_clicked)
-                                                              : G_CALLBACK(on_theme_default_light_clicked), shell);
-        gtk_widget_set_tooltip_text(use, _("The Dark mode button in Quick Settings switches to it"));
-        g_object_set_data(G_OBJECT(use), "theme-combo", combo);
-        gtk_box_pack_start(GTK_BOX(box), clr, FALSE, FALSE, 0);
-        gtk_box_pack_start(GTK_BOX(box), use, FALSE, FALSE, 0);
-        g_theme_def_lbl[dark] = g_object_get_data(G_OBJECT(sc_row(c, what[dark], " ", box)), "sc-hint");
-        g_theme_def_clear[dark] = clr;
-        g_signal_connect(g_theme_def_lbl[dark], "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_def_lbl[dark]);
-        g_signal_connect(clr, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_def_clear[dark]);
-    }
-    theme_defaults_update(shell);
-
     GtkWidget *fb = gtk_flow_box_new();
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
-    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 4);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 5);
     gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 4);
     const struct { const gchar *label; GCallback cb; } btns[] = {
-        { _("Save as…"), G_CALLBACK(on_theme_save_clicked) },   { _("Delete"),  G_CALLBACK(on_theme_delete_clicked) },
+        { _("Save"),     G_CALLBACK(on_theme_save_clicked) },   { _("Save as…"), G_CALLBACK(on_theme_save_as_clicked) },
+        { _("Delete"),  G_CALLBACK(on_theme_delete_clicked) },
         { _("Import…"),  G_CALLBACK(on_theme_import_clicked) }, { _("Export…"), G_CALLBACK(on_theme_export_clicked) } };
     for (guint i = 0; i < G_N_ELEMENTS(btns); i++) {
         GtkWidget *b = cards_button(btns[i].label, btns[i].cb, shell);
         g_object_set_data(G_OBJECT(b), "theme-combo", combo);
         gtk_container_add(GTK_CONTAINER(fb), b);
+        if (i == 0) {
+            g_theme_save = b;
+            g_signal_connect(b, "destroy", G_CALLBACK(gtk_widget_destroyed), &g_theme_save);
+        } else if (btns[i].cb == G_CALLBACK(on_theme_delete_clicked) || btns[i].cb == G_CALLBACK(on_theme_export_clicked)) {
+            theme_button_needs_choice(combo, b);
+        }
     }
     sc_wide(c, fb);
+    theme_status_update(shell);
     sc_note(page, _("A theme holds the look only: colours, transparency, fonts, shapes, running-app marks, and the GTK, "
-                    "icon and title bar themes. Panel heights, layout and behaviour stay as they are."));
+                    "icon and title bar themes for light and dark. Panel heights, layout and behaviour stay as they are."));
     return page;
 }
 
 /* ---- General: colours, popups, system themes ---- */
-static void after_color_mode(gpointer p) { appearance_changed(p); cards_refill(CP_LOOK, p); }
+static void after_look_refill(gpointer p) { appearance_changed(p); cards_refill(CP_LOOK, p); }
 static void after_popup_blur(gpointer p) {
     /* the blur only shows through a background that lets it: switching it on lowers the two
        opacities if needed, switching it off puts back what they were */
@@ -7751,23 +7839,80 @@ static void after_popup_blur(gpointer p) {
         shell->blur_prev_pop = shell->blur_prev_card = 0;
     }
     popup_blur_set_enabled(shell->popup_blur);
-    after_color_mode(shell);
+    after_look_refill(shell);
+}
+/* Two lists side by side: the theme for light mode and the one for dark mode */
+static void on_sys_theme_picked(GtkComboBox *c, gpointer d) {
+    gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(c));
+    const gint what = GPOINTER_TO_INT(d);
+    if (name) system_look_pick(what & 1, what >> 1, name);
+    g_free(name);
+}
+static GtkWidget *sys_theme_combo(gboolean dark, SysThemeKind kind, GtkSizeGroup *same) {
+    GtkWidget *c = gtk_combo_box_text_new();
+    gchar *cur = system_look_get(dark, kind);
+    gint n = 0, active = -1;
+    GList *names = system_look_list(kind);
+    for (GList *l = names; l; l = l->next, n++) {
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), l->data);
+        if (g_strcmp0(l->data, cur) == 0) active = n;
+    }
+    g_list_free_full(names, g_free);
+    if (active < 0 && cur[0]) {
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c), cur);
+        active = n;
+    }
+    g_free(cur);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(c), active);
+    GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(c));
+    if (cells) g_object_set(cells->data, "ellipsize", PANGO_ELLIPSIZE_MIDDLE, NULL);
+    g_list_free(cells);
+    gchar *full = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(c));
+    gtk_widget_set_tooltip_text(c, full);
+    g_free(full);
+    gtk_size_group_add_widget(same, c);
+    sc_ignore_wheel(c);
+    g_signal_connect(c, "changed", G_CALLBACK(on_sys_theme_picked), GINT_TO_POINTER((kind << 1) | (dark ? 1 : 0)));
+    return c;
+}
+static GtkWidget *side_by_side(GtkWidget *light, GtkWidget *dark) {
+    GtkWidget *b = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(b), light, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(b), dark, TRUE, TRUE, 0);
+    return b;
+}
+/* The titles share a width too, or a long one would push its lists out of line. */
+static void sys_row(GtkWidget *card, const gchar *title, const gchar *hint, GtkWidget *lists, GtkSizeGroup *titles) {
+    GtkWidget *box = gtk_bin_get_child(GTK_BIN(sc_row(card, title, hint, lists)));
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(box));
+    if (kids) gtk_size_group_add_widget(titles, kids->data);
+    g_list_free(kids);
+}
+static void fill_system_look(GtkWidget *c) {
+    GtkSizeGroup *titles = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    GtkSizeGroup *same = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    GtkWidget *head[2] = { gtk_label_new(_("Light")), gtk_label_new(_("Dark")) };
+    for (gint i = 0; i < 2; i++) {
+        gtk_label_set_xalign(GTK_LABEL(head[i]), 0.5);
+        gtk_size_group_add_widget(same, head[i]);
+    }
+    sys_row(c, _("Mode"), _("For the Dark mode button"), side_by_side(head[0], head[1]), titles);
+    const gchar *what[SYS_KINDS] = { _("GTK theme"), _("Icons"), _("Window title bars") };
+    for (gint k = 0; k < SYS_KINDS; k++)
+        sys_row(c, what[k], NULL, side_by_side(sys_theme_combo(FALSE, k, same), sys_theme_combo(TRUE, k, same)), titles);
+    g_object_unref(titles);
+    g_object_unref(same);
+}
+static void on_sys_theme_refill(XfconfChannel *ch, const gchar *prop, const GValue *v, gpointer shell) {
+    (void)ch; (void)v;
+    if (g_str_has_prefix(prop, ULT_PROP_ROOT "/sys_")) cards_refill(CP_LOOK, shell);
 }
 static void fill_look(GtkWidget *page, UltimateShell *shell) {
     ShellPalette pl;
     shell_palette_get(shell, &pl);
-    const gchar *mode[] = { _("Follow GTK theme"), _("Light"), _("Dark"), _("Custom"), NULL };
     GtkWidget *c = sc_card(page, _("Colours"));
-    sc_choice(c, _("Palette"), _("For the panel, dock, popups, menus and this window"), mode, NULL,
-              &shell->color_mode, after_color_mode, shell);
-    if (shell->color_mode == COLOR_CUSTOM) {
-        sc_color(c, _("Background"), NULL, &shell->custom_bg, "#000000", &pl.bg, TRUE, after_color_mode, shell);
-        sc_color(c, _("Text"),       NULL, &shell->custom_fg, "#FFFFFF", &pl.fg, TRUE, after_color_mode, shell);
-    }
-    if (shell->color_mode != COLOR_FOLLOW_GTK)
-        sc_color(c, _("Accent"), NULL, &shell->custom_accent, "#1A73E8", &pl.accent, TRUE, after_color_mode, shell);
-    sc_color(c, _("Hover and highlight"), NULL, &shell->ui_hover_color, "", &pl.hover, TRUE, after_color_mode, shell);
-    sc_color(c, _("Borders"), NULL, &shell->ui_border_color, "", &pl.border, TRUE, after_color_mode, shell);
+    sc_color(c, _("Hover and highlight"), NULL, &shell->ui_hover_color, "", &pl.hover, TRUE, after_look_refill, shell);
+    sc_color(c, _("Borders"), NULL, &shell->ui_border_color, "", &pl.border, TRUE, after_look_refill, shell);
 
     c = sc_card(page, _("Popups and menus"));
     if (shell->start_opacity <= 0) shell->start_opacity = 95;
@@ -7781,12 +7926,7 @@ static void fill_look(GtkWidget *page, UltimateShell *shell) {
     sc_switch(c, _("Shadow"), NULL, &shell->ui_popup_shadow, after_look, shell);
 
     c = sc_card(page, _("System look"));
-    const gchar *sys[] = { _("GTK theme"), _("Icons"), _("Window title bars") };
-    for (gint k = 0; k < 3; k++) {
-        GtkWidget *cb = make_sys_theme_combo(k);
-        sc_ignore_wheel(cb);
-        sc_row(c, sys[k], NULL, cb);
-    }
+    fill_system_look(c);
     const gboolean own_font = shell->ui_font && shell->ui_font[0];
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *fb = gtk_font_button_new_with_font(own_font ? shell->ui_font : "Sans 10");
@@ -7890,6 +8030,10 @@ static void after_panel_edge(gpointer p) {
 }
 static void after_panel_radius(gpointer p) { shell_apply_theme(p); save_settings_to_xfconf(p); panel_defloat_row_sync(p); }
 static void after_theme_save(gpointer p) { shell_apply_theme(p); save_settings_to_xfconf(p); }
+static void after_panel_gap(gpointer p) {
+    shell_apply_theme(p);
+    indicators_redraw(p);
+}
 static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
     const gint pa = (gint)shell_arrangement(shell);
     const gboolean mac = shell->mode == LAYOUT_MACOS;
@@ -7900,6 +8044,9 @@ static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
     }
     sc_slider(c, _("Height"), NULL, mac ? 22 : 32, mac ? 48 : 64, 1, "px",
               mac ? &shell->mac_panel_size : &shell->win_panel_size, after_panel_size, shell);
+    if (!mac && (shell->ind_style == IND_STYLE_WIN11 || shell->ind_style == IND_STYLE_NONE))
+        sc_slider(c, _("Space above and below"), _("Between the panel's edges and its items"), 0, 8, 1, "px",
+                  &shell->win_panel_gap, after_panel_gap, shell);
     sc_slider(c, _("Length"), _("The panel stays centred"), 10, 100, 1, "%", &shell->panel_length[pa], after_panel_length, shell);
     sc_switch(c, _("Grow when full"), _("Longer when its items need more room"), &shell->win_panel_expand[pa], after_panel_size, shell);
 
@@ -7915,26 +8062,18 @@ static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
 
 /* ---- Taskbar ---- */
 static void after_taskbar(gpointer p) { taskbar_update_icon_sizes(p); save_settings_to_xfconf(p); }
-static void after_win_layout(gpointer p) {
-    UltimateShell *shell = p;
-    shell_apply_layout(shell, shell->mode);
-    after_taskbar(shell);
-    cards_refill(CP_TASKBAR, shell);
+static void after_tb_ind(gpointer p) {
+    shell_apply_theme(p);                                /* some marks leave room at the edges, some do not */
+    indicators_redraw(p);
+    cards_refill(CP_TASKBAR, p);
+    cards_refill(CP_PANELWIN, p);
 }
-static void after_tb_ind(gpointer p) { indicators_redraw(p); cards_refill(CP_TASKBAR, p); }
 static void middle_click_row(GtkWidget *c, UltimateShell *shell) {
     const gchar *n[] = { _("Open another window"), _("Close the window"), NULL };
     sc_choice(c, _("Middle click"), NULL, n, NULL, &shell->tb_middle_click_close, after_save, shell);
 }
 static void fill_taskbar(GtkWidget *page, UltimateShell *shell) {
-    const gchar *lay[]  = { _("Classic"), _("Apps centred"), _("Apps centred, Start left"), _("Windows 11"), NULL };   /* WIN_LAYOUT_* */
-    const gchar *lay_h[] = { _("Start and apps left; workspaces, tray and clock right"),
-                             _("Workspaces left; Start and apps in the middle; tray and clock right"),
-                             _("Start and workspaces left; apps in the middle; tray and clock right"),
-                             _("Start and apps in the middle; workspaces, tray and clock right") };
-    GtkWidget *c = sc_card(page, NULL);
-    sc_choice(c, _("Panel layout"), lay_h[CLAMP(shell->win_layout, 0, 3)], lay, NULL, &shell->win_layout, after_win_layout, shell);
-
+    GtkWidget *c;
     c = sc_card(page, _("Icons"));
     sc_slider(c, _("Size"), NULL, 16, 48, 2, "px", &shell->tb_icon_size, after_taskbar, shell);
     sc_slider(c, _("Space between icons"), NULL, 0, 20, 1, "px", &shell->tb_icon_spacing, after_taskbar, shell);
@@ -7945,7 +8084,7 @@ static void fill_taskbar(GtkWidget *page, UltimateShell *shell) {
     middle_click_row(c, shell);
 
     GdkRGBA act, ina, urg;
-    shell_indicator_colors(shell, &act, &ina, &urg);
+    shell_taskbar_mark_colors(shell, &act, &ina, &urg);
     const gchar *marks[] = { _("Card and pill"), _("Bottom line"), _("Top line with glow"), _("None"), NULL };
     const gchar *marks_h[] = { _("Like Windows 11"), _("Like Windows 10"), _("Like KDE Plasma"), NULL };
     const gint st = CLAMP((gint)shell->ind_style, 0, 3);
@@ -8240,10 +8379,10 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     }
 
     GtkWidget *dlg = gtk_dialog_new_with_buttons(
-        "Ultimate Shell — Control & Customization",
+        _("Ultimate Shell — Control & Customization"),
         NULL,
         0,
-        "_Close", GTK_RESPONSE_OK,
+        _("_Close"), GTK_RESPONSE_OK,
         NULL
     );
     gtk_window_set_type_hint(GTK_WINDOW(dlg), GDK_WINDOW_TYPE_HINT_NORMAL);
@@ -8354,8 +8493,6 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     gtk_widget_show_all(dlg);
     g_timeout_add(250, settings_shrink_later, stack);   /* again for rows that pages add after opening */
     look_snapshot_reset(shell);                       /* the look as the window opened */
-    g_object_set_data_full(G_OBJECT(stack), "prev-page", g_strdup(gtk_stack_get_visible_child_name(GTK_STACK(stack))), g_free);
-    g_signal_connect(stack, "notify::visible-child", G_CALLBACK(on_settings_page_switched), shell);
     g_signal_connect(dlg, "response", G_CALLBACK(on_settings_closing), shell);   /* runs first */
     g_signal_connect(dlg, "response", G_CALLBACK(gtk_widget_destroy), NULL);
 }
@@ -8477,6 +8614,11 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     }
 
     load_settings_from_xfconf(shell);
+    if (shell->channel) {
+        system_look_start(shell->channel);
+        g_signal_connect(shell->channel, "property-changed", G_CALLBACK(on_look_setting_changed), shell);
+        g_signal_connect(shell->channel, "property-changed", G_CALLBACK(on_sys_theme_refill), shell);
+    }
     shell->size_guard_until = g_get_monotonic_time() + 6 * G_USEC_PER_SEC;   /* startup */
     shell_apply_theme(shell);
     if (xfconf_init(NULL)) {
@@ -8596,6 +8738,8 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     shell_apply_animation_css(shell);
     plugin_host_set_remove_handler(on_hosted_remove_requested, shell);
     shell_apply_layout(shell, shell->mode);
+    if (shell->channel && xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/layout_base_wanted", FALSE))
+        layout_base_write(shell);
 
     g_signal_connect(plugin, "configure-plugin", G_CALLBACK(on_configure_plugin), shell);
     g_signal_connect(plugin, "size-changed", G_CALLBACK(on_size_changed), shell);

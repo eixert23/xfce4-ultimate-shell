@@ -11,7 +11,7 @@ Turn your XFCE panel into a complete desktop, in the style you like:
 |---|---|
 | ![GNOME layout with the dock and Quick Settings](docs/gnome.png) | ![Full-screen App Grid on the blurred wallpaper](docs/appgrid.png) |
 
-**Version 0.6.1.** Used daily on XFCE 4.20 with Debian 13 and Linux Mint.
+**Version 0.7.0.** Used daily on XFCE 4.20 with Debian 13 and Linux Mint.
 Needs XFCE 4.18 or newer on X11. Wayland is not supported.
 
 ## What you get
@@ -23,7 +23,10 @@ Needs XFCE 4.18 or newer on X11. Wayland is not supported.
 - **Quick Settings**: sound, network, Bluetooth, brightness and power in one place
 - **Clock, calendar and notifications**
 - **Blur** behind popups, menus, the panel and the dock
-- **Your own look**: colours, fonts, opacity, and themes you can save and share
+- **Follows your theme**: the shell always looks like your GTK theme. Pick one for light and one
+  for dark, and switch with one button
+- **Your own look**: fonts, shapes, opacity, and themes you can save and share
+- **Your own shells**: change a layout, save it with its themes, and switch back any time
 - **Your XFCE plugins** still work inside it
 
 [See all features](docs/FEATURES.md)
@@ -60,6 +63,9 @@ Ultimate Shell replaces the whole panel, so start with an empty one:
 2. Remove all the items in the list.
 3. Click **Add** and choose **Ultimate Shell**.
 
+It starts in the Windows layout. To change it, right-click the shell ▸ **Properties ▸ General ▸
+Desktop layout**. Changing the layout logs you out.
+
 Miss one of your old plugins? Right-click the shell ▸ **Properties**, and tick it under
 **Native Plugins**.
 
@@ -68,9 +74,8 @@ Miss one of your old plugins? Right-click the shell ▸ **Properties**, and tick
 
 ## Uninstall
 
-1. In the settings, open **Top Bar** and untick
-   *Also move every window's title-bar buttons*.
-2. Remove Ultimate Shell from the panel.
+1. In the settings, open **Windowck Buttons** and turn off *Same side in every window*.
+2. Right-click the panel ▸ **Remove**. The panel restarts and keeps your other items.
 3. Run `sudo apt remove xfce4-ultimate-shell` (or `sudo dnf remove xfce4-ultimate-shell`).
 
 ## Good to know
