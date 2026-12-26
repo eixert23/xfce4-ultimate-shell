@@ -122,8 +122,8 @@ void shell_apply_theme(UltimateShell *shell) {
     /* Every colour is one of the GTK theme's own names, so the shell looks like the theme. */
     gchar *defs = shell_palette_define_css(shell);
     gdouble bar_a = CLAMP(shell->panel_opacity, 10, 100) / 100.0;
-    gdouble pop_a = CLAMP(shell->start_opacity > 0 ? shell->start_opacity : 95, 20, 100) / 100.0;
-    gdouble card_a = CLAMP(shell->card_opacity > 0 ? shell->card_opacity : 85, 20, 100) / 100.0;
+    gdouble pop_a = CLAMP(shell->start_opacity > 0 ? shell->start_opacity : 95, 10, 100) / 100.0;
+    gdouble card_a = CLAMP(shell->card_opacity > 0 ? shell->card_opacity : 85, 10, 100) / 100.0;
     if (shell->bar_blur && !gdk_screen_is_composited(gdk_screen_get_default())) bar_a = 1.0;
     /* nothing to see through to: solid, rather than the gray that blending with black gives */
     if (shell->popup_blur && !gdk_screen_is_composited(gdk_screen_get_default())) pop_a = card_a = 1.0;
@@ -261,7 +261,6 @@ void shell_apply_theme(UltimateShell *shell) {
     gint item_gap = MAX(1, dock_ph / 3);
     gchar *dock_item_pad = dock_vert ? g_strdup_printf("%dpx 2px", item_gap)
                                      : g_strdup_printf("2px %dpx", item_gap);
-    const gchar *ico_sh  = shell->dock_icon_shadow ? "0 3px 5px rgba(0, 0, 0, 0.55)" : "none";
 
     gint wck_pad = CLAMP(shell->winck_btn_pad, 0, 20);
     gchar *dock_extra_css = g_strdup_printf(
@@ -287,9 +286,6 @@ void shell_apply_theme(UltimateShell *shell) {
         "   outline: none;"
         "   padding: %s;"
         " }"
-        " #ultimate-dock-box image {"
-        "   -gtk-icon-shadow: %s;"
-        " }"
         " #ultimate-global-menubar { border: none; border-bottom: none; box-shadow: none; background: transparent; background-image: none; "
         "   padding: 0px;"
         "   margin: 0px;"
@@ -314,7 +310,7 @@ void shell_apply_theme(UltimateShell *shell) {
         "   text-shadow: none;"
         " }",
         MAX(6, dock_ph),
-        dock_item_pad, ico_sh,
+        dock_item_pad,
         wck_pad / 2,
         (shell->start_style_cat_weight[CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1)] >= 700) ? 700 :
         ((shell->start_style_cat_weight[CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1)] >= 500) ? 600 : 400)
@@ -4623,6 +4619,14 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             custom ? "@ult_hover" : "@theme_selected_bg_color",
             custom ? "@theme_fg_color" : "@theme_selected_fg_color");
     }
+    ink_update(shell);
+    ink_append_css(shell, css);
+    popup_blur_restyle(shell);
+    /* the marks in a menu follow its text */
+    g_string_append(css,
+        "menu.ultimate-themed-menu menuitem:not(:hover) check, menu.ultimate-themed-menu menuitem:not(:hover) radio,"
+        " menu.ultimate-themed-menu menuitem:not(:hover) arrow { color: @theme_fg_color; border-color: alpha(@theme_fg_color, 0.7); }"
+        "menu.ultimate-themed-menu menuitem:disabled, menu.ultimate-themed-menu menuitem:disabled label { color: alpha(@theme_fg_color, 0.55); }");
 
     gtk_css_provider_load_from_data(prov, css->str, -1, NULL);
     g_string_free(css, TRUE);
@@ -4707,11 +4711,11 @@ static gboolean on_panel_blur_draw(GtkWidget *top, cairo_t *cr, GtkWidget *root)
     const GdkRectangle strip = { ox + x, oy + y, w, h };
     GdkRectangle mon;
     cairo_surface_t *wall;
-    if (live_blur_paint(top, cr, &strip, ox, oy)) return FALSE;
+    if (live_blur_paint(top, cr, &strip, ox, oy, &ink_panel()->limit)) return FALSE;
     if ((wall = workspace_view_bar_wallpaper(&mon)) == NULL) { cairo_new_path(cr); return FALSE; }
-    popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
+    popup_blur_paint_limited(cr, wall, ox - mon.x, oy - mon.y,
                      (gdouble)mon.width / cairo_image_surface_get_width(wall),
-                     (gdouble)mon.height / cairo_image_surface_get_height(wall));
+                     (gdouble)mon.height / cairo_image_surface_get_height(wall), &ink_panel()->limit);
     return FALSE;
 }
 static gboolean on_panel_blur_moved(GtkWidget *top, GdkEventConfigure *ev, GtkWidget *root) {
@@ -4721,6 +4725,7 @@ static gboolean on_panel_blur_moved(GtkWidget *top, GdkEventConfigure *ev, GtkWi
     return FALSE;
 }
 static void on_root_box_map_blur(GtkWidget *root, UltimateShell *shell) {
+    ink_later(shell);
     GtkWidget *top = gtk_widget_get_toplevel(root);
     if (!GTK_IS_WINDOW(top) || g_object_get_data(G_OBJECT(root), "blur-top") == top) return;
     g_object_set_data(G_OBJECT(root), "ultimate-shell", shell);
@@ -8014,8 +8019,8 @@ static void fill_look(GtkWidget *page, UltimateShell *shell) {
     if (shell->card_opacity <= 0)  shell->card_opacity = 85;
     sc_switch(c, _("Blur behind"), _("Needs compositing; lower the opacity to see more of it"),
               &shell->popup_blur, after_popup_blur, shell);
-    sc_slider(c, _("Opacity"), _("Popups, menus and the start menu"), 20, 100, 5, "%", &shell->start_opacity, after_look, shell);
-    sc_slider(c, _("Card opacity"), _("The boxes inside them"), 20, 100, 5, "%", &shell->card_opacity, after_look, shell);
+    sc_slider(c, _("Opacity"), _("Popups, menus and the start menu"), 10, 100, 5, "%", &shell->start_opacity, after_look, shell);
+    sc_slider(c, _("Card opacity"), _("The boxes inside them"), 10, 100, 5, "%", &shell->card_opacity, after_look, shell);
     sc_slider_format(sc_slider(c, _("Rounded corners"), NULL, -1, 24, 1, "px", &shell->ui_radius, after_look, shell), fmt_or_theme);
     sc_slider_format(sc_slider(c, _("Border"), NULL, -1, 4, 1, "px", &shell->ui_border_w, after_look, shell), fmt_or_theme);
     sc_switch(c, _("Shadow"), NULL, &shell->ui_popup_shadow, after_look, shell);
@@ -8667,6 +8672,7 @@ static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
     dock_window_shutdown();
     workspace_view_shutdown();
     popup_blur_shutdown();
+    ink_shutdown();
     live_blur_shutdown();
     super_key_shutdown();
     windowck_shutdown();
@@ -8882,6 +8888,10 @@ static gboolean menu_show_hook(GSignalInvocationHint *hint, guint n, const GValu
        submenu without a style takes it from the menu it belongs to, before it is measured. */
     GtkStyleContext *sc = gtk_widget_get_style_context(menu);
     if (gtk_style_context_has_class(sc, "ultimate-themed-menu")) return TRUE;
+    if (g_menu_quick && menu == gtk_widget_get_parent(g_menu_quick)) {      /* the panel's own, with our items in it */
+        gtk_style_context_add_class(sc, "ultimate-themed-menu");
+        return TRUE;
+    }
     GtkWidget *item = gtk_menu_get_attach_widget(GTK_MENU(menu));
     GtkWidget *owner = GTK_IS_MENU_ITEM(item) ? gtk_widget_get_parent(item) : NULL;
     if (GTK_IS_MENU(owner) && gtk_style_context_has_class(gtk_widget_get_style_context(owner), "ultimate-themed-menu")) {

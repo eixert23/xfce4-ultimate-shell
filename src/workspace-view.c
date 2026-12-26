@@ -1151,6 +1151,7 @@ static guint            g_wsbar_again = 0;
 
 static void wsview_bars_redraw(void) {
     UltimateShell *sh = g_wsview ? g_wsview->shell : NULL;
+    ink_later(sh);
     if (!sh || !sh->bar_blur) return;
     GtkWidget *top = GTK_IS_WIDGET(sh->root_box) ? gtk_widget_get_toplevel(sh->root_box) : NULL;
     if (GTK_IS_WIDGET(top)) gtk_widget_queue_draw(top);

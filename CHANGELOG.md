@@ -20,6 +20,11 @@
   its style. Quick Settings can be turned off there too: you then get separate tray icons.
 - The blur behind the panel and the dock is live: a window you drag under them is blurred too, not
   only the wallpaper.
+- On a see-through panel or dock, the text and tray icons turn black or white when the wallpaper
+  makes them hard to read, as on macOS. A soft shadow helps on mixed wallpapers.
+- Popups and menus do the same with what is behind them, and each card in them on its own. Their
+  opacity can go down to 10 %.
+- The right-click menu of the panel has the shell's look too.
 
 **Better**
 - App Grid and Launchpad are cleaner: no user picture or power buttons at the bottom. Turn
@@ -47,6 +52,7 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
+- Tray icons in the Ubuntu dock no longer get the black shadow of the app icons.
 - Submenus in the global menu always have the shell's look and blur. In some apps, such as
   Thunar, they were plain.
 - The Classic start menu opens above the dock, not partly behind it.

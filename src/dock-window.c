@@ -606,6 +606,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     }
 
     GdkRGBA bg_col = { 0.12, 0.12, 0.13, 1.0 };
+    GdkRGBA label_fg = { 0.92, 0.92, 0.94, 1.0 };              /* on a label of its own */
     GdkRGBA fg_col = { 0.92, 0.92, 0.94, 1.0 };
     GdkRGBA bd_col = { 0.22, 0.58, 1.00, 1.0 };
     GdkRGBA ac_col = { 0.22, 0.58, 1.00, 1.0 };
@@ -615,7 +616,8 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     {   /* the shell palette: same colours as the panel and popups */
         ShellPalette pl;
         shell_palette_get(shell, &pl);
-        bg_col = pl.bg; fg_col = pl.fg; ac_col = pl.accent; bd_col = pl.border;
+        label_fg = pl.fg;
+        bg_col = pl.bg; fg_col = ink_dock()->see_through ? ink_dock()->text : pl.fg; ac_col = pl.accent; bd_col = pl.border;
         alpha *= pl.bg.alpha;               /* a transparent palette background stays transparent */
     }
 
@@ -690,12 +692,12 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
             /* where the shelf stands when it is out: the same while it slides */
             const GdkRectangle strip = { win_x + wx + (gint)floor(sx), win_y + wy + (gint)floor(sy), (gint)ceil(sw), (gint)ceil(sh) };
             draw_shelf_rounded_rect(cr, sx + half_bw, sy + half_bw, sw - bw, sh - bw, rad);
-            if (live_blur_paint(top, cr, &strip, ox, oy)) {
+            if (live_blur_paint(top, cr, &strip, ox, oy, &ink_dock()->limit)) {
                 ;                                            /* what is behind it now */
             } else if ((wall = workspace_view_bar_wallpaper(&mon)) != NULL) {
-                popup_blur_paint(cr, wall, ox - mon.x, oy - mon.y,
+                popup_blur_paint_limited(cr, wall, ox - mon.x, oy - mon.y,
                                  (gdouble)mon.width / cairo_image_surface_get_width(wall),
-                                 (gdouble)mon.height / cairo_image_surface_get_height(wall));
+                                 (gdouble)mon.height / cairo_image_surface_get_height(wall), &ink_dock()->limit);
             } else {
                 cairo_new_path(cr);
             }
@@ -916,7 +918,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         if (shell->dock_pos == DOCK_POS_LEFT)       { center = oy + (gint)disp_c[hovered_idx]; outer = ox + (gint)reach; }
         else if (shell->dock_pos == DOCK_POS_RIGHT) { center = oy + (gint)disp_c[hovered_idx]; outer = ox + alloc_w - (gint)reach; }
         else                                        { center = ox + (gint)disp_c[hovered_idx]; outer = oy + alloc_h - (gint)reach; }
-        dock_label_show(shell, txt, &bg_col, &fg_col, center, outer);
+        dock_label_show(shell, txt, &bg_col, &label_fg, center, outer);
         g_free(txt);
     } else {
         dock_label_hide();
@@ -1475,6 +1477,7 @@ static void update_dock_input_shape(UltimateShell *shell) {
 
 void dock_window_reposition(UltimateShell *shell) {
     if (!shell || !shell->dock_window || !gtk_widget_get_visible(shell->dock_window)) return;
+    ink_later(shell);
 
     dock_fit_icons(shell);
     sync_dock_button_alignment(shell);
@@ -2135,6 +2138,7 @@ void dock_layout_apply(UltimateShell *shell, const gchar *left, const gchar *cen
 
 void dock_window_apply_settings(UltimateShell *shell) {
     if (!shell || !shell->dock_window) return;
+    ink_later(shell);
 
     gint icon_sz = shell_dock_icon_px(shell);
     update_dock_special_icon_masters(shell, icon_sz);

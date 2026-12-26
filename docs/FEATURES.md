@@ -39,6 +39,8 @@
 - Blur behind popups, menus and start menus, and behind the panel and dock (each optional,
   needs desktop compositing). The panel and dock blur what is behind them live: windows you
   drag under them, too
+- Readable text on see-through panels, docks, popups and menus: it turns black or white to suit
+  what is behind it
 
 ## Dock (macOS and GNOME)
 

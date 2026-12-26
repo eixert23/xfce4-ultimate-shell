@@ -17,7 +17,8 @@ typedef struct {
     GtkWidget       *top;        /* the X window */
     GtkWidget       *body;       /* what draws the background: the window itself, or its menu */
     cairo_surface_t *snap;
-    gint             x, y;
+    InkLimit         limit;
+    gint             x, y, w, h;
 } PbTop;
 
 static gboolean         g_pb_on      = FALSE;
@@ -25,6 +26,8 @@ static gulong           g_pb_hook    = 0;
 static GList           *g_pb_mapped  = NULL;    /* PbTop, newest first */
 static cairo_surface_t *g_pb_last    = NULL;    /* picture of the one closed last ... */
 static gint64           g_pb_last_us = 0;       /* ... and when */
+static UltimateShell   *g_pb_shell   = NULL;
+static guint            g_pb_restyle = 0;
 static const cairo_user_data_key_t PB_SHRINK;   /* on a picture: screen pixels per picture pixel */
 
 /* one box pass over n pixels, step apart; the edge pixel stands in for what is outside */
@@ -127,6 +130,20 @@ void popup_blur_paint(cairo_t *cr, cairo_surface_t *pic, gdouble ox, gdouble oy,
     cairo_restore(cr);
 }
 
+void popup_blur_paint_limited(cairo_t *cr, cairo_surface_t *pic, gdouble ox, gdouble oy, gdouble kx, gdouble ky,
+                              const InkLimit *limit) {
+    if (limit->side == 0) { popup_blur_paint(cr, pic, ox, oy, kx, ky); return; }
+    cairo_surface_t *own = cairo_image_surface_create(CAIRO_FORMAT_RGB24, cairo_image_surface_get_width(pic),
+                                                      cairo_image_surface_get_height(pic));
+    cairo_t *c = cairo_create(own);
+    cairo_set_source_surface(c, pic, 0, 0);
+    cairo_paint(c);
+    cairo_destroy(c);
+    ink_limit_surface(own, limit);
+    popup_blur_paint(cr, own, ox, oy, kx, ky);
+    cairo_surface_destroy(own);
+}
+
 /* Popups give way to each other: one that is up now is about to go, even if it has not
    noticed yet, unless the new one was opened from inside it. A menu closes nothing. */
 static cairo_surface_t *pb_picture_for_new(const PbTop *n) {
@@ -166,15 +183,51 @@ static gboolean on_pb_draw(GtkWidget *top, cairo_t *cr, PbTop *t) {
     cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
     cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
     cairo_close_path(cr);
-    popup_blur_paint(cr, t->snap, ox, oy, k, k);
+    popup_blur_paint_limited(cr, t->snap, ox, oy, k, k, &t->limit);
     return FALSE;                                        /* its own background goes on top */
+}
+
+/* its text: by what is in the picture where it stands */
+static void pb_ink(PbTop *t) {
+    GdkWindow *win = gtk_widget_get_window(t->top);
+    if (!g_pb_shell || !win) return;
+    const gdouble a = CLAMP(g_pb_shell->start_opacity > 0 ? g_pb_shell->start_opacity : 95, 10, 100) / 100.0;
+    if (!g_pb_on || !t->snap || a > 0.995 || pb_is_plain(t->top)) {
+        t->limit = ink_popup(g_pb_shell, t->body, NULL, 1.0);
+        return;
+    }
+    const gdouble k = (gdouble)pb_shrink_of(t->snap) / gtk_widget_get_scale_factor(t->top);
+    gint ox = 0, oy = 0;
+    gdouble c[3];
+    gdk_window_get_origin(win, &ox, &oy);
+    ink_average(t->snap, (gint)(ox / k), (gint)(oy / k), (gint)(gdk_window_get_width(win) / k) + 1,
+                (gint)(gdk_window_get_height(win) / k) + 1, c);
+    t->limit = ink_popup(g_pb_shell, t->body, c, a);
+}
+static gboolean on_pb_restyle(gpointer d) {
+    (void)d;
+    g_pb_restyle = 0;
+    for (GList *l = g_pb_mapped; l; l = l->next) {
+        pb_ink(l->data);
+        gtk_widget_queue_draw(((PbTop *)l->data)->top);
+    }
+    return G_SOURCE_REMOVE;
+}
+void popup_blur_restyle(UltimateShell *shell) {
+    g_pb_shell = shell;
+    if (g_pb_mapped && !g_pb_restyle) g_pb_restyle = g_idle_add(on_pb_restyle, NULL);
 }
 
 /* the picture stays put on the screen while the popup slides or is moved */
 static gboolean on_pb_configure(GtkWidget *top, GdkEventConfigure *ev, PbTop *t) {
-    if (t->snap && (ev->x != t->x || ev->y != t->y)) gtk_widget_queue_draw(top);
+    if (t->snap && (ev->x != t->x || ev->y != t->y || ev->width != t->w || ev->height != t->h)) {
+        gtk_widget_queue_draw(top);
+        if (!g_pb_restyle) g_pb_restyle = g_idle_add(on_pb_restyle, NULL);
+    }
     t->x = ev->x;
     t->y = ev->y;
+    t->w = ev->width;
+    t->h = ev->height;
     return FALSE;
 }
 
@@ -207,6 +260,7 @@ static gboolean pb_map_hook(GSignalInvocationHint *hint, guint n, const GValue *
         if (!g_object_get_data(G_OBJECT(body), "is-ultimate-popup")) return TRUE;
         top = body;
     } else {
+        ink_popup_item(body);
         return TRUE;
     }
     if (!GTK_IS_WINDOW(top)) return TRUE;
@@ -226,6 +280,7 @@ static gboolean pb_map_hook(GSignalInvocationHint *hint, guint n, const GValue *
     g_clear_pointer(&t->snap, cairo_surface_destroy);
     t->snap = s;
     g_pb_mapped = g_list_prepend(g_pb_mapped, t);
+    pb_ink(t);                                           /* what is in it comes after this */
     return TRUE;                                         /* keep the hook */
 }
 
@@ -242,5 +297,7 @@ void popup_blur_set_enabled(gboolean on) {
 }
 
 void popup_blur_shutdown(void) {
+    if (g_pb_restyle) g_source_remove(g_pb_restyle);
+    g_pb_restyle = 0;
     popup_blur_set_enabled(FALSE);
 }

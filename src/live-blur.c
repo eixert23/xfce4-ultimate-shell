@@ -37,6 +37,7 @@ typedef struct { Window xid; Damage damage; } Under;
 typedef struct {
     GtkWidget       *top;
     Window           frame;      /* the child of the root it is, or is in */
+    InkLimit         limit;
     cairo_rectangle_int_t area;  /* screen pixels: the strip, and what the blur draws in around it */
     GdkRectangle     strip;      /* what is painted, GTK pixels, in the window */
     GArray          *below;      /* Under, topmost first */
@@ -224,6 +225,7 @@ static cairo_surface_t *lb_compose(Live *l, gint *shrink_out, gboolean *fading) 
     cairo_destroy(cr);
     cairo_surface_destroy(cur);
     popup_blur_surface(out, BLUR_RADIUS);
+    ink_limit_surface(out, &l->limit);
     *shrink_out = shrink;
     return out;
 }
@@ -471,9 +473,14 @@ void live_blur_shutdown(void) {
     while (g_lives) live_blur_stop(((Live *)g_lives->data)->top);
 }
 
+void live_blur_refresh(void) {
+    for (GList *i = g_lives; i; i = i->next) lb_soon(i->data);
+}
+
 void live_blur_ignore(GtkWidget *win) { g_object_set_data(G_OBJECT(win), LB_IGNORE, GINT_TO_POINTER(1)); }
 
-gboolean live_blur_paint(GtkWidget *top, cairo_t *cr, const GdkRectangle *strip, gdouble ox, gdouble oy) {
+gboolean live_blur_paint(GtkWidget *top, cairo_t *cr, const GdkRectangle *strip, gdouble ox, gdouble oy,
+                         const InkLimit *limit) {
     if (!gtk_widget_get_mapped(top) || strip->width < 1 || strip->height < 1 || !lb_possible(top)) {
         live_blur_stop(top);
         return FALSE;
@@ -498,8 +505,9 @@ gboolean live_blur_paint(GtkWidget *top, cairo_t *cr, const GdkRectangle *strip,
     gdk_window_get_origin(gtk_widget_get_window(top), &wx, &wy);
     l->strip = (GdkRectangle){ strip->x - wx, strip->y - wy, strip->width, strip->height };
     const cairo_rectangle_int_t area = { x1, y1, x2 - x1, y2 - y1 };
-    if (memcmp(&area, &l->area, sizeof area) != 0) {
+    if (memcmp(&area, &l->area, sizeof area) != 0 || limit->side != l->limit.side || limit->luma != l->limit.luma) {
         l->area = area;
+        l->limit = *limit;
         l->stale = TRUE;
         g_clear_pointer(&l->pic, cairo_surface_destroy);
         l->retries = 0;

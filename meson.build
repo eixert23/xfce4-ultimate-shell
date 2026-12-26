@@ -55,6 +55,7 @@ sources = [
   'src/workspace-view.c',
   'src/popup-blur.c',
   'src/live-blur.c',
+  'src/ink.c',
   'src/settings-cards.c',
   'src/system-look.c',
   'src/super-key.c',
