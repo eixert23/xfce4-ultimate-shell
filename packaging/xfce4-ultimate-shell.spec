@@ -68,3 +68,4 @@ DESTDIR=%{buildroot} meson install -C _rpmbuild --no-rebuild
 %{_libdir}/gtk-3.0/modules/libultimate-accels-gtk-module.so
 %{_datadir}/xfce4/panel/plugins/ultimateshell.desktop
 %{_datadir}/icons/hicolor/scalable/apps/ultimateshell.svg
+%{_datadir}/applications/xfce4-ultimate-shell-settings.desktop

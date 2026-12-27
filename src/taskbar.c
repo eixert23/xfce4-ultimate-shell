@@ -1265,18 +1265,21 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
         if (app && app_append_jump_actions(menu, app) > 0)
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
 
-        /* 3. Launching */
-        if (grp->pinned_app) {
+        /* 3. Launching. Our settings window has one window only and nothing to edit or run as root */
+        const gchar *app_id = app ? g_app_info_get_id(app) : NULL;
+        gboolean own = g_strcmp0(app_id, "xfce4-ultimate-shell-settings.desktop") == 0;
+        if (grp->pinned_app && !(own && grp->windows)) {
             GtkWidget *launch_item = gtk_menu_item_new_with_label(grp->windows ? _("New Window") : _("Open"));
             g_signal_connect(launch_item, "activate", G_CALLBACK(on_launch_pinned_clicked), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), launch_item);
         }
-        if (app) {
+        if (app && !own) {
             GtkWidget *adm = gtk_menu_item_new_with_label(_("Run as Administrator"));
             g_signal_connect(adm, "activate", G_CALLBACK(on_ctx_run_admin), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), adm);
         }
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+        if (!own || (grp->pinned_app && !grp->windows))
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
 
         /* 4. Pinning & launcher */
         const gchar *pin_lbl = is_mac
@@ -1285,7 +1288,7 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
         GtkWidget *pin_item = gtk_menu_item_new_with_label(pin_lbl);
         g_signal_connect(pin_item, "activate", G_CALLBACK(on_toggle_pin_activate), grp);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), pin_item);
-        if (app && G_IS_DESKTOP_APP_INFO(app) && g_desktop_app_info_get_filename(G_DESKTOP_APP_INFO(app))) {
+        if (app && !own && G_IS_DESKTOP_APP_INFO(app) && g_desktop_app_info_get_filename(G_DESKTOP_APP_INFO(app))) {
             GtkWidget *ed = gtk_menu_item_new_with_label(_("Edit Launcher…"));
             g_signal_connect(ed, "activate", G_CALLBACK(on_ctx_edit_launcher), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), ed);

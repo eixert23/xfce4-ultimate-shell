@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Ultimate Shell Settings
+Name[es]=Configuración de Ultimate Shell
+Name[fr]=Paramètres d’Ultimate Shell
+Name[hi]=Ultimate Shell सेटिंग्स
+Name[ar]=إعدادات Ultimate Shell
+Name[zh_CN]=Ultimate Shell 设置
+Icon=ultimateshell
+Exec=xfce4-panel --plugin-event=ultimateshell:settings:bool:true
+Categories=XFCE;GTK;Settings;DesktopSettings;
+StartupWMClass=Ultimate Shell
+StartupNotify=false
+NoDisplay=true

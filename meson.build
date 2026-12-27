@@ -87,6 +87,11 @@ install_data('ultimateshell.desktop',
   install_dir: desktop_dir
 )
 
+# starts the settings window, for its icon in the taskbar and the dock
+install_data('xfce4-ultimate-shell-settings.desktop',
+  install_dir: get_option('prefix') / get_option('datadir') / 'applications'
+)
+
 icon_dir = get_option('prefix') / get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps'
 
 install_data('icons/ultimateshell.svg',

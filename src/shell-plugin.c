@@ -2930,6 +2930,10 @@ static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *nam
         workspace_view_toggle_from_key(shell);
         return TRUE;
     }
+    if (g_strcmp0(name, "settings") == 0) {              /* from the launcher of the settings window */
+        g_signal_emit_by_name(plugin, "configure-plugin");
+        return TRUE;
+    }
     if (g_strcmp0(name, "popup") != 0) return FALSE;
     start_menu_toggle_from_key(shell);
     return TRUE;

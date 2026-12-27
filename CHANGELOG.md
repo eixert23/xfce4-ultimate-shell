@@ -58,7 +58,8 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
-- The settings window has our own icon in the taskbar and the dock, not the one of the panel.
+- The settings window has our own icon in the taskbar and the dock, not the one of the panel. You can pin
+  it there, and a click opens the settings.
 - *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part
   of it.
 - *Application Title* goes away when you remove it from the GNOME top bar. It also works in the

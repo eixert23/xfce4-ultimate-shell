@@ -23,7 +23,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/SOURCES" "$WORK/$PKG-$VER"
 
 # Only what the build needs, so stray build folders and experiments stay out
-(cd "$SRC" && tar cf - meson.build ultimateshell.desktop README.md CHANGELOG.md LICENSE \
+(cd "$SRC" && tar cf - meson.build ultimateshell.desktop xfce4-ultimate-shell-settings.desktop README.md CHANGELOG.md LICENSE \
     src gtkmodule icons po docs/*.md) | tar xf - -C "$WORK/$PKG-$VER"
 tar czf "$WORK/SOURCES/$PKG-$VER.tar.gz" -C "$WORK" "$PKG-$VER"
 
