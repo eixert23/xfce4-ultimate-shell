@@ -1298,7 +1298,7 @@ static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectang
     gint top = geom.y, bottom = geom.y + geom.height;
     gint left = geom.x, right = geom.x + geom.width;
 
-    if (shell && shell->plugin) {
+    if (shell && shell->plugin && !shell_panel_vertical(shell)) {
         gint panel_size = xfce_panel_plugin_get_size(shell->plugin);
         if (panel_size < 20) panel_size = (shell->mode == LAYOUT_MACOS) ? 28 : 42;
         GtkWidget *panel_top = gtk_widget_get_toplevel(GTK_WIDGET(shell->plugin));

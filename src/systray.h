@@ -3,6 +3,7 @@
 
 #include "shell-plugin.h"
 
+void systray_orient(UltimateShell *shell);         /* along the panel */
 GtkWidget *systray_widget_new(UltimateShell *shell);
 void systray_apply_settings(UltimateShell *shell);
 void systray_quick_settings_changed(UltimateShell *shell);   /* option switched on / off */

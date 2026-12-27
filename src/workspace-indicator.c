@@ -50,7 +50,8 @@ static void ws_update_size(WsInd *i) {
     gint n = ws_count(i);
     gdouble d = ws_dot(i), total = d * 2.4;                  /* side padding */
     for (gint k = 0; k < n; k++) total += ws_target_w(i, k) + (k ? d * 0.9 : 0);
-    gtk_widget_set_size_request(i->area, (gint)ceil(total), -1);
+    const gboolean vert = shell_panel_vertical(i->shell);
+    gtk_widget_set_size_request(i->area, vert ? -1 : (gint)ceil(total), vert ? (gint)ceil(total) : -1);
 }
 
 static gboolean ws_anim_tick(gpointer data) {
@@ -87,6 +88,15 @@ static void rounded(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdouble h, gdo
 
 static gboolean ws_draw(GtkWidget *w, cairo_t *cr, WsInd *i) {
     gint W = gtk_widget_get_allocated_width(w), H = gtk_widget_get_allocated_height(w);
+    const gboolean vert = shell_panel_vertical(i->shell);
+    cairo_matrix_t base;
+    cairo_get_matrix(cr, &base);
+    if (vert) {                                               /* the same row, turned: first at the top */
+        const gint t = W; W = H; H = t;
+        cairo_matrix_t m;
+        cairo_matrix_init(&m, 0, 1, 1, 0, 0, 0);
+        cairo_transform(cr, &m);
+    }
     GtkStyleContext *ctx = gtk_widget_get_style_context(w);
     GdkRGBA fg;
     gtk_style_context_get_color(ctx, gtk_style_context_get_state(ctx), &fg);
@@ -127,8 +137,13 @@ static gboolean ws_draw(GtkWidget *w, cairo_t *cr, WsInd *i) {
             cairo_text_extents_t e;
             cairo_text_extents(cr, num, &e);
             cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, on ? 1.0 : 0.6);
-            cairo_move_to(cr, x + (cw - e.width) / 2 - e.x_bearing, cy - e.height / 2 - e.y_bearing);
+            cairo_save(cr);
+            if (vert) {                                       /* the numbers stay upright */
+                cairo_set_matrix(cr, &base);
+                cairo_move_to(cr, cy - e.width / 2 - e.x_bearing, x + (cw - e.height) / 2 - e.y_bearing);
+            } else cairo_move_to(cr, x + (cw - e.width) / 2 - e.x_bearing, cy - e.height / 2 - e.y_bearing);
             cairo_show_text(cr, num);
+            cairo_restore(cr);
         } else {
             rounded(cr, x, cy - d / 2, cw, d, d / 2);
             cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, on ? 1.0 : 0.45);
@@ -216,7 +231,7 @@ static gboolean on_ws_press(GtkWidget *w, GdkEventButton *ev, WsInd *i) {
     if (ev->button == 1) {
         gint wx = 0, wy = 0;
         gtk_widget_translate_coordinates(w, i->area, (gint)ev->x, (gint)ev->y, &wx, &wy);
-        gint k = ws_hit(i, wx);
+        gint k = ws_hit(i, shell_panel_vertical(i->shell) ? wy : wx);
         if (k < 0) ws_step(i, +1, ev->time);         /* click beside the dots: next workspace */
         else if (k != ws_active(i)) ws_go(i, k, ev->time);
         return TRUE;
@@ -252,7 +267,7 @@ static gboolean on_ws_crossing(GtkWidget *w, GdkEventCrossing *ev, WsInd *i) {
 static gboolean on_ws_tooltip(GtkWidget *w, gint x, gint y, gboolean kb, GtkTooltip *tip, WsInd *i) {
     gint ax = x, ay = y;
     gtk_widget_translate_coordinates(w, i->area, x, y, &ax, &ay);
-    gint k = ws_hit(i, ax);
+    gint k = ws_hit(i, shell_panel_vertical(i->shell) ? ay : ax);
     if (k < 0) k = ws_active(i);
     WnckWorkspace *ws = wnck_screen_get_workspace(i->screen, k);
     if (!ws) return FALSE;

@@ -545,6 +545,7 @@ static const gint START_DEF_H[START_STYLE_COUNT] = { 520, 610, 620, 540, 680, 60
 
 /* Another layout has been written for the next session: what is in memory still belongs to
    this one and must not be saved over it. */
+#define ULT_PROP_ROOT "/plugins/ultimateshell"
 static gboolean g_settings_frozen = FALSE;
 static void layout_builtin_write(UltimateShell *shell, ShellArrangement arr, const gchar *const *only);
 
@@ -818,7 +819,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->ui_panel_shadow = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ui_panel_shadow", TRUE) : TRUE;
     shell->wm_fill_maximized = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/wm_fill_maximized", TRUE) : TRUE;
     shell->ui_popup_shadow = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ui_popup_shadow", TRUE) : TRUE;
-    shell->win_panel_pos = CLAMP(UI_I("win_panel_pos", 0), 0, 1);
+    shell->win_panel_pos = CLAMP(UI_I("win_panel_pos", 0), WIN_PANEL_BOTTOM, WIN_PANEL_RIGHT);
 #undef UI_S
 #undef UI_I
 
@@ -1627,7 +1628,23 @@ static void on_popup_map_clear_prelight(GtkWidget *win, gpointer anchor) {
         gtk_widget_unset_state_flags(GTK_WIDGET(anchor), GTK_STATE_FLAG_PRELIGHT);
 }
 
+/* No tip for a panel button while a popup is open: the tip would lie on top of it */
+static gboolean on_btn_tip(GtkWidget *btn, gint x, gint y, gboolean kb, GtkTooltip *tip, gpointer d) {
+    (void)x; (void)y; (void)kb; (void)tip; (void)d;
+    GList *tops = gtk_window_list_toplevels();
+    gboolean open = FALSE;
+    for (GList *l = tops; l && !open; l = l->next)
+        open = g_object_get_data(G_OBJECT(l->data), "is-ultimate-popup") && gtk_widget_get_visible(l->data) &&
+               GTK_IS_TOGGLE_BUTTON(g_object_get_data(G_OBJECT(l->data), "toggle-btn")) &&
+               gtk_widget_get_toplevel(btn) != l->data;
+    g_list_free(tops);
+    if (open) g_signal_stop_emission_by_name(btn, "query-tooltip");
+    return FALSE;
+}
+void shell_tip_yields(GtkWidget *btn) { g_signal_connect(btn, "query-tooltip", G_CALLBACK(on_btn_tip), NULL); }
+
 GtkWidget *shell_create_popup_window(GtkWidget *toggle_btn, gint width, gint height, gboolean resizable) {
+    if (GTK_IS_TOGGLE_BUTTON(toggle_btn)) shell_tip_yields(toggle_btn);
     GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     g_object_set_data(G_OBJECT(win), "is-ultimate-popup", GINT_TO_POINTER(1));
     g_object_set_data(G_OBJECT(win), "toggle-btn", toggle_btn);
@@ -1678,6 +1695,97 @@ void shell_toggle_popup_window(GtkToggleButton *btn, GtkWidget *popup_win) {
 /* =========================================================================
  * Layout Mode Switching (macOS Global Menu + Dock vs Windows Taskbar)
  * ========================================================================= */
+GtkPositionType shell_panel_edge(UltimateShell *shell) {
+    if (shell->mode == LAYOUT_MACOS) return GTK_POS_TOP;
+    switch (shell->win_panel_pos) {
+    case WIN_PANEL_TOP:   return GTK_POS_TOP;
+    case WIN_PANEL_LEFT:  return GTK_POS_LEFT;
+    case WIN_PANEL_RIGHT: return GTK_POS_RIGHT;
+    default:              return GTK_POS_BOTTOM;
+    }
+}
+gboolean shell_panel_vertical(UltimateShell *shell) {
+    if (!shell) return FALSE;
+    const GtkPositionType e = shell_panel_edge(shell);
+    return e == GTK_POS_LEFT || e == GTK_POS_RIGHT;
+}
+gint shell_panel_text_width(UltimateShell *shell) {
+    return CLAMP(shell->win_panel_size, 32, 64) - 8;
+}
+
+static gint label_text_width(GtkLabel *l, const gchar *text, PangoAttrList *attrs) {
+    PangoLayout *lo = gtk_widget_create_pango_layout(GTK_WIDGET(l), text);
+    pango_layout_set_attributes(lo, attrs);
+    gint w = 0;
+    pango_layout_get_pixel_size(lo, &w, NULL);
+    g_object_unref(lo);
+    return w;
+}
+/* Fit a short text in a narrow panel: first a new line at each space that needs one, then at the
+   year of a date like 12/27/2026, and then smaller letters. */
+void shell_label_fit_width(GtkLabel *l, gint room) {
+    PangoAttrList *attrs = gtk_label_get_attributes(l) ? pango_attr_list_copy(gtk_label_get_attributes(l)) : NULL;
+    PangoLayout *own = gtk_label_get_layout(l);                 /* what the markup set */
+    if (own && pango_layout_get_attributes(own)) {
+        if (attrs) pango_attr_list_unref(attrs);
+        attrs = pango_attr_list_copy(pango_layout_get_attributes(own));
+    }
+    if (!attrs) attrs = pango_attr_list_new();
+    gchar **words = g_strsplit(gtk_label_get_text(l), " ", -1);
+    GString *out = g_string_new(NULL), *line = g_string_new(NULL);
+    for (gint i = 0; words[i]; i++) {
+        if (!words[i][0]) continue;
+        gchar *with = line->len ? g_strconcat(line->str, " ", words[i], NULL) : g_strdup(words[i]);
+        if (line->len && label_text_width(l, with, attrs) > room) {
+            g_string_append_printf(out, "%s%s", out->len ? "\n" : "", line->str);
+            g_string_assign(line, words[i]);
+        } else g_string_assign(line, with);
+        g_free(with);
+    }
+    if (line->len) g_string_append_printf(out, "%s%s", out->len ? "\n" : "", line->str);
+    g_strfreev(words);
+
+    gint widest = label_text_width(l, out->str, attrs);
+    if (widest > room * 5 / 4 && !strchr(out->str, '\n')) {     /* one long date */
+        gchar *sep = strpbrk(out->str, "/.-");
+        if (sep && sep - out->str != 4) sep = strrchr(out->str, *sep);
+        if (sep && sep[1]) { *sep = '\n'; widest = label_text_width(l, out->str, attrs); }
+    }
+    if (widest > room) pango_attr_list_change(attrs, pango_attr_scale_new(MAX(0.6, (gdouble)room / widest)));
+    gtk_label_set_text(l, out->str);
+    gtk_label_set_attributes(l, attrs);
+    gtk_label_set_justify(l, GTK_JUSTIFY_CENTER);
+    pango_attr_list_unref(attrs);
+    g_string_free(line, TRUE);
+    g_string_free(out, TRUE);
+}
+
+/* Turn the panel's own boxes to run along it. The widgets in them turn themselves. */
+static void panel_orient(UltimateShell *shell) {
+    const gboolean vert = shell_panel_vertical(shell);
+    const GtkOrientation o = vert ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
+    GtkWidget *boxes[] = { shell->root_box, shell->left_box, shell->center_box, shell->center_group, shell->right_box };
+    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++) {
+        if (!GTK_IS_BOX(boxes[i])) continue;
+        gtk_orientable_set_orientation(GTK_ORIENTABLE(boxes[i]), o);
+        gtk_widget_set_halign(boxes[i], GTK_ALIGN_FILL);
+        gtk_widget_set_valign(boxes[i], GTK_ALIGN_FILL);
+    }
+    if (shell->center_group) {
+        if (vert) gtk_widget_set_valign(shell->center_group, GTK_ALIGN_CENTER);
+        else      gtk_widget_set_halign(shell->center_group, GTK_ALIGN_CENTER);
+    }
+    if (shell->show_desktop_btn) gtk_widget_set_size_request(shell->show_desktop_btn, vert ? -1 : 10, vert ? 10 : -1);
+    systray_orient(shell);
+    windowck_orient(vert);
+    net_speed_orient(vert);
+    clock_widget_relayout();
+    if (shell->plugin) {
+        const gint size = xfce_panel_plugin_get_size(shell->plugin);
+        gtk_widget_set_size_request(GTK_WIDGET(shell->plugin), vert ? size : -1, vert ? -1 : size);
+    }
+}
+
 static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac) {
     if (!shell || !shell->channel) return;
 
@@ -1693,10 +1801,17 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
                                 : CLAMP(shell->win_panel_size, 32, 64);
     gint edge          = defloat ? 0 : CLAMP(shell->win_panel_edge_dist[pa], 0, 64);
     gint total_sz      = target_sz + edge;
-    gboolean on_top    = is_mac || (shell->win_panel_pos == 1);
     gint target_x      = geom.x + (geom.width / 2);
-    gint target_y      = on_top ? geom.y : (geom.y + geom.height - total_sz);
-    gint snap_p        = on_top ? 9 : 10;
+    gint target_y      = geom.y;
+    gint snap_p        = 9;                              /* xfce4-panel's own numbers for its snap edges */
+    const GtkPositionType side = is_mac ? GTK_POS_TOP : shell_panel_edge(shell);
+    const guint mode   = (side == GTK_POS_LEFT || side == GTK_POS_RIGHT) ? 1 : 0;       /* 1: upright */
+    if (side == GTK_POS_BOTTOM) { target_y = geom.y + geom.height - total_sz; snap_p = 10; }
+    else if (mode) {
+        target_y = geom.y + geom.height / 2;
+        target_x = side == GTK_POS_LEFT ? geom.x : geom.x + geom.width - total_sz;
+        snap_p   = side == GTK_POS_LEFT ? 7 : 3;
+    }
     gchar *pos_str = g_strdup_printf("p=%d;x=%d;y=%d", snap_p, target_x, target_y);
 
     shell->applying_layout_size = TRUE;
@@ -1714,6 +1829,10 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
             gchar *cur_pos = xfconf_channel_get_string(shell->channel, prop_pos, "");
             guint  cur_sz  = xfconf_channel_get_uint(shell->channel, prop_sz, 0);
             gboolean cur_lock = xfconf_channel_get_bool(shell->channel, prop_lock, FALSE);
+            gchar *prop_mode = g_strdup_printf("%s/mode", panels[i]);
+            if (xfconf_channel_get_uint(shell->channel, prop_mode, 0) != mode)
+                xfconf_channel_set_uint(shell->channel, prop_mode, mode);
+            g_free(prop_mode);
 
             if (g_strcmp0(cur_pos, pos_str) != 0) {
                 xfconf_channel_set_string(shell->channel, prop_pos, pos_str);
@@ -2043,15 +2162,18 @@ static void shell_hosted_sync_geometry(UltimateShell *shell, GtkWidget *w) {
     gint custom_ic = nid ? shell_native_icon_size(shell, nid) : 0;
     gint icon_sz = (custom_ic > 0) ? CLAMP(custom_ic, 12, 64) : MAX(16, size - 10);
     gint pad = nid ? shell_native_icon_pad(shell, nid) : 2;
-    plugin_host_set_geometry(w, FALSE, size, icon_sz, shell->dark_mode, is_mac);
+    const gboolean vert = shell_panel_vertical(shell);
+    plugin_host_set_geometry(w, vert, size, icon_sz, shell->dark_mode, shell_panel_edge(shell));
     if (nid && g_str_has_prefix(nid, "launcher")) {
         gtk_widget_set_margin_start(w, 0);
         gtk_widget_set_margin_end(w, 0);
         plugin_host_hide_arrows(w);
         plugin_host_set_launcher_pad(w, pad);
     } else {
-        gtk_widget_set_margin_start(w, pad);
-        gtk_widget_set_margin_end(w, pad);
+        gtk_widget_set_margin_start(w, vert ? 0 : pad);
+        gtk_widget_set_margin_end(w, vert ? 0 : pad);
+        gtk_widget_set_margin_top(w, vert ? pad : 0);
+        gtk_widget_set_margin_bottom(w, vert ? pad : 0);
     }
 }
 
@@ -2476,8 +2598,10 @@ void shell_layout_apply_model(UltimateShell *shell) {
                     shell_place(hw, box, pos++, ex, pd);
                     /* a plugin may mark itself hexpand, which GTK honours whatever
                        the box was told - the arrangement decides instead */
-                    gtk_widget_set_hexpand(hw, ex);
-                    gtk_widget_set_halign(hw, ex ? GTK_ALIGN_FILL : GTK_ALIGN_START);
+                    const gboolean vert = shell_panel_vertical(shell);
+                    gtk_widget_set_hexpand(hw, !vert && ex);
+                    gtk_widget_set_vexpand(hw, vert && ex);
+                    gtk_widget_set_halign(hw, ex || vert ? GTK_ALIGN_FILL : GTK_ALIGN_START);
                     gtk_widget_show_all(hw);
                     if (g_str_has_prefix(nf[0], "launcher")) {
                         gtk_style_context_add_class(gtk_widget_get_style_context(hw), "ult-hosted-launcher");
@@ -2544,6 +2668,7 @@ void shell_layout_store(UltimateShell *shell) {
 
 /* Back to the arrangement of the locked layout. */
 static const gchar *layout_builtin_value(ShellArrangement arr, const gchar *base);
+static gboolean side_taskbar_move(UltimateShell *shell, gboolean to_side);
 void shell_layout_reset_to_preset(UltimateShell *shell) {
     if (shell == NULL) return;
     const ShellArrangement arr = shell_arrangement(shell);
@@ -2551,6 +2676,10 @@ void shell_layout_reset_to_preset(UltimateShell *shell) {
         const gchar *v = layout_builtin_value(arr, shell_layout_keys[arr][i] + strlen("/plugins/ultimateshell/"));
         g_free(shell->layout_slots[arr][i]);
         shell->layout_slots[arr][i] = g_strdup(v ? v : "");
+    }
+    if (shell_panel_vertical(shell) && shell->channel) {
+        side_taskbar_move(shell, TRUE);
+        xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/side_moved", TRUE);
     }
     shell->layout_model = TRUE;
     /* an item with a switch of its own: on when the layout has it */
@@ -2675,6 +2804,68 @@ gboolean shell_layout_delete_named(UltimateShell *shell, const gchar *name) {
     return removed;
 }
 
+/* ---- the Windows panel on the left or right ----
+   There the apps follow the start button instead of the middle, and their icons have sizes of
+   their own. What the panel had at the bottom or top comes back when it goes there again. */
+#define SIDE_ICONS "30;0;4"                          /* size; space between; space around */
+static gchar *slots_take(gchar **slots, const gchar *id) {      /* takes the entry out; NULL: not there */
+    gchar **e = g_strsplit(*slots ? *slots : "", ";", -1), *hit = NULL;
+    GString *rest = g_string_new(NULL);
+    for (gint i = 0; e[i]; i++) {
+        if (!e[i][0]) continue;
+        gchar *eid = ssui_entry_id(e[i], NULL, NULL);
+        if (!hit && g_strcmp0(eid, id) == 0) hit = g_strdup(e[i]);
+        else g_string_append_printf(rest, "%s%s", rest->len ? ";" : "", e[i]);
+        g_free(eid);
+    }
+    g_strfreev(e);
+    g_free(*slots);
+    *slots = g_string_free(rest, FALSE);
+    return hit;
+}
+static gboolean side_taskbar_move(UltimateShell *shell, gboolean to_side) {
+    gchar **slots = shell->layout_slots[SHELL_ARR_WIN];
+    const gint from = to_side ? SHELL_SEC_CENTER : SHELL_SEC_LEFT, to = to_side ? SHELL_SEC_LEFT : SHELL_SEC_CENTER;
+    gchar *bar = slots_take(&slots[from], "taskbar");
+    if (!bar) return FALSE;
+    const gchar *a = to_side ? slots[to] : bar, *b = to_side ? bar : slots[to];
+    gchar *joined = g_strconcat(a ? a : "", a && a[0] && b && b[0] ? ";" : "", b ? b : "", NULL);
+    g_free(slots[to]);
+    slots[to] = joined;
+    g_free(bar);
+    return TRUE;
+}
+static void side_panel_sync(UltimateShell *shell) {
+    if (!shell->channel || g_settings_frozen || shell_layout_model_is_empty(shell)) return;
+    const gboolean side = shell_panel_vertical(shell);
+    if (xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/side_on", FALSE) == side) return;
+
+    gchar *mine = g_strdup_printf("%d;%d;%d", shell->tb_icon_size, shell->tb_icon_spacing, shell->tb_icon_padding);
+    xfconf_channel_set_string(shell->channel, side ? ULT_PROP_ROOT "/flat_icons" : ULT_PROP_ROOT "/side_icons", mine);
+    gchar *next = xfconf_channel_get_string(shell->channel, side ? ULT_PROP_ROOT "/side_icons" : ULT_PROP_ROOT "/flat_icons",
+                                            side ? SIDE_ICONS : mine);
+    gint sz = 0, sp = 0, pad = 0;
+    if (sscanf(next, "%d;%d;%d", &sz, &sp, &pad) == 3) {
+        shell->tb_icon_size    = CLAMP(sz, 16, 48);
+        shell->tb_icon_spacing = CLAMP(sp, 0, 24);
+        shell->tb_icon_padding = CLAMP(pad, 0, 16);
+    }
+    g_free(next);
+    g_free(mine);
+
+    /* moved by us: goes back; moved by the user on the side: stays where it was put next time */
+    if (side) {
+        const gboolean moved = !xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/side_middle", FALSE) &&
+                               side_taskbar_move(shell, TRUE);
+        xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/side_moved", moved);
+    } else if (xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/side_moved", FALSE)) {
+        xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/side_middle", !side_taskbar_move(shell, FALSE));
+    }
+    xfconf_channel_set_bool(shell->channel, ULT_PROP_ROOT "/side_on", side);
+    save_settings_to_xfconf(shell);
+    shell_layout_store(shell);
+}
+
 void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     if (!shell) return;
     const ShellArrangement arr_before = shell_arrangement(shell);
@@ -2689,8 +2880,11 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     }
     gboolean is_mac = (new_mode == LAYOUT_MACOS);
     gboolean gnome = is_mac && shell->gnome_style;   /* top bar + dock, GNOME arrangement */
+    if (!is_mac) side_panel_sync(shell);
 
     sync_xfce_panel_edge_and_size(shell, is_mac);
+    panel_orient(shell);
+    const gboolean vert = shell_panel_vertical(shell);
     global_menu_set_enabled(is_mac && !gnome && !shell_hosted_has_appmenu(shell));
     windowck_apply_settings(shell);
 
@@ -2708,13 +2902,14 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
             gtk_box_pack_start(GTK_BOX(shell->dock_inner_box), shell->taskbar_box, FALSE, FALSE, 0);
             gtk_widget_set_halign(shell->taskbar_box, GTK_ALIGN_CENTER);
         } else {
-            gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->taskbar_box), GTK_ORIENTATION_HORIZONTAL);
+            gtk_orientable_set_orientation(GTK_ORIENTABLE(shell->taskbar_box),
+                                           vert ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
             gtk_widget_set_margin_top(shell->taskbar_box, 0);
             gtk_widget_set_margin_bottom(shell->taskbar_box, 0);
             gtk_widget_set_margin_start(shell->taskbar_box, 0);
             gtk_widget_set_margin_end(shell->taskbar_box, 0);
             gtk_widget_set_valign(shell->taskbar_box, GTK_ALIGN_FILL);
-            gtk_widget_set_vexpand(shell->taskbar_box, TRUE);
+            gtk_widget_set_vexpand(shell->taskbar_box, !vert);
             /* Panel layout decides where the taskbar goes (Start / indicator are placed below) */
             shell->tb_align = (shell->win_layout == WIN_LAYOUT_CLASSIC) ? TASKBAR_ALIGN_LEFT : TASKBAR_ALIGN_CENTER;
             if (shell->win_layout == WIN_LAYOUT_CLASSIC) {
@@ -2894,7 +3089,8 @@ static void on_show_desktop_clicked(GtkButton *btn, UltimateShell *shell) {
 static gboolean on_size_changed(XfcePanelPlugin *plugin, gint size, UltimateShell *shell) {
     gint nrows = xfce_panel_plugin_get_nrows(plugin);
     if (nrows < 1) nrows = 1;
-    gtk_widget_set_size_request(GTK_WIDGET(plugin), -1, size / nrows);
+    const gboolean vert = shell_panel_vertical(shell);
+    gtk_widget_set_size_request(GTK_WIDGET(plugin), vert ? size / nrows : -1, vert ? -1 : size / nrows);
     return TRUE;
 }
 
@@ -2939,7 +3135,6 @@ static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *nam
     return TRUE;
 }
 
-#define ULT_PROP_ROOT "/plugins/ultimateshell"
 static gboolean on_layout_combo_changed_suppressed = FALSE;
 /* Our windows belong to the panel's program, and a taskbar would show them as the panel: they get a name and
    an icon of their own. Before the window is shown. */
@@ -4592,7 +4787,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
     {
         const gint pa    = (gint)shell_arrangement(shell);
         gboolean defloat = (shell->win_panel_defloat_max[pa] && shell->win_panel_max_active);
-        gboolean on_top  = (shell->mode == LAYOUT_MACOS || shell->win_panel_pos == 1);
+        static const gchar *const MARGIN[] = { "margin-left", "margin-right", "margin-top", "margin-bottom" };
         gint win_edge = defloat ? 0 : CLAMP(shell->win_panel_edge_dist[pa], 0, 64);
         gint win_rad  = defloat ? 0 : CLAMP(shell->win_panel_radius[pa], 0, 24);
         if (win_edge > 0) {
@@ -4604,7 +4799,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
                 ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel"
                 " { background-color: transparent; background-image: none; }"
                 "#ultimate-root-box { background-color: alpha(@theme_bg_color, %s); %s: %dpx; }",
-                bar_as, on_top ? "margin-top" : "margin-bottom", win_edge);
+                bar_as, MARGIN[shell_panel_edge(shell)], win_edge);
         }
         if (win_rad > 0) {
             g_string_append_printf(css,
@@ -4630,6 +4825,15 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         g_string_append_printf(css, "%s { border-radius: %dpx; }", POPUPS, shell->ui_radius);
     if (shell->ui_btn_radius >= 0)
         g_string_append_printf(css, "%s { border-radius: %dpx; }", BTNS, shell->ui_btn_radius);
+    const gboolean upright = shell_panel_vertical(shell);
+    if (upright)
+        g_string_append(css,
+            "#ultimate-root-box { padding: 6px 0; }"
+            "#ultimate-root-box #ultimate-start-btn { padding: 8px 0; }"
+            "#ultimate-root-box #ultimate-clock-btn { padding: 4px 0; }"
+            "#ultimate-root-box .ultimate-module-btn { padding: 5px 0; }"
+            "#ultimate-root-box #ultimate-show-desktop-btn, #ultimate-root-box #ultimate-show-desktop-btn:hover"
+            " { min-width: 0; min-height: 10px; margin: 4px 0 0 0; border-left: none; border-top: 1px solid alpha(@theme_fg_color, 0.25); }");
     if (shell_panel_inset(shell) > 0) {
         /* A see-through border the background does not reach into: the highlight gets smaller,
            the part that can be clicked does not. */
@@ -4640,10 +4844,11 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         for (gint i = 0; ITEMS[i]; i++)
             g_string_append_printf(css,
                 "#ultimate-root-box %s, #ultimate-root-box %s:hover, #ultimate-root-box %s:active, #ultimate-root-box %s:checked"
-                " { border-style: solid; border-color: transparent; border-width: %dpx 1px; background-clip: padding-box;"
+                " { border-style: solid; border-color: transparent; border-width: %dpx %dpx; background-clip: padding-box;"
                 "   border-radius: %dpx / %dpx; }",
-                ITEMS[i], ITEMS[i], ITEMS[i], ITEMS[i], in, r > 0 ? r + 1 : 0, r > 0 ? r + in : 0);
-        g_string_append_printf(css, "#ultimate-root-box #ultimate-show-desktop-btn"
+                ITEMS[i], ITEMS[i], ITEMS[i], ITEMS[i], upright ? 1 : in, upright ? in : 1,
+                r > 0 ? r + (upright ? in : 1) : 0, r > 0 ? r + (upright ? 1 : in) : 0);
+        if (!upright) g_string_append_printf(css, "#ultimate-root-box #ultimate-show-desktop-btn"
             " { border-top: %dpx solid transparent; border-bottom: %dpx solid transparent; background-clip: padding-box; }", in, in);
     }
     if (shell->ui_border_w >= 0 || (shell->ui_border_color && shell->ui_border_color[0])) {
@@ -4826,12 +5031,16 @@ static void on_ui_font_default(GtkButton *b, UltimateShell *shell) {
    (a shadow drawn inside the panel window is clipped by it and barely shows) */
 #define PANEL_SHADOW_PX 20
 static GtkWidget *g_pshadow = NULL;
-static gboolean   g_pshadow_down = TRUE;     /* top bar: shadow falls down */
+static GtkPositionType g_pshadow_edge = GTK_POS_TOP;      /* the panel's: the shadow falls away from it */
 
 static gboolean on_pshadow_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
     gint W = gtk_widget_get_allocated_width(w), H = gtk_widget_get_allocated_height(w);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    cairo_pattern_t *g = cairo_pattern_create_linear(0, g_pshadow_down ? 0 : H, 0, g_pshadow_down ? H : 0);
+    cairo_pattern_t *g =
+        g_pshadow_edge == GTK_POS_TOP    ? cairo_pattern_create_linear(0, 0, 0, H) :
+        g_pshadow_edge == GTK_POS_BOTTOM ? cairo_pattern_create_linear(0, H, 0, 0) :
+        g_pshadow_edge == GTK_POS_LEFT   ? cairo_pattern_create_linear(0, 0, W, 0) :
+                                           cairo_pattern_create_linear(W, 0, 0, 0);
     /* soft fall-off like xfwm4's window shadows: light, long, smooth */
     for (gint k = 0; k <= 10; k++) {
         gdouble t = k / 10.0;
@@ -4876,13 +5085,17 @@ static void panel_shadow_update(UltimateShell *shell) {
     gdk_window_get_origin(pw, &px, &py);
     gint pwid = gdk_window_get_width(pw), phei = gdk_window_get_height(pw);
     if (g_pshadow_wait_h > 0) {
-        if (ABS(phei - g_pshadow_wait_h) > 2) { if (g_pshadow) gtk_widget_hide(g_pshadow); return; }
+        if (ABS((shell_panel_vertical(shell) ? pwid : phei) - g_pshadow_wait_h) > 2) { if (g_pshadow) gtk_widget_hide(g_pshadow); return; }
         g_pshadow_wait_h = 0;
     }
-    g_pshadow_down = (shell->mode == LAYOUT_MACOS || shell->win_panel_pos == 1);
-    /* start where the panel's visible background ends (inside the border-width gap) */
-    gint gap = 0;
-    gint y = g_pshadow_down ? (py + phei - gap) : (py + gap - PANEL_SHADOW_PX);
+    g_pshadow_edge = shell_panel_edge(shell);
+    /* start where the panel's visible background ends */
+    GdkRectangle sh = { px, py, MAX(1, pwid), MAX(1, phei) };
+    if (shell_panel_vertical(shell)) sh.width = PANEL_SHADOW_PX; else sh.height = PANEL_SHADOW_PX;
+    if (g_pshadow_edge == GTK_POS_TOP)         sh.y = py + phei;
+    else if (g_pshadow_edge == GTK_POS_BOTTOM) sh.y = py - PANEL_SHADOW_PX;
+    else if (g_pshadow_edge == GTK_POS_LEFT)   sh.x = px + pwid;
+    else                                       sh.x = px - PANEL_SHADOW_PX;
 
     if (!g_pshadow) {
         g_pshadow = gtk_window_new(GTK_WINDOW_POPUP);
@@ -4895,10 +5108,9 @@ static void panel_shadow_update(UltimateShell *shell) {
         gtk_window_set_accept_focus(GTK_WINDOW(g_pshadow), FALSE);
         g_signal_connect(g_pshadow, "draw", G_CALLBACK(on_pshadow_draw), NULL);
     }
-    gint inset = 0;
-    gtk_widget_set_size_request(g_pshadow, MAX(1, pwid - 2 * inset), PANEL_SHADOW_PX);
-    gtk_window_resize(GTK_WINDOW(g_pshadow), MAX(1, pwid - 2 * inset), PANEL_SHADOW_PX);
-    gtk_window_move(GTK_WINDOW(g_pshadow), px + inset, y);
+    gtk_widget_set_size_request(g_pshadow, sh.width, sh.height);
+    gtk_window_resize(GTK_WINDOW(g_pshadow), sh.width, sh.height);
+    gtk_window_move(GTK_WINDOW(g_pshadow), sh.x, sh.y);
     gtk_widget_show(g_pshadow);
     gtk_widget_queue_draw(g_pshadow);
 }
@@ -4932,23 +5144,30 @@ static void panel_gap_update(UltimateShell *shell) {
     GdkRectangle geom;
     gdk_monitor_get_geometry(mon, &geom);
     const gboolean is_mac = (shell->mode == LAYOUT_MACOS);
-    const gboolean on_top = is_mac || shell->win_panel_pos == 1;
+    const GtkPositionType side = shell_panel_edge(shell);
     const gint size  = (is_mac ? CLAMP(shell->mac_panel_size, 22, 48) : CLAMP(shell->win_panel_size, 32, 64))
                        + edge + MIN(edge, SHELL_WINDOW_GAP_MAX);
     const gint scale = gdk_monitor_get_scale_factor(mon);
 
     gulong strut[12] = { 0 };                        /* in device pixels, from the edge of the whole screen */
-    if (on_top) {
+    GdkWindow *rootw = gdk_screen_get_root_window(gdk_screen_get_default());
+    if (side == GTK_POS_LEFT || side == GTK_POS_RIGHT) {
+        const gint k = side == GTK_POS_LEFT ? 0 : 1;
+        strut[k] = (gulong)((size + (k ? gdk_window_get_width(rootw) - (geom.x + geom.width) : geom.x)) * scale);
+        strut[4 + 2 * k] = (gulong)(geom.y * scale);
+        strut[5 + 2 * k] = (gulong)((geom.y + geom.height) * scale - 1);
+    } else if (side == GTK_POS_TOP) {
         strut[2] = (gulong)((geom.y + size) * scale);
         strut[8] = (gulong)(geom.x * scale);
         strut[9] = (gulong)((geom.x + geom.width) * scale - 1);
     } else {
-        const gint root_h = gdk_window_get_height(gdk_screen_get_root_window(gdk_screen_get_default()));
+        const gint root_h = gdk_window_get_height(rootw);
         strut[3]  = (gulong)((root_h - (geom.y + geom.height) + size) * scale);
         strut[10] = (gulong)(geom.x * scale);
         strut[11] = (gulong)((geom.x + geom.width) * scale - 1);
     }
-    const gint x = geom.x, y = on_top ? geom.y : geom.y + geom.height - 1;
+    const gint x = side == GTK_POS_RIGHT  ? geom.x + geom.width - 1  : geom.x,
+               y = side == GTK_POS_BOTTOM ? geom.y + geom.height - 1 : geom.y;
     if (g_pgap_win && memcmp(strut, g_pgap_strut, sizeof strut) == 0 && x == g_pgap_x && y == g_pgap_y) return;
 
     if (!g_pgap_win) {
@@ -4983,11 +5202,31 @@ static void panel_gap_update(UltimateShell *shell) {
     gtk_widget_show(g_pgap_win);
 }
 
+/* An upright panel is short: when the apps do not fit, they scroll, as in the Ubuntu dock */
+static void panel_fit_apps(UltimateShell *shell) {
+    if (shell->mode == LAYOUT_MACOS || !GTK_IS_WIDGET(shell->taskbar_box) || !GTK_IS_WIDGET(shell->root_box)) return;
+    gint room = G_MAXINT;
+    GdkMonitor *mon = gdk_display_get_primary_monitor(gdk_display_get_default());
+    if (!mon) mon = gdk_display_get_monitor(gdk_display_get_default(), 0);
+    if (mon && shell_panel_vertical(shell)) {
+        GdkRectangle g;
+        GtkRequisition all, apps;
+        gdk_monitor_get_geometry(mon, &g);
+        gtk_widget_get_preferred_size(shell->root_box, &all, NULL);
+        gtk_widget_get_preferred_size(shell->taskbar_box, &apps, NULL);
+        const gint pa  = (gint)shell_arrangement(shell);
+        const gint len = shell->win_panel_expand[pa] ? g.height : g.height * CLAMP(shell->panel_length[pa], 10, 100) / 100;
+        room = MAX(1, len - (all.height - apps.height));
+    }
+    taskbar_limit_apps(shell, room);
+}
+
 static guint g_pshadow_idle = 0;
 static gboolean panel_shadow_idle(gpointer d) {
     g_pshadow_idle = 0;
     panel_shadow_update(d);
     panel_gap_update(d);
+    panel_fit_apps(d);
     return G_SOURCE_REMOVE;
 }
 static gboolean panel_shadow_wait_over(gpointer d) {
@@ -5213,7 +5452,9 @@ static void layout_builtin_write(UltimateShell *shell, ShellArrangement arr, con
     for (const LayoutValue *v = LAYOUT_BUILTIN[arr]; v->base; v++) {
         gboolean take = (only == NULL);
         for (gint i = 0; !take && only[i]; i++) take = g_str_has_prefix(v->base, only[i]);
-        if (take) set_encoded_prop(shell->channel, v->base, v->enc);
+        const gboolean side = only && arr == SHELL_ARR_WIN && shell_panel_vertical(shell) &&
+                              g_strcmp0(v->base, "tb_icon_padding") == 0;                 /* see SIDE_ICONS */
+        if (take) set_encoded_prop(shell->channel, v->base, side ? "i:4" : v->enc);
     }
     if (only == NULL) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
 }
@@ -6235,7 +6476,9 @@ static void ssui_update_props(SsUI *ui) {
     gtk_label_set_text(GTK_LABEL(ui->prop_title), title);
     const gboolean placed = sec >= 0 && row != NULL;
     if (placed) {
-        const gchar *where = (sec == SHELL_SEC_LEFT)   ? _("Left section")
+        const gboolean up = ui->arr == shell_arrangement(ui->shell) && shell_panel_vertical(ui->shell);
+        const gchar *where = up ? (sec == SHELL_SEC_LEFT ? _("Top section") : sec == SHELL_SEC_CENTER ? _("Middle section") : _("Bottom section"))
+                           : (sec == SHELL_SEC_LEFT)   ? _("Left section")
                            : (sec == SHELL_SEC_CENTER) ? _("Centre section")
                                                        : _("Right section");
         gchar *t = g_strdup_printf(_("%s, position %d"), where, gtk_list_box_row_get_index(row) + 1);
@@ -7074,8 +7317,9 @@ static void ssui_rebuild_sections(SsUI *ui) {
     gboolean blank = panel && shell_layout_model_is_empty(ui->shell) && ui->arr == shell_arrangement(ui->shell);
     gboolean show_sections = panel || dock;
 
-    /* On the left or right edge the dock runs top to bottom, so say so. */
-    gboolean vertical = dock && ui->shell->dock_pos != DOCK_POS_BOTTOM;
+    /* On the left or right edge the panel or the dock runs top to bottom, so say so. */
+    gboolean vertical = dock ? ui->shell->dock_pos != DOCK_POS_BOTTOM
+                             : panel && ui->arr == shell_arrangement(ui->shell) && shell_panel_vertical(ui->shell);
     const gchar *caps_h[SHELL_SEC_COUNT] = { N_("Left"), N_("Centre"), N_("Right") };
     const gchar *caps_v[SHELL_SEC_COUNT] = { N_("Top"),  N_("Middle"), N_("Bottom") };
     for (gint sec = 0; sec < SHELL_SEC_COUNT; sec++)
@@ -8140,9 +8384,13 @@ static void after_panel_size(gpointer p) {
 }
 static void after_panel_pos(gpointer p) {
     UltimateShell *shell = p;
-    after_panel_size(shell);
-    shell_apply_appearance_css(shell);
+    save_settings_to_xfconf(shell);
+    shell_apply_layout(shell, shell->mode);
+    panel_gap_update(shell);
     if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
+    cards_refill(CP_PANELWIN, shell);                    /* Height or Width */
+    cards_refill(CP_TASKBAR, shell);
+    ssui_refresh_lists(shell);                           /* Left or Top */
 }
 /* "Dock when a window is maximized": only a panel that floats or is shorter has something to dock */
 static GtkWidget *g_panel_defloat_row;
@@ -8176,13 +8424,14 @@ static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
     const gboolean mac = shell->mode == LAYOUT_MACOS;
     GtkWidget *c = sc_card(page, _("Size and place"));
     if (!mac) {
-        const gchar *n[] = { _("Bottom"), _("Top"), NULL };
+        const gchar *n[] = { _("Bottom"), _("Top"), _("Left"), _("Right"), NULL };
         sc_choice(c, _("Screen edge"), NULL, n, NULL, &shell->win_panel_pos, after_panel_pos, shell);
     }
-    sc_slider(c, _("Height"), NULL, mac ? 22 : 32, mac ? 48 : 64, 1, "px",
+    const gboolean vert = shell_panel_vertical(shell);
+    sc_slider(c, vert ? _("Width") : _("Height"), NULL, mac ? 22 : 32, mac ? 48 : 64, 1, "px",
               mac ? &shell->mac_panel_size : &shell->win_panel_size, after_panel_size, shell);
     if (!mac && (shell->ind_style == IND_STYLE_WIN11 || shell->ind_style == IND_STYLE_NONE))
-        sc_slider(c, _("Space above and below"), _("Between the panel's edges and its items"), 0, 8, 1, "px",
+        sc_slider(c, vert ? _("Space on both sides") : _("Space above and below"), _("Between the panel's edges and its items"), 0, 8, 1, "px",
                   &shell->win_panel_gap, after_panel_gap, shell);
     sc_slider(c, _("Length"), _("The panel stays centred"), 10, 100, 1, "%", &shell->panel_length[pa], after_panel_length, shell);
     sc_switch(c, _("Grow when full"), _("Longer when its items need more room"), &shell->win_panel_expand[pa], after_panel_size, shell);
@@ -8214,7 +8463,8 @@ static void fill_taskbar(GtkWidget *page, UltimateShell *shell) {
     c = sc_card(page, _("Icons"));
     sc_slider(c, _("Size"), NULL, 16, 48, 2, "px", &shell->tb_icon_size, after_taskbar, shell);
     sc_slider(c, _("Space between icons"), NULL, 0, 20, 1, "px", &shell->tb_icon_spacing, after_taskbar, shell);
-    sc_slider(c, _("Space around icons"), _("Makes the buttons wider"), 0, 14, 1, "px", &shell->tb_icon_padding, after_taskbar, shell);
+    sc_slider(c, _("Space around icons"),
+              shell_panel_vertical(shell) ? _("Makes the buttons taller") : _("Makes the buttons wider"), 0, 14, 1, "px", &shell->tb_icon_padding, after_taskbar, shell);
 
     c = sc_card(page, _("Mouse"));
     sc_switch(c, _("Window previews"), _("Live pictures under the pointer"), &shell->show_thumbnails, after_save, shell);

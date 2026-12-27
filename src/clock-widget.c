@@ -211,6 +211,7 @@ static gchar *fmt_time(ClockWidget *cw, GDateTime *now, gboolean secs) {
 static void set_label_markup(GtkWidget *lbl, gint pt, const gchar *weight, const gchar *text) {
     gchar *esc = g_markup_escape_text(text ? text : "", -1);
     gchar *mk = g_strdup_printf("<span font_desc='%d' weight='%s'>%s</span>", pt, weight, esc);
+    gtk_label_set_attributes(GTK_LABEL(lbl), NULL);       /* those of a narrow panel */
     gtk_label_set_markup(GTK_LABEL(lbl), mk);
     g_free(mk); g_free(esc);
 }
@@ -239,6 +240,18 @@ static void update_panel(ClockWidget *cw, GDateTime *now) {
         g_string_free(s, TRUE);
         gtk_widget_show(cw->panel_time_lbl);
         gtk_widget_hide(cw->panel_date_lbl);
+    } else if (shell_panel_vertical(sh)) {
+        /* a narrow panel: each line as wide as fits, the time and the date always apart */
+        gchar *d = g_date_time_format(now, date_fmt_idx_to_strftime(sh));
+        const gint room = shell_panel_text_width(sh);
+        set_label_markup(cw->panel_time_lbl, time_pt, tw, t);
+        shell_label_fit_width(GTK_LABEL(cw->panel_time_lbl), room);
+        set_label_markup(cw->panel_date_lbl, date_pt, dw, d ? d : "");
+        shell_label_fit_width(GTK_LABEL(cw->panel_date_lbl), room);
+        gtk_box_reorder_child(GTK_BOX(cw->panel_box), cw->panel_date_lbl, sh->clock_format == CLOCK_FMT_DATE_TOP ? 0 : 1);
+        gtk_widget_show(cw->panel_time_lbl);
+        gtk_widget_set_visible(cw->panel_date_lbl, sh->clock_format != CLOCK_FMT_TIME_ONLY_PURE);
+        g_free(d);
     } else {
         gchar *d = g_date_time_format(now, date_fmt_idx_to_strftime(sh));
         if (sh->clock_format == CLOCK_FMT_TIME_ONLY_PURE) {
@@ -763,6 +776,7 @@ static gboolean clock_relayout_idle(gpointer data) {
     gtk_widget_queue_resize(cw->btn);
     return G_SOURCE_REMOVE;
 }
+void clock_widget_relayout(void) { if (g_clock_widget) clock_relayout_idle(g_clock_widget); }
 static void on_clock_btn_map(GtkWidget *w, gpointer data) { g_idle_add(clock_relayout_idle, data); }
 static void on_clock_lbl_style(GtkWidget *w, gpointer data) { gtk_widget_queue_resize(w); }
 

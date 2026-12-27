@@ -92,7 +92,14 @@ static void ns_fix_width(GtkWidget *lbl, const gchar *const *texts) {
     gtk_widget_set_size_request(lbl, widest, -1);
 }
 
+static gboolean g_ns_upright = FALSE;            /* a panel on the left or right: number over unit */
+
 static void ns_measure(NetSpeed *ns) {
+    if (g_ns_upright) {                          /* centred, and nothing beside it that could move */
+        GtkWidget *w[] = { ns->down.arrow, ns->down.num, ns->down.unit, ns->up.arrow, ns->up.num, ns->up.unit };
+        for (guint i = 0; i < G_N_ELEMENTS(w); i++) gtk_widget_set_size_request(w[i], -1, -1);
+        return;
+    }
     /* every digit: not all fonts have the equal-width figures the CSS asks for */
     static const gchar *const nums[] = { "000", "111", "222", "333", "444", "555", "666",
                                          "777", "888", "999", "0.0", "8.8", NULL };
@@ -120,7 +127,7 @@ static void ns_fit_to_panel(NetSpeed *ns) {
     if (h <= 1) h = gtk_widget_get_allocated_height(ns->box);
     if (h <= 1) return;                       /* not laid out yet */
 
-    GtkOrientation want = (h < 34) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL;
+    GtkOrientation want = (h < 34 && !g_ns_upright) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL;
     if (gtk_orientable_get_orientation(GTK_ORIENTABLE(ns->box)) == want) return;
     gtk_orientable_set_orientation(GTK_ORIENTABLE(ns->box), want);
     gtk_box_set_spacing(GTK_BOX(ns->box), (want == GTK_ORIENTATION_HORIZONTAL) ? 8 : 0);
@@ -172,8 +179,10 @@ static void rate_row_init(RateRow *r, const gchar *arrow) {
     r->arrow = ns_label(arrow, 0.5);
     r->num   = ns_label("0", 1.0);
     r->unit  = ns_label("B/s", 0.0);
-    gtk_box_pack_start(GTK_BOX(r->row), r->arrow, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(r->row), r->num,   FALSE, FALSE, 0);
+    GtkWidget *pair = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
+    gtk_box_pack_start(GTK_BOX(pair), r->arrow, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(pair), r->num,   FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(r->row), pair,     FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(r->row), r->unit,  FALSE, FALSE, 0);
     gtk_widget_show_all(r->row);
 }
@@ -220,4 +229,19 @@ GtkWidget *net_speed_new(UltimateShell *shell) {
 void net_speed_apply_settings(UltimateShell *shell) {
     if (!g_ns || !GTK_IS_WIDGET(g_ns->box)) return;
     gtk_widget_set_visible(g_ns->box, shell && shell->net_speed_show);
+}
+
+void net_speed_orient(gboolean vertical) {
+    g_ns_upright = vertical;
+    if (!g_ns || !GTK_IS_WIDGET(g_ns->box)) return;
+    RateRow *rows[] = { &g_ns->down, &g_ns->up };
+    for (guint i = 0; i < G_N_ELEMENTS(rows); i++) {
+        gtk_widget_set_halign(gtk_widget_get_parent(rows[i]->num), vertical ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+        gtk_label_set_xalign(GTK_LABEL(rows[i]->unit), vertical ? 0.5 : 0.0);
+        gtk_orientable_set_orientation(GTK_ORIENTABLE(rows[i]->row), vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+        gtk_box_set_spacing(GTK_BOX(rows[i]->row), vertical ? 0 : 3);
+        gtk_widget_set_halign(rows[i]->row, vertical ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+    }
+    gtk_widget_set_halign(g_ns->box, vertical ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+    ns_measure(g_ns);
 }

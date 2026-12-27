@@ -899,3 +899,11 @@ void windowck_shutdown(void) {
         /* keep the saved key: the next start takes over again and still knows the original */
     }
 }
+
+void windowck_orient(gboolean vertical) {
+    if (!g_wck_instance) return;
+    const GtkOrientation o = vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(g_wck_instance->root_box), o);
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(g_wck_instance->controls_box), o);
+    gtk_widget_set_halign(g_wck_instance->root_box, vertical ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+}

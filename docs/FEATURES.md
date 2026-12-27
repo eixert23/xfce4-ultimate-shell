@@ -21,6 +21,7 @@
   right-click menu
 - Change a layout and save it as your own shell. It keeps the look too, with your GTK, icon and
   title bar themes. You are asked to save before you switch
+- The Windows panel can stand at the bottom, top, left or right of the screen
 - Per-panel position, length, edge distance and corner radius; the panel can float and
   dock to the edge at full length when a window is maximized
 - Workspace indicator (GNOME-style pills, dots or numbers; click, scroll, right-click menu)

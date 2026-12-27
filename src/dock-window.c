@@ -1182,10 +1182,10 @@ static void dock_fit_icons(UltimateShell *shell) {
         GtkRequisition apps;
         gtk_widget_get_preferred_size(shell->taskbar_box, NULL, &apps);
         const gint rest = need - (shell->dock_pos == DOCK_POS_BOTTOM ? apps.width : apps.height);
-        taskbar_dock_limit_apps(shell, dock_room_along(shell) - rest);
+        taskbar_limit_apps(shell, dock_room_along(shell) - rest);
         return;
     }
-    taskbar_dock_limit_apps(shell, G_MAXINT);
+    taskbar_limit_apps(shell, G_MAXINT);
     gint n = 0;
     GtkWidget *own[] = { shell->dock_trash_btn, g_dock_launchpad_btn, shell->workspace_view_btn };
     for (guint i = 0; i < G_N_ELEMENTS(own); i++)

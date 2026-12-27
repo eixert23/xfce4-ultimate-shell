@@ -2932,7 +2932,7 @@ static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_
     gint left_edge   = workarea.x;
     gint right_edge  = workarea.x + workarea.width;
 
-    if (ui->shell && ui->shell->plugin) {
+    if (ui->shell && ui->shell->plugin && !shell_panel_vertical(ui->shell)) {       /* upright: the work area has it */
         gint panel_size = xfce_panel_plugin_get_size(ui->shell->plugin);
         if (panel_size < 20) panel_size = (ui->shell->mode == LAYOUT_MACOS) ? 28 : 42;
 
@@ -5915,7 +5915,8 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
         ui->btn_box = NULL;
     }
 
-    ui->btn_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    const gboolean vert = shell_panel_vertical(shell);
+    ui->btn_box = gtk_box_new(vert ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, vert ? 2 : 6);
     gtk_widget_set_valign(ui->btn_box, GTK_ALIGN_CENTER);
 
     if (shell->mode == LAYOUT_MACOS) {
@@ -5957,6 +5958,7 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
     if (show_label) {
         const gchar *lbl_str = shell->start_btn_label ? shell->start_btn_label : "Start";
         ui->btn_label_widget = gtk_label_new(lbl_str);
+        if (vert) shell_label_fit_width(GTK_LABEL(ui->btn_label_widget), shell_panel_text_width(shell));
         gtk_box_pack_start(GTK_BOX(ui->btn_box), ui->btn_label_widget, FALSE, FALSE, 0);
     }
 

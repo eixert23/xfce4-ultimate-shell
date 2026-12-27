@@ -363,6 +363,17 @@ static void draw_rounded_rect(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdou
     cairo_close_path(cr);
 }
 
+/* An upright panel draws the same marks, turned: "down" is towards the screen edge.
+   Returns the size to draw in. */
+static void item_turn(UltimateShell *sh, cairo_t *cr, gint *w, gint *h) {
+    if (!shell_panel_vertical(sh)) return;
+    const gboolean left = shell_panel_edge(sh) == GTK_POS_LEFT;
+    cairo_matrix_t m;
+    cairo_matrix_init(&m, 0, 1, left ? -1 : 1, 0, left ? *w : 0, 0);
+    cairo_transform(cr, &m);
+    const gint t = *w; *w = *h; *h = t;
+}
+
 /* Windows 11: a flat card for the app in front. Behind the icon, so it is drawn before it. */
 static gboolean on_draw_taskbar_item_card(GtkWidget *btn, cairo_t *cr, AppGroupItem *grp) {
     UltimateShell *sh = (grp && grp->tb) ? grp->tb->shell : NULL;
@@ -370,11 +381,12 @@ static gboolean on_draw_taskbar_item_card(GtkWidget *btn, cairo_t *cr, AppGroupI
     const gboolean urgent = grp->needs_attention && sh->ind_urgent_pulse;
     WnckWindow *active = wnck_screen_get_active_window(grp->tb->tracker->screen);
     if (!urgent && g_list_find(grp->windows, active) == NULL) return FALSE;
-    const gint w = gtk_widget_get_allocated_width(btn), h = gtk_widget_get_allocated_height(btn);
+    gint w = gtk_widget_get_allocated_width(btn), h = gtk_widget_get_allocated_height(btn);
     const gdouble in = MAX(1, shell_panel_inset(sh));
-    if (w <= 4 || h <= 2.0 * in + 4) return FALSE;
+    if (w <= 4 || h <= 4) return FALSE;
 
     cairo_save(cr);
+    item_turn(sh, cr, &w, &h);
     draw_rounded_rect(cr, 1.0, in, w - 2.0, h - 2.0 * in, 5.0);
     if (urgent) {
         GdkRGBA c_act, c_ina, c_urg;
@@ -430,6 +442,8 @@ static gboolean on_draw_taskbar_item_indicator(GtkWidget *btn, cairo_t *cr, AppG
     }
 
     TaskbarIndicatorStyle style = sh->ind_style;
+    cairo_save(cr);
+    item_turn(sh, cr, &w, &h);
 
     if (style == IND_STYLE_WIN10) {
         if (has_active || urgent) {
@@ -481,6 +495,7 @@ static gboolean on_draw_taskbar_item_indicator(GtkWidget *btn, cairo_t *cr, AppG
         cairo_fill(cr);
     }
 
+    cairo_restore(cr);
     return FALSE;
 }
 
@@ -595,17 +610,18 @@ static void refresh_group_visuals(AppGroupItem *grp) {
     if (grp->tb->shell && grp->tb->shell->mode != LAYOUT_MACOS) {
         gint sp = CLAMP(grp->tb->shell->tb_icon_spacing, 0, 24);
         gint pad = CLAMP(grp->tb->shell->tb_icon_padding, 0, 16);
+        const gboolean vert = shell_panel_vertical(grp->tb->shell);      /* full width, one under the other */
 
         gtk_widget_set_margin_top(grp->tb->box, 0);
         gtk_widget_set_margin_bottom(grp->tb->box, 0);
         gtk_widget_set_margin_start(grp->tb->box, 0);
         gtk_widget_set_margin_end(grp->tb->box, 0);
         gtk_widget_set_valign(grp->tb->box, GTK_ALIGN_FILL);
-        gtk_widget_set_vexpand(grp->tb->box, TRUE);
+        gtk_widget_set_vexpand(grp->tb->box, !vert);
 
-        gtk_widget_set_valign(grp->button, GTK_ALIGN_FILL);
-        gtk_widget_set_vexpand(grp->button, TRUE);
-        gtk_widget_set_halign(grp->button, GTK_ALIGN_CENTER);
+        gtk_widget_set_valign(grp->button, vert ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+        gtk_widget_set_vexpand(grp->button, !vert);
+        gtk_widget_set_halign(grp->button, vert ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
         gtk_box_set_spacing(GTK_BOX(grp->tb->box), sp);
         gtk_widget_set_margin_start(grp->button, 0);
         gtk_widget_set_margin_end(grp->button, 0);
@@ -614,13 +630,13 @@ static void refresh_group_visuals(AppGroupItem *grp) {
 
         GtkWidget *child = gtk_bin_get_child(GTK_BIN(grp->button));
         if (child) {
-            gtk_widget_set_margin_start(child, pad);
-            gtk_widget_set_margin_end(child, pad);
-            gtk_widget_set_margin_top(child, 0);
-            gtk_widget_set_margin_bottom(child, 0);
+            gtk_widget_set_margin_start(child, vert ? 0 : pad);
+            gtk_widget_set_margin_end(child, vert ? 0 : pad);
+            gtk_widget_set_margin_top(child, vert ? pad + 3 : 0);
+            gtk_widget_set_margin_bottom(child, vert ? pad + 3 : 0);
             gtk_widget_set_halign(child, GTK_ALIGN_CENTER);
             gtk_widget_set_valign(child, GTK_ALIGN_CENTER);
-            gtk_widget_set_vexpand(child, TRUE);
+            gtk_widget_set_vexpand(child, !vert);
         }
     } else if (grp->tb->shell && grp->tb->shell->mode == LAYOUT_MACOS && grp->tb->shell->dock_style == 1 &&
                grp->tb->shell->dock_pos != DOCK_POS_BOTTOM) {
@@ -794,9 +810,10 @@ static void show_preview_now(AppGroupItem *grp) {
     g_signal_connect(grp->preview_popover, "enter-notify-event", G_CALLBACK(on_preview_popover_enter), grp);
     g_signal_connect(grp->preview_popover, "leave-notify-event", G_CALLBACK(on_preview_popover_leave), grp);
 
-    /* a bar on the left / right edge (Ubuntu dock) stacks the cards top to bottom */
+    /* a bar on the left / right edge stacks the cards top to bottom */
     UltimateShell *psh = grp->tb->shell;
-    gboolean side_bar = (psh->mode == LAYOUT_MACOS && psh->dock_style == 1 && psh->dock_pos != DOCK_POS_BOTTOM);
+    gboolean side_bar = psh->mode == LAYOUT_MACOS ? (psh->dock_style == 1 && psh->dock_pos != DOCK_POS_BOTTOM)
+                                                  : shell_panel_vertical(psh);
     GtkWidget *hbox = gtk_box_new(side_bar ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_style_context_add_class(gtk_widget_get_style_context(hbox), "qs-card");
 
@@ -958,7 +975,11 @@ static void dock_apps_show_range(void) {
 }
 
 static void dock_apps_reveal_active(TaskbarWidget *tb, WnckWindow *active);
-void taskbar_dock_limit_apps(UltimateShell *shell, gint room) {
+/* from left to right, on the panel or in the dock */
+static gboolean tb_runs_across(UltimateShell *shell) {
+    return shell->mode == LAYOUT_MACOS ? shell->dock_pos == DOCK_POS_BOTTOM : !shell_panel_vertical(shell);
+}
+void taskbar_limit_apps(UltimateShell *shell, gint room) {
     static gint last_n = 0;
     if (!g_taskbar || !GTK_IS_CONTAINER(g_taskbar->box)) return;
     gint fit = 0, n = 0;
@@ -969,7 +990,7 @@ void taskbar_dock_limit_apps(UltimateShell *shell, gint room) {
             if (!gtk_widget_get_visible(l->data)) continue;
             GtkRequisition nat;
             gtk_widget_get_preferred_size(l->data, NULL, &nat);
-            pitch = shell->dock_pos == DOCK_POS_BOTTOM ? nat.width : nat.height;
+            pitch = tb_runs_across(shell) ? nat.width : nat.height;
         }
         const gint gap = gtk_box_get_spacing(GTK_BOX(g_taskbar->box));
         if (pitch > 0) fit = MAX(1, (room + gap) / (pitch + gap));
@@ -1367,8 +1388,9 @@ static gboolean on_group_btn_motion(GtkWidget *btn, GdkEventMotion *event, AppGr
         gdk_window_get_origin(gtk_widget_get_window(child), &wx, &wy);
         GtkAllocation ca;
         gtk_widget_get_allocation(child, &ca);
-        gint cx = wx + ca.x + (ca.width / 2);
-        if ((gint)event->x_root < cx) {
+        const gboolean across = !grp->tb->shell || tb_runs_across(grp->tb->shell);
+        const gint mid = across ? wx + ca.x + ca.width / 2 : wy + ca.y + ca.height / 2;
+        if ((gint)(across ? event->x_root : event->y_root) < mid) {
             target_idx = idx;
             break;
         }
@@ -1702,6 +1724,8 @@ void taskbar_update_icon_sizes(UltimateShell *shell) {
     if (!g_taskbar) return;
     if (shell->mode == LAYOUT_MACOS) {
         gtk_widget_set_halign(g_taskbar->box, taskbar_dock_halign(shell));
+    } else if (shell_panel_vertical(shell)) {
+        gtk_widget_set_halign(g_taskbar->box, GTK_ALIGN_FILL);
     } else if (shell->tb_align == TASKBAR_ALIGN_LEFT) {
         gtk_widget_set_halign(g_taskbar->box, GTK_ALIGN_START);
     } else {

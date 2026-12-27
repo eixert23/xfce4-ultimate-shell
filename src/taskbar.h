@@ -28,7 +28,7 @@ void taskbar_pin_app_info(GAppInfo *app);
 GAppInfo *taskbar_find_app_info(const gchar *key);   /* .desktop for a window class (new ref) or NULL */
 gint taskbar_collect_dock_render_items(DockRenderItem *out_items, gint max_items);
 /* Ubuntu dock: show only as many apps as fit in room px along the dock (G_MAXINT: all of them) */
-void taskbar_dock_limit_apps(UltimateShell *shell, gint room);
+void taskbar_limit_apps(UltimateShell *shell, gint room);
 gboolean taskbar_dock_scroll_apps(gint dir);         /* FALSE when they all fit */
 GtkAlign taskbar_dock_halign(UltimateShell *shell);   /* the app area across the dock: per edge / style */
 

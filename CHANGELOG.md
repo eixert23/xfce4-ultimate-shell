@@ -20,6 +20,9 @@
   its style. Quick Settings can be turned off there too: you then get separate tray icons.
 - Switch between the layouts and your saved shells from the right-click menu of the panel and of the
   start button.
+- The panel of the Windows layout can stand on the left or right of the screen: *Panel (Windows)*, *Screen
+  edge*. The apps follow the start button there, and your settings for the bottom or top come back when it
+  goes there again. When there is no room for all apps, the mouse wheel scrolls them.
 - Twelve icons of our own for the Start button, the Apple Menu, Launchpad and App Grid. Every button can
   use any of them, and they look the same with every icon theme. The Start button of the Windows layout
   has a new one, and is a bit bigger.

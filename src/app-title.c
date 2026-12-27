@@ -67,6 +67,8 @@ static void at_refresh(AppTitle *a) {
     if (ai) g_object_unref(ai);
     /* show_all() stops at a no-show-all widget, so show the button and its contents directly */
     gtk_widget_show_all(gtk_bin_get_child(GTK_BIN(a->btn)));
+    if (shell_panel_vertical(a->shell)) gtk_widget_hide(a->lbl);         /* no room: the icon, and the name as a tip */
+    gtk_widget_set_halign(gtk_bin_get_child(GTK_BIN(a->btn)), shell_panel_vertical(a->shell) ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
     gtk_widget_show(a->btn);
 }
 
@@ -113,7 +115,8 @@ static void on_at_clicked(GtkButton *b, AppTitle *a) {
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), q);
     g_signal_connect(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), NULL);
     gtk_widget_show_all(menu);
-    gtk_menu_popup_at_widget(GTK_MENU(menu), GTK_WIDGET(b), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
+    if (shell_panel_vertical(a->shell)) shell_popup_menu_at_button(GTK_MENU(menu), GTK_WIDGET(b), NULL);
+    else gtk_menu_popup_at_widget(GTK_MENU(menu), GTK_WIDGET(b), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 }
 
 static void on_at_destroy(GtkWidget *w, AppTitle *a) {

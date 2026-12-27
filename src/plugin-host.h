@@ -28,7 +28,7 @@ typedef void (*PluginHostRemoveFunc)(GtkWidget *plugin, gpointer data);
 void         plugin_host_set_remove_handler(PluginHostRemoveFunc cb, gpointer data);
 
 void         plugin_host_set_geometry(GtkWidget *plugin, gboolean vertical, gint size,
-                                      gint icon_size, gboolean dark, gboolean panel_on_top);
+                                      gint icon_size, gboolean dark, GtkPositionType edge);
 void         plugin_host_configure  (GtkWidget *plugin);
 void         plugin_host_about      (GtkWidget *plugin);
 void         plugin_host_save       (GtkWidget *plugin);

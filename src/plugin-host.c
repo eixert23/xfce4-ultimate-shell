@@ -214,7 +214,7 @@ GtkWidget *plugin_host_new(const gchar *module, gint unique_id) {
 }
 
 void plugin_host_set_geometry(GtkWidget *plugin, gboolean vertical, gint size,
-                              gint icon_size, gboolean dark, gboolean panel_on_top) {
+                              gint icon_size, gboolean dark, GtkPositionType edge) {
     if (!GTK_IS_WIDGET(plugin) || !XFCE_IS_PANEL_PLUGIN_PROVIDER(plugin)) return;
     XfcePanelPluginProvider *p = XFCE_PANEL_PLUGIN_PROVIDER(plugin);
     xfce_panel_plugin_provider_set_nrows(p, 1);
@@ -223,8 +223,10 @@ void plugin_host_set_geometry(GtkWidget *plugin, gboolean vertical, gint size,
     xfce_panel_plugin_provider_set_size(p, CLAMP(size, 16, 128));
     xfce_panel_plugin_provider_set_icon_size(p, CLAMP(icon_size, 0, 64));
     xfce_panel_plugin_provider_set_dark_mode(p, dark);
-    xfce_panel_plugin_provider_set_screen_position(p, panel_on_top ? XFCE_SCREEN_POSITION_N
-                                                                   : XFCE_SCREEN_POSITION_S);
+    xfce_panel_plugin_provider_set_screen_position(p, edge == GTK_POS_TOP   ? XFCE_SCREEN_POSITION_N :
+                                                      edge == GTK_POS_LEFT  ? XFCE_SCREEN_POSITION_W :
+                                                      edge == GTK_POS_RIGHT ? XFCE_SCREEN_POSITION_E :
+                                                                              XFCE_SCREEN_POSITION_S);
 }
 
 gboolean plugin_host_has_configure(GtkWidget *plugin) {

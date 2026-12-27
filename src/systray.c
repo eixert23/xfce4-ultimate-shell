@@ -1596,6 +1596,16 @@ static void tray_hide_empty_boxes(SystrayWidget *tray) {
     }
 }
 
+/* the arrow points to where the hidden icons open */
+static const gchar *chevron_icon(SystrayWidget *tray) {
+    switch (tray->shell ? shell_panel_edge(tray->shell) : GTK_POS_BOTTOM) {
+    case GTK_POS_TOP:   return tray->shell->mode == LAYOUT_MACOS ? "pan-down-symbolic" : "pan-up-symbolic";
+    case GTK_POS_LEFT:  return "pan-end-symbolic";
+    case GTK_POS_RIGHT: return "pan-start-symbolic";
+    default:            return "pan-up-symbolic";
+    }
+}
+
 static void relayout_tray_containers(SystrayWidget *tray) {
     if (!tray) return;
 
@@ -1609,7 +1619,7 @@ static void relayout_tray_containers(SystrayWidget *tray) {
     {
         UltimateShell *sh = tray->shell;
         GString *sig = g_string_new(NULL);
-        g_string_append_printf(sig, "qs%d%d|", sh ? sh->tray_quick_settings : 0, sh ? sh->tray_qs_bluetooth : 0);
+        g_string_append_printf(sig, "e%d|qs%d%d|", sh ? (gint)shell_panel_edge(sh) : 0, sh ? sh->tray_quick_settings : 0, sh ? sh->tray_qs_bluetooth : 0);
         g_string_append_printf(sig, "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|", icon_px, spacing, show_all,
             sh ? (gint)sh->mode : -1, sh ? sh->tray_enable_network : -1, sh ? sh->tray_enable_audio : -1,
             sh ? sh->tray_enable_battery : -1, sh ? sh->tray_enable_clipboard : -1,
@@ -1681,7 +1691,14 @@ static void relayout_tray_containers(SystrayWidget *tray) {
                 gtk_box_pack_start(GTK_BOX(tray->visible_box), item->button, FALSE, FALSE, 0);
             }
             if (GTK_IS_WIDGET(item->ov_socket)) gtk_widget_set_size_request(item->ov_socket, icon_px, icon_px);
-            if (GTK_IS_WIDGET(item->socket)) gtk_widget_set_size_request(item->socket, icon_px, icon_px);   /* follows Icon Size */
+            if (GTK_IS_WIDGET(item->socket)) {
+                gtk_widget_set_size_request(item->socket, icon_px, icon_px);   /* follows Icon Size */
+                const gboolean vert = shell_panel_vertical(tray->shell);       /* room along the panel, like the others */
+                gtk_widget_set_margin_start(item->socket, vert ? 0 : 5);
+                gtk_widget_set_margin_end(item->socket, vert ? 0 : 5);
+                gtk_widget_set_margin_top(item->socket, vert ? 6 : 0);
+                gtk_widget_set_margin_bottom(item->socket, vert ? 6 : 0);
+            }
             gboolean in_popup = item->is_hidden && !show_all && !disabled_builtin;
             gint col = 0, row = 0;
             if (in_popup) { col = h_idx % 5; row = h_idx / 5; h_idx++; }
@@ -1762,13 +1779,11 @@ static void relayout_tray_containers(SystrayWidget *tray) {
     if (GTK_IS_WIDGET(tray->chevron_btn)) {
         gboolean is_mac = (tray->shell && tray->shell->mode == LAYOUT_MACOS);
         if (GTK_IS_IMAGE(tray->chevron_img)) {
-            gtk_image_set_from_icon_name(GTK_IMAGE(tray->chevron_img),
-                is_mac ? "pan-down-symbolic" : "pan-up-symbolic", GTK_ICON_SIZE_MENU);
+            gtk_image_set_from_icon_name(GTK_IMAGE(tray->chevron_img), chevron_icon(tray), GTK_ICON_SIZE_MENU);
         } else {
             GtkWidget *ch = gtk_bin_get_child(GTK_BIN(tray->chevron_btn));
             if (GTK_IS_IMAGE(ch)) {
-                gtk_image_set_from_icon_name(GTK_IMAGE(ch),
-                    is_mac ? "pan-down-symbolic" : "pan-up-symbolic", GTK_ICON_SIZE_MENU);
+                gtk_image_set_from_icon_name(GTK_IMAGE(ch), chevron_icon(tray), GTK_ICON_SIZE_MENU);
             } else if (GTK_IS_LABEL(ch)) {
                 gtk_label_set_text(GTK_LABEL(ch), is_mac ? "▾" : "▴");
             }
@@ -1917,9 +1932,9 @@ static gboolean on_tray_item_motion(GtkWidget *btn, GdkEventMotion *ev, TrayItem
         gdk_window_get_origin(gtk_widget_get_window(cand->button), &wx, &wy);
         GtkAllocation ca;
         gtk_widget_get_allocation(cand->button, &ca);
-        gint left = wx + ca.x;
-        gint right = left + ca.width;
-        if ((gint)ev->x_root >= left && (gint)ev->x_root <= right) {
+        const gboolean vert = shell_panel_vertical(tray->shell);
+        const gint from = vert ? wy + ca.y : wx + ca.x, at = (gint)(vert ? ev->y_root : ev->x_root);
+        if (at >= from && at <= from + (vert ? ca.height : ca.width)) {
             target_item = cand;
             break;
         }
@@ -6652,7 +6667,7 @@ static void qs_group_sync(SystrayWidget *t) {
     if (!on) return;
     gint icon_px = t->shell ? CLAMP(t->shell->tray_icon_size, 14, 28) : 16;
     gint spacing = t->shell ? CLAMP(t->shell->tray_icon_spacing, 0, 16) : 2;
-    gtk_box_set_spacing(GTK_BOX(t->qs_icons), spacing + 10);   /* = separate buttons: 2 x (4px padding + 1px border) + spacing */
+    gtk_box_set_spacing(GTK_BOX(t->qs_icons), spacing + (shell_panel_vertical(t->shell) ? 12 : 10));   /* = separate buttons: 2 x (4px padding + 1px border) + spacing */
     GList *kids = gtk_container_get_children(GTK_CONTAINER(t->qs_icons));
     for (GList *l = kids; l; l = l->next) {
         TrayItem *it = g_object_get_data(G_OBJECT(l->data), "qs-item");
@@ -6675,6 +6690,7 @@ static void qs_group_create(SystrayWidget *t) {
     gtk_button_set_relief(GTK_BUTTON(t->qs_btn), GTK_RELIEF_NONE);
     gtk_style_context_add_class(gtk_widget_get_style_context(t->qs_btn), "ultimate-module-btn");
     gtk_widget_set_tooltip_text(t->qs_btn, _("Quick Settings"));
+    shell_tip_yields(t->qs_btn);
     t->qs_icons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     TrayItem *order[] = { t->mic_item, t->bt_item, t->net_item, t->vol_item, t->bat_item };   /* like Windows */
     for (guint i = 0; i < G_N_ELEMENTS(order); i++)
@@ -10003,6 +10019,18 @@ static void on_mic_item_clicked(GtkButton *b, SystrayWidget *tray) {
     } else {
         on_open_pavucontrol(NULL, tray);
     }
+}
+
+void systray_orient(UltimateShell *shell) {
+    SystrayWidget *t = g_systray;
+    if (!t) return;
+    const GtkOrientation o = shell_panel_vertical(shell) ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
+    GtkWidget *boxes[] = { t->root_box, t->visible_box, t->xembed_box, t->qs_icons };
+    for (guint i = 0; i < G_N_ELEMENTS(boxes); i++)
+        if (GTK_IS_BOX(boxes[i])) gtk_orientable_set_orientation(GTK_ORIENTABLE(boxes[i]), o);
+    if (GTK_IS_WIDGET(t->xembed_box))
+        gtk_widget_set_halign(t->xembed_box, o == GTK_ORIENTATION_VERTICAL ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+    relayout_tray_containers(t);
 }
 
 GtkWidget *systray_widget_new(UltimateShell *shell) {

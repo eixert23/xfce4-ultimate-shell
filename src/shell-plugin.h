@@ -321,7 +321,7 @@ typedef struct {
     gboolean               ui_panel_shadow;    /* shell-drawn shadow under the panel */
     gboolean               wm_fill_maximized;  /* maximized terminals fill the screen (no character-size steps) */
     gboolean               win_panel_expand[SHELL_ARR_COUNT];   /* panel auto-expands when full */
-    gint                   win_panel_pos;      /* 0 = Bottom (default), 1 = Top */
+    gint                   win_panel_pos;      /* a WIN_PANEL_* */
     gboolean               win_panel_defloat_max[SHELL_ARR_COUNT]; /* dock to edge + 100% length when a window is maximized */
     gboolean               win_panel_max_active;  /* runtime: maximized window on active workspace */
     guint                  win_panel_defloat_idle; /* coalesced idle source for Wnck defloat updates */
@@ -433,6 +433,13 @@ gboolean shell_winck_on_left(UltimateShell *shell);
 gint     shell_anim_ms(gint base_ms);   /* 0 when animations are off */
 void     shell_popup_hide(GtkWidget *win);          /* close with the exit animation */
 void     shell_popup_cancel_close(GtkWidget *win);
+void     shell_tip_yields(GtkWidget *btn);           /* no tip while a popup is open */
+/* The Windows panel's screen edge. On the left and right it runs from top to bottom. */
+enum { WIN_PANEL_BOTTOM = 0, WIN_PANEL_TOP, WIN_PANEL_LEFT, WIN_PANEL_RIGHT };
+GtkPositionType shell_panel_edge(UltimateShell *shell);
+gboolean        shell_panel_vertical(UltimateShell *shell);
+void            shell_label_fit_width(GtkLabel *l, gint room);     /* breaks its text, then makes it smaller */
+gint            shell_panel_text_width(UltimateShell *shell);      /* room for text in an upright panel */
 gboolean shell_popup_is_open(GtkWidget *win);       /* visible and not fading out */
 gboolean shell_place_popup_at_button(GtkWidget *btn, gint pw, gint ph, gboolean centered, gint *x, gint *y);
 void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *ev);
