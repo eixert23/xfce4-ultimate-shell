@@ -444,6 +444,15 @@ typedef enum { SHELL_STYLE_START, SHELL_STYLE_CALENDAR, SHELL_STYLE_QUICK, SHELL
 #define START_AUTO_PT    7
 #define START_AUTO_GAP  (-4)
 GtkWidget *shell_style_menu_item(UltimateShell *shell, ShellStyleKind kind);
+#define ULT_WM_CLASS "Ultimate Shell"        /* the settings window and its questions */
+/* The shell's own icons for the button that opens a menu or the apps, and which one each button starts with */
+#define ULT_ICON            "ultimateshell-start-"
+#define ULT_ICON_APPLE      ULT_ICON "spiral-symbolic"
+#define ULT_ICON_START      ULT_ICON "dock-symbolic"
+#define ULT_ICON_LAUNCHPAD  ULT_ICON "violet"
+#define ULT_ICON_APPGRID    ULT_ICON "grid-dark"
+const gchar *dock_apps_icon_default(UltimateShell *shell);
+GtkWidget *shell_layout_menu_item(UltimateShell *shell);        /* Switch Layout */
 GtkWidget *shell_quick_settings_menu_item(UltimateShell *shell);        /* turns it off, or on again */
 /* for a button without a menu of its own: adds the items to the panel's menu */
 void       shell_style_attach(UltimateShell *shell, GtkWidget *btn, ShellStyleKind kind);

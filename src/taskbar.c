@@ -228,6 +228,9 @@ static void ensure_group_master_pixbuf(AppGroupItem *grp) {
             }
         }
     }
+    if (!grp->pb_master && grp->windows != NULL &&                     /* our own: sharp at every size */
+        g_strcmp0(wnck_window_get_class_group_name(WNCK_WINDOW(grp->windows->data)), ULT_WM_CLASS) == 0)
+        grp->pb_master = gtk_icon_theme_load_icon(theme, "ultimateshell", 96, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
     if (!grp->pb_master && grp->windows != NULL) {
         WnckWindow *first_win = WNCK_WINDOW(grp->windows->data);
         GdkPixbuf *pix = wnck_window_get_icon(first_win);

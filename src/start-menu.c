@@ -5143,52 +5143,6 @@ void start_menu_rebuild_style(UltimateShell *shell) {
     attach_search_extras(ui);
 }
 
-static gboolean on_draw_apple_logo(GtkWidget *widget, cairo_t *cr, gpointer data) {
-    GtkStyleContext *ctx = gtk_widget_get_style_context(widget);
-    GdkRGBA fg;
-    gtk_style_context_get_color(ctx, gtk_widget_get_state_flags(widget), &fg);
-
-    gint w = gtk_widget_get_allocated_width(widget);
-    gint h = gtk_widget_get_allocated_height(widget);
-    gdouble scale = MIN(w, h) / 18.0;
-
-    cairo_save(cr);
-    cairo_translate(cr, w / 2.0, h / 2.0);
-    cairo_scale(cr, scale, scale);
-    gdouble cx = 0.0;
-    gdouble cy = 1.0;
-    cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, fg.alpha);
-
-    /* Classic Apple silhouette: left & right lobes */
-    cairo_arc(cr, cx - 2.6, cy + 0.2, 4.4, 0, 2 * G_PI);
-    cairo_fill(cr);
-    cairo_arc(cr, cx + 2.6, cy + 0.2, 4.4, 0, 2 * G_PI);
-    cairo_fill(cr);
-
-    /* Bottom taper */
-    cairo_arc(cr, cx - 1.8, cy + 3.0, 3.3, 0, 2 * G_PI);
-    cairo_fill(cr);
-    cairo_arc(cr, cx + 1.8, cy + 3.0, 3.3, 0, 2 * G_PI);
-    cairo_fill(cr);
-
-    /* Right bite cutout */
-    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
-    cairo_arc(cr, cx + 6.7, cy - 0.3, 2.3, 0, 2 * G_PI);
-    cairo_fill(cr);
-
-    /* Top leaf */
-    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    cairo_set_source_rgba(cr, fg.red, fg.green, fg.blue, fg.alpha);
-    cairo_translate(cr, cx + 0.8, cy - 5.8);
-    cairo_rotate(cr, -0.55);
-    cairo_scale(cr, 1.8, 0.9);
-    cairo_arc(cr, 0, 0, 1.4, 0, 2 * G_PI);
-    cairo_fill(cr);
-
-    cairo_restore(cr);
-    return FALSE;
-}
-
 static void on_apple_menu_cmd_activate(GtkMenuItem *item, const gchar *cmd) {
     if (cmd && cmd[0] != '\0') {
         spawn_command_with_live_parent(cmd);
@@ -5314,7 +5268,7 @@ static gchar *sysinfo_uptime(void) {
     return g_strdup_printf("%" G_GINT64_FORMAT " h %02" G_GINT64_FORMAT " min", h, m);
 }
 
-/* Logo for the menu button & About window: user's icon, else the distro's, else a generic one */
+/* Logo for the About window: the distro's, else a generic one */
 static const gchar *system_logo_icon_name(void) {
     static gchar *cached = NULL;
     if (cached) return cached;
@@ -5916,23 +5870,14 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
             GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(icon_str, mac_px, mac_px, TRUE, NULL);
             ui->btn_icon_widget = pb ? gtk_image_new_from_pixbuf(pb) : gtk_image_new_from_file(icon_str);
             if (pb) g_object_unref(pb);
-        } else if (icon_str[0] != '\0' && g_ascii_strcasecmp(icon_str, "apple") != 0) {
+        } else {
+            if (icon_str[0] == '\0' || g_ascii_strcasecmp(icon_str, "apple") == 0) icon_str = ULT_ICON_APPLE;     /* "apple": older settings */
             ui->btn_icon_widget = gtk_image_new_from_icon_name(icon_str, GTK_ICON_SIZE_MENU);
             gtk_image_set_pixel_size(GTK_IMAGE(ui->btn_icon_widget), mac_px);
-        } else if (icon_str[0] == '\0') {
-            /* Default: the distro's logo from the icon theme (no Apple logo on a non-Mac) */
-            ui->btn_icon_widget = gtk_image_new_from_icon_name(system_logo_icon_name(), GTK_ICON_SIZE_MENU);
-            gtk_image_set_pixel_size(GTK_IMAGE(ui->btn_icon_widget), mac_px);
-        } else {
-            /* Only when the user explicitly typed "apple": draw the vector logo */
-            ui->btn_icon_widget = gtk_drawing_area_new();
-            gtk_widget_set_size_request(ui->btn_icon_widget, mac_px, mac_px);
-            gtk_widget_set_valign(ui->btn_icon_widget, GTK_ALIGN_CENTER);
-            g_signal_connect(ui->btn_icon_widget, "draw", G_CALLBACK(on_draw_apple_logo), NULL);
         }
         gtk_box_pack_start(GTK_BOX(ui->btn_box), ui->btn_icon_widget, FALSE, FALSE, 2);
         gtk_container_add(GTK_CONTAINER(ui->btn), ui->btn_box);
-        gtk_widget_show_all(ui->btn);
+        gtk_widget_show_all(ui->btn_box);          /* the button itself only shows where the layout has it */
         return;
     }
 
@@ -5942,7 +5887,7 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
     if (show_icon) {
         gint win_px = (shell->start_btn_icon_size > 0) ? CLAMP(shell->start_btn_icon_size, 14, 48) : 24;
         const gchar *icon_str = (shell->start_btn_icon && shell->start_btn_icon[0] != '\0')
-                              ? shell->start_btn_icon : "open-menu-symbolic";
+                              ? shell->start_btn_icon : ULT_ICON_START;
         if (g_file_test(icon_str, G_FILE_TEST_EXISTS)) {
             GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(icon_str, win_px, win_px, TRUE, NULL);
             ui->btn_icon_widget = pb ? gtk_image_new_from_pixbuf(pb) : gtk_image_new_from_file(icon_str);
@@ -5961,7 +5906,7 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
     }
 
     gtk_container_add(GTK_CONTAINER(ui->btn), ui->btn_box);
-    gtk_widget_show_all(ui->btn);
+    gtk_widget_show_all(ui->btn_box);
 }
 
 
@@ -6035,6 +5980,7 @@ void start_menu_popup_quick_menu(GtkWidget *anchor, GdkEventButton *ev) {
     sbm_sep(menu);
     sbm_item(menu, "System _Settings", G_CALLBACK(on_sbm_cmd), "xfce4-settings-manager");
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_style_menu_item(ui->shell, SHELL_STYLE_START));
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), shell_layout_menu_item(ui->shell));
     sbm_item(menu, "_Ultimate Shell Settings", G_CALLBACK(on_sbm_shell_settings), ui);
     sbm_sep(menu);
     sbm_item(menu, "T_erminal", G_CALLBACK(on_sbm_cmd), "exo-open --launch TerminalEmulator");

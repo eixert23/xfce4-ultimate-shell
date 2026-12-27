@@ -18,6 +18,10 @@
 - A *Save* button for the shell theme you are using. You also see right away when it has changes.
 - Right-click the start button, the clock, Quick Settings or the workspace indicator to change
   its style. Quick Settings can be turned off there too: you then get separate tray icons.
+- Switch between the layouts and your saved shells from the right-click menu of the panel and of the
+  start button.
+- Twelve icons of our own for the Start button, the Apple Menu, Launchpad and App Grid. Every button can
+  use any of them, and they look the same with every icon theme.
 - The blur behind the panel and the dock is live: a window you drag under them is blurred too, not
   only the wallpaper.
 - On a see-through panel or dock, the text and tray icons turn black or white when the wallpaper
@@ -54,6 +58,7 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
+- The settings window has our own icon in the taskbar and the dock, not the one of the panel.
 - *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part
   of it.
 - *Application Title* goes away when you remove it from the GNOME top bar. It also works in the
@@ -95,6 +100,7 @@
   Windows 11 themes. If you used one, the shell now has the colours of your GTK theme.
 - After an update your layout stays as it is. Save it as a shell before you switch, or it is
   replaced by the fixed one.
+- If you never picked an icon for the start buttons, they have the new ones now. Your own icons stay.
 - After you switch to the macOS layout, an app that was already open may need to be opened again to
   show its menus in the top bar.
 - Global Menu is not available in the GNOME top bar any more.

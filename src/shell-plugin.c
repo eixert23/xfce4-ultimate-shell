@@ -2937,6 +2937,14 @@ static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *nam
 
 #define ULT_PROP_ROOT "/plugins/ultimateshell"
 static gboolean on_layout_combo_changed_suppressed = FALSE;
+/* Our windows belong to the panel's program, and a taskbar would show them as the panel: they get a name and
+   an icon of their own. Before the window is shown. */
+static void shell_own_window(GtkWidget *win) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gtk_window_set_wmclass(GTK_WINDOW(win), "ultimateshell", ULT_WM_CLASS);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    gtk_window_set_icon_name(GTK_WINDOW(win), "ultimateshell");
+}
 static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar *body, const gchar *ok);
 static void settings_sync_memory_then_restart(UltimateShell *shell);
 static void bar_blur_changed(UltimateShell *shell);
@@ -2973,54 +2981,54 @@ static gboolean layout_confirm(UltimateShell *shell, GtkWidget *any, const gchar
     return go;
 }
 
-static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
-    if (on_layout_combo_changed_suppressed) return;
-    gint active = gtk_combo_box_get_active(combo);
-    if (active >= 3) {
-        gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
-        if (!name) return;
-        gchar *msg = g_strdup_printf(_("Switch to saved shell \"%s\"?"), name);
-        gchar *path = shell_file_for(name);
-        if (layout_ask_to_save(shell, GTK_WIDGET(combo)) && layout_confirm(shell, GTK_WIDGET(combo), msg,
-                _("Your current Ultimate Shell settings will be replaced by this saved shell. The panel restarts to apply them."),
-                shell_file_is_macos(path))) {
-            if (shell_import_from_path(shell, path, TRUE)) {
-                if (shell->channel) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
-                g_free(path); g_free(msg); g_free(name);
-                settings_sync_memory_then_restart(shell);
-                g_settings_frozen = TRUE;
-                return;
-            }
-        }
-        g_free(path); g_free(msg); g_free(name);
-        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
-        return;
-    }
+/* The three fixed layouts, in the order of the list; the saved shells come after them. */
+#define LAYOUT_FIXED 3
+static const gchar *layout_fixed_name(gint i) {
+    static const gchar *const n[LAYOUT_FIXED] = {
+        N_("macOS: menu bar and dock"), N_("Windows: taskbar"), N_("GNOME: top bar and dock") };
+    return _(n[i]);
+}
 
-    if (active < 0) return;
-    const ShellArrangement target = (active == 1) ? SHELL_ARR_WIN : (active == 2) ? SHELL_ARR_GNOME : SHELL_ARR_MAC;
-    if (!shell->channel) return;
-    if (!layout_ask_to_save(shell, GTK_WIDGET(combo))) {
-        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
-        return;
-    }
-    if (active != shell_layout_combo_index(shell)) {     /* not just from a saved shell to the one it was made from */
-        gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
-        gchar *msg = g_strdup_printf(_("Switch to “%s”?"), name ? name : "");
-        const gboolean go = layout_confirm(shell, GTK_WIDGET(combo), msg,
-                                           _("The panel restarts to change the layout. Your apps stay open."),
-                                           target == SHELL_ARR_MAC);
-        g_free(msg); g_free(name);
-        if (!go) {
-            shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
-            return;
+/* Asks, switches and restarts the panel. saved: the name of a saved shell, or NULL for the fixed layout.
+   FALSE: everything stays as it is. */
+static gboolean layout_switch(UltimateShell *shell, GtkWidget *any, gint fixed, const gchar *saved) {
+    if (!shell->channel || g_settings_frozen || !layout_ask_to_save(shell, any)) return FALSE;
+    gboolean go;
+    if (saved) {
+        gchar *msg = g_strdup_printf(_("Switch to saved shell \"%s\"?"), saved);
+        gchar *path = shell_file_for(saved);
+        go = layout_confirm(shell, any, msg,
+                _("Your current Ultimate Shell settings will be replaced by this saved shell. The panel restarts to apply them."),
+                shell_file_is_macos(path))
+             && shell_import_from_path(shell, path, TRUE);
+        if (go) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", saved);
+        g_free(path); g_free(msg);
+    } else {
+        const ShellArrangement target = (fixed == 1) ? SHELL_ARR_WIN : (fixed == 2) ? SHELL_ARR_GNOME : SHELL_ARR_MAC;
+        gchar *msg = g_strdup_printf(_("Switch to “%s”?"), layout_fixed_name(fixed));
+        go = layout_confirm(shell, any, msg, _("The panel restarts to change the layout. Your apps stay open."),
+                            target == SHELL_ARR_MAC);
+        g_free(msg);
+        if (go) {
+            layout_reset_owned(shell, FALSE);
+            layout_builtin_write(shell, target, NULL);
+            layout_base_forget(shell);
         }
     }
-    layout_reset_owned(shell, FALSE);
-    layout_builtin_write(shell, target, NULL);
-    layout_base_forget(shell);
+    if (!go) return FALSE;
     settings_sync_memory_then_restart(shell);
     g_settings_frozen = TRUE;
+    return TRUE;
+}
+
+static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
+    if (on_layout_combo_changed_suppressed) return;
+    const gint active = gtk_combo_box_get_active(combo);
+    if (active < 0) return;
+    gchar *saved = active >= LAYOUT_FIXED ? gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo)) : NULL;
+    if (!layout_switch(shell, GTK_WIDGET(combo), active, saved))
+        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
+    g_free(saved);
 }
 
 /* one line under the style list: what the short name means */
@@ -3287,6 +3295,7 @@ typedef struct {
     const gchar   *fallback_icon;
     const gchar   *dialog_title;
     IconApplyFunc  apply_cb;
+    GtkWidget *own;                 /* the shell's own icons */
 } IconPickerRowData;
 
 static void refresh_icon_picker_preview(IconPickerRowData *d, const gchar *val) {
@@ -3306,9 +3315,56 @@ static void refresh_icon_picker_preview(IconPickerRowData *d, const gchar *val) 
     gtk_image_set_pixel_size(GTK_IMAGE(d->preview_img), 20);
 }
 
+/* The shell's own icons in a line under the picker; the one in use is marked. */
+static const gchar *const OWN_ICONS[] = {
+    ULT_ICON "shell-symbolic", ULT_ICON "spiral-symbolic", ULT_ICON "window-symbolic",
+    ULT_ICON "dock-symbolic", ULT_ICON "tiles-symbolic", ULT_ICON "u-symbolic",
+    ULT_ICON "violet", ULT_ICON "dark", ULT_ICON "sea",
+    ULT_ICON "grid-dark", ULT_ICON "grid-light", ULT_ICON "grid-colour" };
+static void own_icons_mark(IconPickerRowData *d) {
+    if (!d->own) return;
+    const gchar *txt = gtk_entry_get_text(GTK_ENTRY(d->entry)), *now = txt[0] ? txt : d->fallback_icon;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(d->own));
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *b = gtk_bin_get_child(GTK_BIN(l->data));
+        GtkStyleContext *c = gtk_widget_get_style_context(b);
+        if (g_strcmp0(g_object_get_data(G_OBJECT(b), "icon"), now) == 0) gtk_style_context_add_class(c, "own-icon-now");
+        else gtk_style_context_remove_class(c, "own-icon-now");
+    }
+    g_list_free(kids);
+}
+static void on_own_icon(GtkButton *b, IconPickerRowData *d) {
+    gtk_entry_set_text(GTK_ENTRY(d->entry), g_object_get_data(G_OBJECT(b), "icon"));
+}
+static void icon_picker_own_icons(GtkWidget *card) {     /* for the picker that was added last */
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(card));
+    IconPickerRowData *d = g_object_get_data(G_OBJECT(g_list_last(rows)->data), "picker-data");
+    g_list_free(rows);
+    d->own = gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(d->own), GTK_SELECTION_NONE);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(d->own), G_N_ELEMENTS(OWN_ICONS));
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(d->own), TRUE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(d->own), "own-icons");
+    for (guint i = 0; i < G_N_ELEMENTS(OWN_ICONS); i++) {
+        GtkWidget *img = gtk_image_new_from_icon_name(OWN_ICONS[i], GTK_ICON_SIZE_BUTTON), *b = gtk_button_new();
+        gtk_image_set_pixel_size(GTK_IMAGE(img), 22);
+        gtk_container_add(GTK_CONTAINER(b), img);
+        gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
+        gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "own-icon");
+        g_object_set_data(G_OBJECT(b), "icon", (gpointer)OWN_ICONS[i]);
+        g_signal_connect(b, "clicked", G_CALLBACK(on_own_icon), d);
+        gtk_container_add(GTK_CONTAINER(d->own), b);
+        gtk_widget_set_can_focus(gtk_widget_get_parent(b), FALSE);
+    }
+    gtk_box_pack_start(GTK_BOX(card), d->own, FALSE, FALSE, 0);
+    own_icons_mark(d);
+}
+
 static void on_icon_picker_entry_changed(GtkEditable *ed, IconPickerRowData *d) {
     const gchar *txt = gtk_entry_get_text(GTK_ENTRY(ed));
     refresh_icon_picker_preview(d, txt);
+    own_icons_mark(d);
     if (d->apply_cb) d->apply_cb(d->shell, txt);
 }
 
@@ -3715,6 +3771,7 @@ static gboolean settings_confirm(GtkWidget *any, const gchar *title, const gchar
     GtkWidget *top = gtk_widget_get_toplevel(any);
     GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
                                           GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", title);
+    shell_own_window(d);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", body);
     gtk_dialog_add_buttons(GTK_DIALOG(d), _("_Cancel"), GTK_RESPONSE_CANCEL, ok, GTK_RESPONSE_ACCEPT, NULL);
     gint r = gtk_dialog_run(GTK_DIALOG(d));
@@ -3856,10 +3913,11 @@ static void on_start_reset_menu_clicked(GtkButton *btn, UltimateShell *shell) {
 static void start_cards_picker(GtkWidget *card, const gchar *label, const gchar *icon, const gchar *cur,
                                IconApplyFunc apply, UltimateShell *shell) {
     GList *before = gtk_container_get_children(GTK_CONTAINER(card));
-    GtkStyleContext *c = gtk_widget_get_style_context(create_icon_picker_row(card, label, icon, cur, icon, apply, shell));
+    GtkStyleContext *c = gtk_widget_get_style_context(create_icon_picker_row(card, label, _("Default"), cur, icon, apply, shell));
     gtk_style_context_add_class(c, "sc-row");
     if (!before) gtk_style_context_add_class(c, "sc-first");
     g_list_free(before);
+    icon_picker_own_icons(card);
 }
 
 static gchar *fmt_auto(gint v, gint low, const gchar *unit) {
@@ -4023,11 +4081,11 @@ static void start_cards_fill(UltimateShell *shell) {
         if (shell->start_btn_mode != START_BTN_MODE_LABEL_ONLY) {
             if (shell->start_btn_icon_size <= 0) shell->start_btn_icon_size = 24;
             sc_slider(c, _("Icon size"), NULL, 14, 48, 1, "px", &shell->start_btn_icon_size, after_start_btn, shell);
-            start_cards_picker(c, _("Icon"), "open-menu-symbolic", shell->start_btn_icon, apply_win_start_icon_cb, shell);
+            start_cards_picker(c, _("Icon"), ULT_ICON_START, shell->start_btn_icon, apply_win_start_icon_cb, shell);
         }
     } else if (shell->dock_show_launchpad) {
         c = sc_card(page, _("Dock button"));
-        start_cards_picker(c, _("Icon"), "applications-other", shell->dock_launchpad_icon, apply_dock_launchpad_icon_cb, shell);
+        start_cards_picker(c, _("Icon"), dock_apps_icon_default(shell), shell->dock_launchpad_icon, apply_dock_launchpad_icon_cb, shell);
     }
 
     settings_make_shrinkable(page);
@@ -4222,9 +4280,7 @@ static GList *shell_list_saved_names(void) {
 static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell) {
     on_layout_combo_changed_suppressed = TRUE;
     gtk_combo_box_text_remove_all(combo);
-    gtk_combo_box_text_append_text(combo, _("macOS: menu bar and dock"));
-    gtk_combo_box_text_append_text(combo, _("Windows: taskbar"));
-    gtk_combo_box_text_append_text(combo, _("GNOME: top bar and dock"));
+    for (gint i = 0; i < LAYOUT_FIXED; i++) gtk_combo_box_text_append_text(combo, layout_fixed_name(i));
 
     gchar *active_saved = (shell && shell->channel)
         ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "")
@@ -4233,7 +4289,7 @@ static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *she
 
     GList *names = shell_list_saved_names();
     gboolean has_saved = (names != NULL);
-    gint idx = 3;
+    gint idx = LAYOUT_FIXED;
     for (GList *l = names; l; l = l->next, idx++) {
         const gchar *nm = (const gchar *)l->data;
         gtk_combo_box_text_append_text(combo, nm);
@@ -4314,6 +4370,7 @@ static gboolean shell_save_as(UltimateShell *shell, GtkWidget *any) {
     GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Save as Shell"),
         GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
         _("_Cancel"), GTK_RESPONSE_CANCEL, _("_Save"), GTK_RESPONSE_OK, NULL);
+    shell_own_window(dlg);
     GtkWidget *entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("Shell name"));
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
@@ -4340,6 +4397,7 @@ static gboolean layout_ask_to_save(UltimateShell *shell, GtkWidget *any) {
     GtkWidget *top = gtk_widget_get_toplevel(any);
     GtkWidget *d = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
                                           GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "%s", _("Save your changes?"));
+    shell_own_window(d);
     if (own)
         gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
             _("You changed the shell “%s”. If you don’t save it, your changes will be lost."), cur);
@@ -8182,9 +8240,10 @@ static void fill_apple(GtkWidget *page, UltimateShell *shell) {
     if (shell->mac_apple_icon_size <= 0) shell->mac_apple_icon_size = 18;
     sc_slider(c, _("Icon size"), NULL, 12, 36, 1, "px", &shell->mac_apple_icon_size, after_start_btn, shell);
     GtkStyleContext *sc = gtk_widget_get_style_context(
-        create_icon_picker_row(c, _("Icon"), _("Your system's logo"), shell->mac_apple_icon, "distributor-logo",
+        create_icon_picker_row(c, _("Icon"), _("Default"), shell->mac_apple_icon, ULT_ICON_APPLE,
                                apply_mac_apple_icon_cb, shell));
     gtk_style_context_add_class(sc, "sc-row");
+    icon_picker_own_icons(c);
 }
 
 static gboolean g_pick_titlebar;
@@ -8460,6 +8519,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
         _("_Close"), GTK_RESPONSE_OK,
         NULL
     );
+    shell_own_window(dlg);
     gtk_window_set_type_hint(GTK_WINDOW(dlg), GDK_WINDOW_TYPE_HINT_NORMAL);
     gtk_window_set_keep_above(GTK_WINDOW(dlg), FALSE);
     gtk_style_context_add_class(gtk_widget_get_style_context(dlg), "ultimate-settings-win");
@@ -8780,6 +8840,58 @@ GtkWidget *shell_style_menu_item(UltimateShell *shell, ShellStyleKind kind) {
     return mi;
 }
 
+/* ---- Switch Layout, in the menu of the panel and of the start button ---- */
+typedef struct { UltimateShell *shell; gint fixed; gchar *saved; } LayoutPick;
+static void layout_pick_free(gpointer d) { LayoutPick *p = d; g_free(p->saved); g_free(p); }
+static gboolean layout_pick_idle(gpointer d) {
+    LayoutPick *p = d;
+    /* the questions belong to the settings window when it is open, else to nothing */
+    GtkWidget *any = g_ssui && GTK_IS_WIDGET(g_ssui->targets) ? g_ssui->targets : gtk_label_new(NULL);
+    g_object_ref_sink(any);
+    layout_switch(p->shell, any, p->fixed, p->saved);
+    g_object_unref(any);
+    return G_SOURCE_REMOVE;
+}
+static void on_layout_picked(GtkCheckMenuItem *mi, UltimateShell *shell) {
+    if (!gtk_check_menu_item_get_active(mi)) return;     /* the one that was on */
+    LayoutPick *p = g_new0(LayoutPick, 1);
+    p->shell = shell;
+    p->fixed = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mi), "layout-fixed"));
+    p->saved = g_strdup(g_object_get_data(G_OBJECT(mi), "layout-saved"));
+    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, layout_pick_idle, p, layout_pick_free);
+}
+static GtkWidget *layout_submenu(UltimateShell *shell) {
+    GtkWidget *m = gtk_menu_new(), *now = NULL;
+    gtk_style_context_add_class(gtk_widget_get_style_context(m), "ultimate-themed-menu");
+    gchar *cur = shell->channel ? xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "") : g_strdup("");
+    GList *names = shell_list_saved_names();
+    GSList *group = NULL;
+    gint i = 0;
+    for (GList *l = names; i < LAYOUT_FIXED || l; i++) {
+        const gchar *saved = i < LAYOUT_FIXED ? NULL : l->data;
+        if (i == LAYOUT_FIXED) gtk_menu_shell_append(GTK_MENU_SHELL(m), gtk_separator_menu_item_new());
+        GtkWidget *mi = gtk_radio_menu_item_new_with_label(group, saved ? saved : layout_fixed_name(i));
+        group = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(mi));
+        if (saved) g_object_set_data_full(G_OBJECT(mi), "layout-saved", g_strdup(saved), g_free);
+        else       g_object_set_data(G_OBJECT(mi), "layout-fixed", GINT_TO_POINTER(i));
+        if (saved ? g_strcmp0(saved, cur) == 0 : i == shell_layout_combo_index(shell)) now = mi;
+        gtk_menu_shell_append(GTK_MENU_SHELL(m), mi);
+        if (saved) l = l->next;
+    }
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(now), TRUE);
+    for (GSList *l = group; l; l = l->next) g_signal_connect(l->data, "toggled", G_CALLBACK(on_layout_picked), shell);
+    g_list_free_full(names, g_free);
+    g_free(cur);
+    gtk_widget_show_all(m);
+    return m;
+}
+GtkWidget *shell_layout_menu_item(UltimateShell *shell) {
+    GtkWidget *mi = gtk_menu_item_new_with_label(_("Switch Layout"));
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(mi), layout_submenu(shell));
+    gtk_widget_show(mi);
+    return mi;
+}
+
 static gboolean quick_settings_toggle_idle(gpointer p) {
     UltimateShell *shell = p;
     shell->tray_quick_settings = !shell->tray_quick_settings;
@@ -8798,7 +8910,7 @@ GtkWidget *shell_quick_settings_menu_item(UltimateShell *shell) {
 }
 
 /* The clock and Quick Settings use the panel's menu. Its extra items show only on them. */
-static GtkWidget *g_menu_calendar = NULL, *g_menu_quick = NULL, *g_menu_quick_off = NULL;
+static GtkWidget *g_menu_calendar = NULL, *g_menu_quick = NULL, *g_menu_quick_off = NULL, *g_menu_layout = NULL;
 static gboolean g_menu_for_button = FALSE;
 static gboolean on_style_button_press(GtkWidget *btn, GdkEventButton *ev, gpointer d) {
     if (ev->type != GDK_BUTTON_PRESS || ev->button != 3 || !g_anim_shell) return FALSE;
@@ -8828,7 +8940,9 @@ void shell_style_attach(UltimateShell *shell, GtkWidget *btn, ShellStyleKind kin
     g_signal_connect(btn, "button-press-event", G_CALLBACK(on_style_button_press), GINT_TO_POINTER(kind));
 }
 static gboolean on_plugin_button_press(GtkWidget *w, GdkEventButton *ev, gpointer d) {
-    (void)w; (void)ev; (void)d;
+    (void)w;
+    if (ev->type == GDK_BUTTON_PRESS && ev->button == 3)    /* the saved shells may have changed */
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(g_menu_layout), layout_submenu(d));
     if (!g_menu_for_button) {                            /* pressed somewhere else on the panel */
         gtk_widget_hide(g_menu_calendar); gtk_widget_hide(g_menu_quick); gtk_widget_hide(g_menu_quick_off);
     }
@@ -8842,7 +8956,9 @@ static void plugin_menu_add_styles(XfcePanelPlugin *plugin, UltimateShell *shell
     g_signal_connect(g_menu_quick_off, "activate", G_CALLBACK(on_quick_settings_toggle), shell);
     GtkWidget *all[] = { g_menu_calendar, g_menu_quick, g_menu_quick_off };
     for (guint i = 0; i < G_N_ELEMENTS(all); i++) xfce_panel_plugin_menu_insert_item(plugin, GTK_MENU_ITEM(all[i]));
-    g_signal_connect(plugin, "button-press-event", G_CALLBACK(on_plugin_button_press), NULL);
+    g_menu_layout = shell_layout_menu_item(shell);
+    xfce_panel_plugin_menu_insert_item(plugin, GTK_MENU_ITEM(g_menu_layout));
+    g_signal_connect(plugin, "button-press-event", G_CALLBACK(on_plugin_button_press), shell);
 }
 
 /* ---- Menus that change while they are open ---- */
@@ -8931,6 +9047,7 @@ static void menus_watch(void) {
 static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     menus_watch();
     i18n_init();
+    gtk_icon_theme_add_resource_path(gtk_icon_theme_get_default(), "/io/github/eixert23/ultimateshell/icons");
     UltimateShell *shell = g_new0(UltimateShell, 1);
     shell->plugin = plugin;
     g_menu_shell = shell;

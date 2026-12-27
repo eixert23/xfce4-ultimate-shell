@@ -37,6 +37,9 @@ static void sc_ensure_css(void) {
         ".sc-card box, .sc-card list, .sc-card list row, .sc-card flowboxchild, .sc-card .sc-row { background-color: transparent; background-image: none; }"
         ".sc-row { padding: 7px 12px; min-height: 30px; border-top: 1px solid alpha(@theme_fg_color, 0.09); }"
         ".sc-row.sc-first { border-top-color: transparent; }"
+        ".own-icons { padding: 0 8px 8px 8px; } .own-icons flowboxchild { padding: 0; min-width: 0; min-height: 0; }"
+        ".own-icon { padding: 4px; min-width: 0; min-height: 0; border-radius: 7px; }"
+        ".own-icon.own-icon-now { background-image: none; background-color: alpha(@theme_selected_bg_color, 0.28); box-shadow: inset 0 0 0 2px @theme_selected_bg_color; }"
         ".sc-card scale { padding: 0 11px; }"                   /* the row gives the room above and below */
         ".sc-card flowboxchild { padding: 0; }"
         ".sc-title { font-weight: bold; }"

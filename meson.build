@@ -67,6 +67,10 @@ sources = [
   'src/app-title.c'
 ]
 
+# the icons of the start buttons are inside the plugin
+sources += import('gnome').compile_resources('ultimate-icons', 'icons/icons.gresource.xml',
+  source_dir: 'icons', c_name: 'ultimate_icons')
+
 shared_module('ultimateshell',
   sources,
   dependencies: [gtk_dep, glib_dep, gio_unix_dep,

@@ -30,6 +30,7 @@ static gdouble g_dock_cursor_x = 0.0;
 static gdouble g_dock_cursor_y = 0.0;
 
 static GtkWidget *g_dock_launchpad_btn = NULL;
+static void update_dock_special_icon_masters(UltimateShell *shell, gint base_px);
 static GtkWidget *g_dock_launchpad_img = NULL;
 GtkWidget *dock_window_launchpad_btn(void) { return g_dock_launchpad_btn; }
 static GtkWidget *g_dock_trash_img = NULL;
@@ -391,6 +392,21 @@ static cairo_surface_t *icon_surface(GdkPixbuf *pb) {
     return s;
 }
 
+/* The text colour also follows the wallpaper, so it can change when nothing else does. */
+static GdkRGBA g_launchpad_tint;
+static gboolean launchpad_retint_idle(gpointer d) {
+    UltimateShell *shell = d;
+    if (!GTK_IS_WIDGET(shell->dock_inner_box)) return G_SOURCE_REMOVE;
+    update_dock_special_icon_masters(shell, shell_dock_icon_px(shell));
+    gtk_widget_queue_draw(shell->dock_inner_box);
+    return G_SOURCE_REMOVE;
+}
+static void dock_launchpad_retint(UltimateShell *shell, const GdkRGBA *text) {
+    const gchar *key = GTK_IS_IMAGE(g_dock_launchpad_img) ? g_object_get_data(G_OBJECT(g_dock_launchpad_img), "loaded-icon-key") : NULL;
+    if (key && g_str_has_suffix(key, "-symbolic") && !gdk_rgba_equal(text, &g_launchpad_tint))
+        g_idle_add(launchpad_retint_idle, shell);
+}
+
 static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateShell *shell) {
     if (!shell) return FALSE;
 
@@ -619,6 +635,7 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
         label_fg = pl.fg;
         bg_col = pl.bg; fg_col = ink_dock()->see_through ? ink_dock()->text : pl.fg; ac_col = pl.accent; bd_col = pl.border;
         alpha *= pl.bg.alpha;               /* a transparent palette background stays transparent */
+        dock_launchpad_retint(shell, &fg_col);
     }
 
     /* The shadow lives in its own popup window, which always stacks above the dock: an icon
@@ -928,18 +945,41 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     return FALSE;
 }
 
+const gchar *dock_apps_icon_default(UltimateShell *shell) {
+    return shell && shell->dock_style == 1 ? ULT_ICON_APPGRID : ULT_ICON_LAUNCHPAD;
+}
+/* A one-colour icon has the text colour of the dock. Not the one of its widget: that is the pale colour of
+   a window in the background. */
+static GdkRGBA dock_text_color(UltimateShell *shell) {
+    if (ink_dock()->see_through) return ink_dock()->text;
+    ShellPalette pl;
+    shell_palette_get(shell, &pl);
+    return pl.fg;
+}
+static GdkPixbuf *dock_tinted_icon(UltimateShell *shell, const gchar *name) {
+    GtkIconInfo *info = gtk_icon_theme_lookup_icon(gtk_icon_theme_get_default(), name, 96, GTK_ICON_LOOKUP_FORCE_SIZE);
+    if (!info) return NULL;
+    g_launchpad_tint = dock_text_color(shell);
+    GdkPixbuf *pb = gtk_icon_info_load_symbolic(info, &g_launchpad_tint, NULL, NULL, NULL, NULL, NULL);
+    g_object_unref(info);
+    return pb;
+}
+
 static void update_dock_special_icon_masters(UltimateShell *shell, gint base_px) {
     GtkIconTheme *theme = gtk_icon_theme_get_default();
     if (GTK_IS_IMAGE(g_dock_launchpad_img)) {
         const gchar *custom_lp = (shell && shell->dock_launchpad_icon && shell->dock_launchpad_icon[0] != '\0')
-                               ? shell->dock_launchpad_icon : "applications-other";
+                               ? shell->dock_launchpad_icon : dock_apps_icon_default(shell);
         const gchar *loaded_lp = g_object_get_data(G_OBJECT(g_dock_launchpad_img), "loaded-icon-key");
         GdkPixbuf *m1 = g_object_get_data(G_OBJECT(g_dock_launchpad_img), "pb-master");
-        if (!m1 || g_strcmp0(loaded_lp, custom_lp) != 0) {
+        const GdkRGBA text = dock_text_color(shell);
+        if (!m1 || g_strcmp0(loaded_lp, custom_lp) != 0 ||
+            (g_str_has_suffix(custom_lp, "-symbolic") && !gdk_rgba_equal(&text, &g_launchpad_tint))) {
             m1 = NULL;
             if (g_file_test(custom_lp, G_FILE_TEST_EXISTS)) {
                 m1 = gdk_pixbuf_new_from_file_at_scale(custom_lp, 96, 96, TRUE, NULL);
             }
+            if (!m1 && g_str_has_suffix(custom_lp, "-symbolic")) m1 = dock_tinted_icon(shell, custom_lp);
             if (!m1) {
                 m1 = gtk_icon_theme_load_icon(theme, custom_lp, 96, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
             }
