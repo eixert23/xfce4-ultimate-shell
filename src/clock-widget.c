@@ -466,18 +466,16 @@ static void on_dnd_switch(GObject *sw, GParamSpec *ps, ClockWidget *cw) {
 }
 
 /* The selection pill and today's mark follow the shell's accent, the same colour
-   the panel uses, so the flyout matches it in every colour mode. Reloaded on every
-   style rebuild because the accent can change under us. */
+   the panel uses, so the flyout matches it in light and dark mode. */
 static void cal_update_accent_css(UltimateShell *shell) {
     static GtkCssProvider *ap = NULL;
-    if (!ap) {
-        ap = gtk_css_provider_new();
-        /* above the shell's own sheet (PRIORITY_USER), which paints every calendar
-           inside .ultimate-popup-win transparent with the plain foreground colour --
-           provider priority beats specificity, so a lower one never reaches the day. */
-        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(ap),
-                                                  GTK_STYLE_PROVIDER_PRIORITY_USER + 120);
-    }
+    if (ap) return;                       /* the theme's own colour names: they follow it by themselves */
+    ap = gtk_css_provider_new();
+    /* above the shell's own sheet (PRIORITY_USER), which paints every calendar
+       inside .ultimate-popup-win transparent with the plain foreground colour --
+       provider priority beats specificity, so a lower one never reaches the day. */
+    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(ap),
+                                              GTK_STYLE_PROVIDER_PRIORITY_USER + 120);
     const gchar *use_ac = "@theme_selected_bg_color", *use_afg = "@theme_selected_fg_color";
 
     /* Today only. GtkCalendar renders a day marked with gtk_calendar_mark_day() in

@@ -52,6 +52,8 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
+- Switching between dark and light mode changes the panel and the settings window faster, and
+  without a flash of mixed colours.
 - The calendar is no longer too tall after you change to a smaller style.
 - Tray icons in the Ubuntu dock no longer get the black shadow of the app icons.
 - Submenus in the global menu always have the shell's look and blur. In some apps, such as

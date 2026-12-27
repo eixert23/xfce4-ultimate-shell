@@ -106,6 +106,13 @@ void shell_palette_get(UltimateShell *shell, ShellPalette *out) {
     if (shell && shell->ui_border_color && shell->ui_border_color[0]) gdk_rgba_parse(&out->border, shell->ui_border_color);
 }
 
+/* Loading a sheet makes GTK style every widget again, so only when it has changed. */
+static void css_load(GtkCssProvider *prov, const gchar *text) {
+    if (g_strcmp0(g_object_get_data(G_OBJECT(prov), "css-text"), text) == 0) return;
+    g_object_set_data_full(G_OBJECT(prov), "css-text", g_strdup(text), g_free);
+    gtk_css_provider_load_from_data(prov, text, -1, NULL);
+}
+
 void shell_apply_theme(UltimateShell *shell) {
     if (!shell->dynamic_css) {
         shell->dynamic_css = gtk_css_provider_new();
@@ -249,7 +256,7 @@ void shell_apply_theme(UltimateShell *shell) {
             " .qs-gcard, .qs-gpill:not(.qs-on):not(:hover), .qs-ghead button:not(:hover) {"
             "  background-color: alpha(@theme_bg_color, %s);"
             "}", card_as);
-        gtk_css_provider_load_from_data(card_css, ccss, -1, NULL);
+        css_load(card_css, ccss);
         g_free(ccss);
     }
 
@@ -316,7 +323,7 @@ void shell_apply_theme(UltimateShell *shell) {
         ((shell->start_style_cat_weight[CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1)] >= 500) ? 600 : 400)
     );
     gchar *full_css = g_strconcat(css, dock_extra_css, NULL);
-    gtk_css_provider_load_from_data(shell->dynamic_css, full_css, -1, NULL);
+    css_load(shell->dynamic_css, full_css);
     g_free(full_css);
     g_free(dock_extra_css);
     g_free(dock_item_pad);
@@ -333,8 +340,6 @@ void shell_apply_theme(UltimateShell *shell) {
             xfconf_channel_set_bool(shell->channel, "/panels/dark-mode", FALSE);
     }
     clock_widget_update_accent(shell);
-    GdkScreen *scr = gdk_screen_get_default();
-    if (scr) gtk_style_context_reset_widgets(scr);
     if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
     if (shell->dock_window) gtk_widget_queue_draw(shell->dock_window);
 }
@@ -4628,7 +4633,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         " menu.ultimate-themed-menu menuitem:not(:hover) arrow { color: @theme_fg_color; border-color: alpha(@theme_fg_color, 0.7); }"
         "menu.ultimate-themed-menu menuitem:disabled, menu.ultimate-themed-menu menuitem:disabled label { color: alpha(@theme_fg_color, 0.55); }");
 
-    gtk_css_provider_load_from_data(prov, css->str, -1, NULL);
+    css_load(prov, css->str);
     g_string_free(css, TRUE);
 }
 
@@ -7739,6 +7744,18 @@ static void settings_add_page(GtkStack *stack, GtkWidget *content, const gchar *
     gtk_stack_add_titled(stack, wrapped, id, title);
 }
 
+/* GTK styles every visible widget, also on pages that are not in view, and a theme change would come
+   late with all of them. So the pages behind are hidden inside. */
+static void settings_pages_rest(GtkWidget *stack) {
+    GtkWidget *shown = gtk_stack_get_visible_child(GTK_STACK(stack));
+    GList *pages = gtk_container_get_children(GTK_CONTAINER(stack));
+    for (GList *l = pages; l; l = l->next) {
+        GtkWidget *in = GTK_IS_SCROLLED_WINDOW(l->data) ? gtk_bin_get_child(GTK_BIN(l->data)) : NULL;
+        if (in) gtk_widget_set_visible(in, l->data == shown);
+    }
+    g_list_free(pages);
+}
+
 static void settings_ensure_css(void) {
     static gboolean done = FALSE;
     if (done) return;
@@ -8591,6 +8608,8 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
     settings_make_shrinkable(stack);                  /* the window can now be made narrow */
     gtk_widget_show_all(dlg);
+    settings_pages_rest(stack);
+    g_signal_connect(stack, "notify::visible-child", G_CALLBACK(settings_pages_rest), NULL);
     g_timeout_add(250, settings_shrink_later, stack);   /* again for rows that pages add after opening */
     look_snapshot_reset(shell);                       /* the look as the window opened */
     g_signal_connect(dlg, "response", G_CALLBACK(on_settings_closing), shell);   /* runs first */
@@ -8599,18 +8618,51 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
 
 static void on_xsettings_theme_changed(XfconfChannel *channel, const gchar *property, const GValue *value, UltimateShell *shell) {
 if (!shell) return;
-if (g_strcmp0(property, "/Net/ThemeName") == 0 || g_strcmp0(property, "/Net/IconThemeName") == 0) {
+/* a new GTK theme is not loaded yet at this point: on_gtk_theme_name_changed() */
+if (g_strcmp0(property, "/Net/IconThemeName") == 0) {
     shell_apply_theme(shell);
     if (shell->dock_window) dock_window_apply_settings(shell);
     if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
 }
 }
 
+/* The theme fades its buttons but not what is behind them: for a moment the old ones would stand on
+   the new background. So nothing fades while the theme changes. */
+static guint g_still_timer = 0;
+static void windows_still(gboolean still) {
+    GList *tops = gtk_window_list_toplevels();
+    for (GList *l = tops; l; l = l->next) {
+        GtkStyleContext *sc = gtk_widget_get_style_context(l->data);
+        if (!still) gtk_style_context_remove_class(sc, "ult-still");
+        else if (gtk_widget_get_mapped(l->data)) gtk_style_context_add_class(sc, "ult-still");
+    }
+    g_list_free(tops);
+}
+static gboolean on_still_over(gpointer d) {
+    (void)d;
+    g_still_timer = 0;
+    windows_still(FALSE);
+    return G_SOURCE_REMOVE;
+}
+static void theme_change_still(void) {
+    static GtkCssProvider *prov = NULL;
+    if (!prov) {
+        prov = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(prov, ".ult-still, .ult-still * { transition: none; }", -1, NULL);
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(prov),
+                                                  GTK_STYLE_PROVIDER_PRIORITY_USER + 950);
+    }
+    windows_still(TRUE);
+    if (g_still_timer) g_source_remove(g_still_timer);
+    g_still_timer = g_timeout_add(600, on_still_over, NULL);
+}
+
 static void on_gtk_theme_name_changed(GObject *settings, GParamSpec *ps, UltimateShell *shell) {
     (void)settings; (void)ps;
     if (!shell) return;
-    shell_apply_theme(shell);
-    if (shell->dock_window) dock_window_apply_settings(shell);
+    theme_change_still();
+    if (shell->dock_window) dock_window_apply_settings(shell);      /* applies the theme too */
+    else shell_apply_theme(shell);
     if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
 }
 
