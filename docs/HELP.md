@@ -131,7 +131,7 @@ Everything below can be undone.
 | Adds `appmenu-gtk-module` and `ultimate-accels-gtk-module` to XSETTINGS **Gtk/Modules** (macOS layout) | Global menu and its shortcuts for GTK apps | Switch to the Windows layout or remove the plugin from the panel (both take them out), or edit with `xfconf-query -c xsettings -p /Gtk/Modules` |
 | Installs `libultimate-accels-gtk-module.so` into the GTK 3 modules folder | Publishes menu shortcuts for the global menu | Removed by `ninja uninstall` |
 | Writes `widget.gtk.global-menu.enabled` to Firefox's `user.js` (macOS layout) | Firefox's own global-menu support | Switch to the Windows layout, or delete that line from `user.js` in your Firefox profile |
-| Sets xfwm4 `/general/button_layout` and XSETTINGS `/Gtk/DecorationLayout` | Window title-bar buttons on the same side as the top-bar buttons | Windowck Buttons ▸ turn off *Same side in every window* — your original values are restored |
+| Sets xfwm4 `/general/button_layout` and XSETTINGS `/Gtk/DecorationLayout` | Window title-bar buttons in the style chosen for the panel's window buttons | Windowck Buttons ▸ turn off *Same side in every window* — your original values are restored |
 | Sets the GTK, icon and title bar themes (when you use *Dark mode*, pick one in System look, open a saved shell or apply a shell theme) | Your apps and the shell match | Choose others in Appearance and Window Manager |
 | Can switch xfwm4 `/general/use_compositing` | *Compositing* switch in General ▸ Effects | Same switch, or Window Manager Tweaks ▸ Compositor |
 | Restarts IBus once with `XDG_CURRENT_DESKTOP=KDE` | Makes the IBus icon a modern tray icon that can go into the overflow menu | System Tray ▸ turn off *Modern icon for IBus* |

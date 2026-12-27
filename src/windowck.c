@@ -800,33 +800,21 @@ static GtkWidget *create_win_control_btn(WindowckWidget *wck, const gchar *role_
     return btn;
 }
 
-void windowck_set_left_order(GtkWidget *wck_root, gboolean left_order_chm) {
-    if (!GTK_IS_WIDGET(wck_root)) return;
-    WindowckWidget *wck = g_object_get_data(G_OBJECT(wck_root), "wck-struct");
-    if (!wck || !GTK_IS_WIDGET(wck->controls_box)) return;
-
-    if (left_order_chm) {
-        if (gtk_widget_get_parent(wck->btn_close) == wck->controls_box)
-            gtk_box_reorder_child(GTK_BOX(wck->controls_box), wck->btn_close, 0);
-        if (gtk_widget_get_parent(wck->btn_min) == wck->controls_box)
-            gtk_box_reorder_child(GTK_BOX(wck->controls_box), wck->btn_min,   1);
-        if (gtk_widget_get_parent(wck->btn_max) == wck->controls_box)
-            gtk_box_reorder_child(GTK_BOX(wck->controls_box), wck->btn_max,   2);
-    } else {
-        if (gtk_widget_get_parent(wck->btn_min) == wck->controls_box)
-            gtk_box_reorder_child(GTK_BOX(wck->controls_box), wck->btn_min,   0);
-        if (gtk_widget_get_parent(wck->btn_max) == wck->controls_box)
-            gtk_box_reorder_child(GTK_BOX(wck->controls_box), wck->btn_max,   1);
-        if (gtk_widget_get_parent(wck->btn_close) == wck->controls_box)
-            gtk_box_reorder_child(GTK_BOX(wck->controls_box), wck->btn_close, 2);
-    }
+static void windowck_set_order(WindowckWidget *wck, gint style) {
+    GtkWidget *const order[3][3] = {                                             /* by WINCK_* */
+        { wck->btn_close, wck->btn_min, wck->btn_max },
+        { wck->btn_min, wck->btn_max, wck->btn_close },
+        { wck->btn_close, wck->btn_max, wck->btn_min },
+    };
+    for (gint i = 0; i < 3; i++)
+        gtk_box_reorder_child(GTK_BOX(wck->controls_box), order[CLAMP(style, 0, 2)][i], i);
 }
 
 void windowck_apply_settings(UltimateShell *shell) {
     if (!g_wck_instance || !shell || !GTK_IS_BOX(g_wck_instance->controls_box)) return;
     g_wck_instance->shell = shell;
     gtk_box_set_spacing(GTK_BOX(g_wck_instance->controls_box), CLAMP(shell->winck_btn_pad, 0, 20));
-    windowck_set_left_order(g_wck_instance->root_box, shell_winck_on_left(shell));
+    windowck_set_order(g_wck_instance, shell->winck_pos);
     reload_windowck_theme_assets(g_wck_instance);
     sync_all_windows_titlebar_policy(g_wck_instance);
     refresh_windowck_ui(g_wck_instance);

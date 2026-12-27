@@ -27,6 +27,9 @@
   items. Up to now it could only do that at the bottom.
 - Workspace View works with a panel or dock on the left or right: it no longer covers the panel, and its
   button in the macOS dock reacts there. It also fills the space around a floating dock.
+- *Windowck Buttons* has three styles: *macOS* (close, minimize, maximize), *Left* (close, maximize,
+  minimize) and *Right* (minimize, maximize, close). They work in every layout, for the panel and for the
+  title bars of your windows, and each layout remembers its own.
 - Twelve icons of our own for the Start button, the Apple Menu, Launchpad and App Grid. Every button can
   use any of them, and they look the same with every icon theme. The Start button of the Windows layout
   has a new one, and is a bit bigger.

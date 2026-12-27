@@ -534,6 +534,32 @@ static const gchar *ws_enabled_key_for(ShellLayoutMode mode, gboolean gnome) {
     return "/plugins/ultimateshell/ws_enabled";
 }
 
+/* The window buttons of each layout. "winck_pos" goes into saved shells and is forgotten on a switch;
+   these stay, so a layout comes back with the buttons it had. */
+static const gchar *winck_key_for(ShellLayoutMode mode, gboolean gnome) {
+    if (mode == LAYOUT_MACOS)
+        return gnome ? "/plugins/ultimateshell/winbtn_gnome" : "/plugins/ultimateshell/winbtn_mac";
+    return "/plugins/ultimateshell/winbtn_win";
+}
+
+static gint winck_load(UltimateShell *shell, gboolean gnome) {
+    if (!shell->channel) return WINCK_RIGHT;
+    const gchar *key = winck_key_for(shell->mode, gnome);
+    const gint kept = xfconf_channel_get_int(shell->channel, key, -1);
+    gint v = xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/winck_pos", kept);
+    /* up to 0.6 only the macOS layout had buttons on the left; the others keep what they showed */
+    if ((shell->mode != LAYOUT_MACOS || gnome) &&
+        !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/winbtn_win") &&
+        !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/winbtn_mac") &&
+        !xfconf_channel_has_property(shell->channel, "/plugins/ultimateshell/winbtn_gnome")) {
+        v = WINCK_RIGHT;
+        xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/winck_pos", v);
+    }
+    if (v < WINCK_MACOS || v > WINCK_LEFT) v = WINCK_RIGHT;
+    if (v != kept) xfconf_channel_set_int(shell->channel, key, v);      /* new, or from a saved shell */
+    return v;
+}
+
 static const gint START_DEF_W[START_STYLE_COUNT] = { 420, 520, 600, 540, 900, 760, 900 };
 static void layout_base_update(const gchar *key, gint was, gint now);
 static void start_int_store(UltimateShell *shell, const gchar *key, gint v) {
@@ -625,6 +651,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", shell->show_notif_icon);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", shell->winck_enabled);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/winck_pos", shell->winck_pos);
+    xfconf_channel_set_int(shell->channel, winck_key_for(shell->mode, shell->gnome_style), shell->winck_pos);
     xfconf_channel_set_bool(shell->channel, ws_enabled_key_for(shell->mode, shell->gnome_style),
                             shell->ws_enabled);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ws_style", shell->ws_style);
@@ -871,7 +898,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->show_desktop_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", TRUE) : TRUE;
     shell->show_notif_icon = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", TRUE) : TRUE;
     shell->winck_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", FALSE) : FALSE;
-    shell->winck_pos = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/winck_pos", 1) : 1;   /* default: far right */
+    shell->winck_pos = winck_load(shell, shell->channel && xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE));
     /* The GNOME top bar's workspace pill is this indicator, so GNOME has it on
        and the other two layouts have the Workspace View button instead. Each
        layout remembers its own answer. gnome_style is read straight from the
@@ -2028,16 +2055,15 @@ static void apply_appmenu_xsettings(XfconfChannel *xset, gboolean is_mac) {
  * Window title-bar buttons (xfwm4 + GTK header bars) on the left or right.
  * The user's own values are saved once, so "Don't touch" restores them.
  * ------------------------------------------------------------------------- */
-#define XFWM_LAYOUT_LEFT   "CHM|"
-#define XFWM_LAYOUT_RIGHT  "O|HMC"
-#define GTK_LAYOUT_LEFT    "close,minimize,maximize:"
-#define GTK_LAYOUT_RIGHT   "menu:minimize,maximize,close"
+static const gchar *const XFWM_BUTTONS[] = { "CHM|", "O|HMC", "CMH|" };      /* by WINCK_* */
+static const gchar *const GTK_BUTTONS[]  = { "close,minimize,maximize:", "menu:minimize,maximize,close",
+                                             "close,maximize,minimize:" };
 
 /* Where the top-bar buttons really go: a fixed title-bar side (Left / Right) wins,
    so the top bar and the window title bars always match. */
 gboolean shell_winck_on_left(UltimateShell *shell) {
     if (!shell) return FALSE;
-    return shell->winck_pos == 0;
+    return shell->winck_pos != WINCK_RIGHT;
 }
 
 static void titlebar_save_originals(UltimateShell *shell, XfconfChannel *xfwm, XfconfChannel *xset) {
@@ -2079,10 +2105,9 @@ static void apply_titlebar_buttons(UltimateShell *shell) {
     }
 
     titlebar_save_originals(shell, xfwm, xset);
-    gboolean left = (shell->mode == LAYOUT_MACOS && !shell->gnome_style && shell->winck_pos == 0);   /* same side as the top-bar buttons */
-
-    titlebar_set(xfwm, "/general/button_layout", left ? XFWM_LAYOUT_LEFT : XFWM_LAYOUT_RIGHT);
-    titlebar_set(xset, "/Gtk/DecorationLayout",  left ? GTK_LAYOUT_LEFT  : GTK_LAYOUT_RIGHT);
+    const gint i = CLAMP(shell->winck_pos, WINCK_MACOS, WINCK_LEFT);              /* as the panel's own buttons */
+    titlebar_set(xfwm, "/general/button_layout", XFWM_BUTTONS[i]);
+    titlebar_set(xset, "/Gtk/DecorationLayout",  GTK_BUTTONS[i]);
 }
 
 /* Move a panel widget into box at position pos (-1 = last), keeping it alive. */
@@ -2919,6 +2944,7 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
         shell->ws_enabled = xfconf_channel_get_bool(shell->channel,
             ws_enabled_key_for(shell->mode, shell->gnome_style), dflt);
         workspace_indicator_apply_settings(shell);
+        shell->winck_pos = xfconf_channel_get_int(shell->channel, winck_key_for(shell->mode, shell->gnome_style), WINCK_RIGHT);
     }
     gboolean is_mac = (new_mode == LAYOUT_MACOS);
     gboolean gnome = is_mac && shell->gnome_style;   /* top bar + dock, GNOME arrangement */
@@ -5510,7 +5536,7 @@ static gboolean layout_key_is_shared(const gchar *base) {
     static const gchar *const SHARED[] = {
         "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
         "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab",
-        "tb_orig_", "winck_saved_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
+        "tb_orig_", "winck_saved_", "winbtn_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
         "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", "start_appgrid_cols_v7", NULL
     };
     static const gchar *const TRAY_LOOK[] = {            /* the tray's look is the layout's, the rest is habit */
@@ -8093,7 +8119,11 @@ static const gchar *const RESET_PANELWIN[SHELL_ARR_COUNT][8] = {
     { "gnome_panel_", "mac_panel_size", NULL },
 };
 static const gchar *const RESET_APPLE[]   = { "mac_apple_icon", NULL };
-static const gchar *const RESET_WINCK[]   = { "winck_btn_", "winck_pos", "titlebar_btn_side", NULL };
+static const gchar *const RESET_WINCK[SHELL_ARR_COUNT][5] = {
+    { "winck_btn_", "winck_pos", "titlebar_btn_side", "winbtn_win",   NULL },
+    { "winck_btn_", "winck_pos", "titlebar_btn_side", "winbtn_mac",   NULL },
+    { "winck_btn_", "winck_pos", "titlebar_btn_side", "winbtn_gnome", NULL },
+};
 static const gchar *const RESET_GMENU[]   = { "gm_", "desktop_label", NULL };
 static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close", "tb_show_inactive_ind", "show_thumbnails", "ind_", NULL };
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_", NULL };
@@ -8558,11 +8588,16 @@ static void after_winck_place(gpointer p) {
     shell_apply_layout(shell, shell->mode);   /* top-bar buttons follow too */
     save_settings_to_xfconf(shell);
 }
+static void after_winck_style(gpointer p) { after_winck_place(p); cards_refill(CP_WINCK, p); }   /* the hint tells the order */
 static void fill_winck(GtkWidget *page, UltimateShell *shell) {
-    const gchar *n[] = { _("Left"), _("Right"), NULL };
+    static const gint order[] = { WINCK_MACOS, WINCK_LEFT, WINCK_RIGHT };
+    const gchar *n[] = { "macOS", _("Left"), _("Right"), NULL };
+    const gchar *hint = shell->winck_pos == WINCK_MACOS ? _("On the left: close, minimize, maximize")
+                      : shell->winck_pos == WINCK_LEFT  ? _("On the left: close, maximize, minimize")
+                                                        : _("On the right: minimize, maximize, close");
     GtkWidget *c = sc_card(page, NULL);
     g_pick_titlebar = shell->titlebar_btn_side != 3;
-    sc_choice(c, _("Side of the top bar"), _("Left like macOS, right like Windows"), n, NULL, &shell->winck_pos, after_winck_place, shell);
+    sc_choice(c, _("Style"), hint, n, order, &shell->winck_pos, after_winck_style, shell);
     sc_switch(c, _("Same side in every window"), _("Off puts back your own XFCE button setting"),
               &g_pick_titlebar, after_winck_place, shell);
     sc_slider(c, _("Button size"), NULL, 12, 32, 1, "px", &shell->winck_btn_size, after_winck, shell);
@@ -8889,7 +8924,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     /* ---------- Pages, in sidebar order ---------- */
     settings_add_page(GTK_STACK(stack), vbox_general, "general", _("General"),          PAGE_ANY,      shell, RESET_GENERAL);
     settings_add_page(GTK_STACK(stack), cards_page(CP_APPLE, fill_apple, shell), "applemenu", _("Apple Menu"),  PAGE_MAC_ONLY, shell, RESET_APPLE);
-    settings_add_page(GTK_STACK(stack), cards_page(CP_WINCK, fill_winck, shell), "winck",   _("Windowck Buttons"), PAGE_MAC_ONLY, shell, RESET_WINCK);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_WINCK, fill_winck, shell), "winck",   _("Windowck Buttons"), PAGE_ANY, shell, RESET_WINCK[shell_arrangement(shell)]);
     settings_add_page(GTK_STACK(stack), cards_page(CP_GMENU, fill_gmenu, shell), "globalmenu", _("Global Menu"), PAGE_MAC_ONLY, shell, RESET_GMENU);
     settings_add_page(GTK_STACK(stack), cards_page(CP_WSVIEW, fill_wsview, shell), "wsview",  _("Workspace View Button"), PAGE_ANY, shell, RESET_WSVIEW);
     settings_add_page(GTK_STACK(stack), vbox_dock,    "dock",    _("Dock"),             PAGE_MAC_ONLY, shell, NULL);

@@ -264,7 +264,7 @@ typedef struct {
     /* macOS Top Bar Windowck Customization Options */
     gboolean               winck_enabled;
     gint                   titlebar_btn_side; /* 0 = title bars follow the top-bar side, 3 = don't touch */
-    gint                   winck_pos; /* 0 = left, after the system menu (C, H, M); 1 = far right (H, M, C) */
+    gint                   winck_pos; /* WINCK_*: the side and order of the window buttons */
     gchar                 *desktop_label;   /* global menu: name shown with no window focused ("" = Finder) */
 
     /* macOS Dock Customization Options */
@@ -429,6 +429,8 @@ const gchar *shell_appmenu_help      (void);   /* how to get the app-menu helper
 GtkWidget *shell_create_popup_window(GtkWidget *toggle_btn, gint width, gint height, gboolean resizable);
 void shell_toggle_popup_window(GtkToggleButton *btn, GtkWidget *popup_win);
 void shell_reposition_popup_window(GtkToggleButton *btn, GtkWidget *popup_win);
+/* saved as numbers: close, minimize, maximize - minimize, maximize, close - close, maximize, minimize */
+enum { WINCK_MACOS = 0, WINCK_RIGHT = 1, WINCK_LEFT = 2 };
 gboolean shell_winck_on_left(UltimateShell *shell);
 gint     shell_anim_ms(gint base_ms);   /* 0 when animations are off */
 void     shell_popup_hide(GtkWidget *win);          /* close with the exit animation */
