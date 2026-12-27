@@ -5940,7 +5940,7 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
     gboolean show_label = (shell->start_btn_mode == START_BTN_MODE_ICON_LABEL || shell->start_btn_mode == START_BTN_MODE_LABEL_ONLY);
 
     if (show_icon) {
-        gint win_px = (shell->start_btn_icon_size > 0) ? CLAMP(shell->start_btn_icon_size, 14, 48) : 24;
+        gint win_px = (shell->start_btn_icon_size > 0) ? CLAMP(shell->start_btn_icon_size, 14, 48) : ULT_START_ICON_PX;
         const gchar *icon_str = (shell->start_btn_icon && shell->start_btn_icon[0] != '\0')
                               ? shell->start_btn_icon : ULT_ICON_START;
         if (g_file_test(icon_str, G_FILE_TEST_EXISTS)) {

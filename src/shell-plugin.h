@@ -448,7 +448,8 @@ GtkWidget *shell_style_menu_item(UltimateShell *shell, ShellStyleKind kind);
 /* The shell's own icons for the button that opens a menu or the apps, and which one each button starts with */
 #define ULT_ICON            "ultimateshell-start-"
 #define ULT_ICON_APPLE      ULT_ICON "spiral-symbolic"
-#define ULT_ICON_START      ULT_ICON "dock-symbolic"
+#define ULT_ICON_START      ULT_ICON "sea"
+#define ULT_START_ICON_PX   32
 #define ULT_ICON_LAUNCHPAD  ULT_ICON "violet"
 #define ULT_ICON_APPGRID    ULT_ICON "grid-dark"
 const gchar *dock_apps_icon_default(UltimateShell *shell);

@@ -21,7 +21,8 @@
 - Switch between the layouts and your saved shells from the right-click menu of the panel and of the
   start button.
 - Twelve icons of our own for the Start button, the Apple Menu, Launchpad and App Grid. Every button can
-  use any of them, and they look the same with every icon theme.
+  use any of them, and they look the same with every icon theme. The Start button of the Windows layout
+  has a new one, and is a bit bigger.
 - The blur behind the panel and the dock is live: a window you drag under them is blurred too, not
   only the wallpaper.
 - On a see-through panel or dock, the text and tray icons turn black or white when the wallpaper

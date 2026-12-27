@@ -148,7 +148,7 @@ void shell_apply_theme(UltimateShell *shell) {
             "  background-color: transparent; background-image: none; color: @theme_fg_color; padding: 0 6px;"
             "}"
             "#ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn {"
-            "  background: transparent; background-image: none; color: @theme_fg_color; border: none; border-radius: 4px; padding: 2px 8px; font-weight: 600;"
+            "  background: transparent; background-image: none; color: @theme_fg_color; border: none; border-radius: 4px; padding: 0 8px; font-weight: 600;"
             "}"
             "#ultimate-start-btn label, #ultimate-clock-btn label, .ultimate-module-btn label,"
             "#ultimate-start-btn image, #ultimate-clock-btn image, .ultimate-module-btn image {"
@@ -1161,7 +1161,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     global_menu_set_appearance(shell->gm_show_icon, shell->gm_icon_size, shell->gm_show_name,
                                shell->gm_name_weight, shell->gm_name_max);
     shell->mac_apple_icon = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/mac_apple_icon", "") : g_strdup("");
-    shell->start_btn_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_btn_icon_size", 24) : 24;
+    shell->start_btn_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_btn_icon_size", ULT_START_ICON_PX) : ULT_START_ICON_PX;
     shell->mac_apple_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/mac_apple_icon_size", 18) : 18;
 
     shell->prefs_w = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/prefs_w", 640) : 640;
@@ -4083,7 +4083,7 @@ static void start_cards_fill(UltimateShell *shell) {
             sc_row(c, _("Text"), NULL, e);
         }
         if (shell->start_btn_mode != START_BTN_MODE_LABEL_ONLY) {
-            if (shell->start_btn_icon_size <= 0) shell->start_btn_icon_size = 24;
+            if (shell->start_btn_icon_size <= 0) shell->start_btn_icon_size = ULT_START_ICON_PX;
             sc_slider(c, _("Icon size"), NULL, 14, 48, 1, "px", &shell->start_btn_icon_size, after_start_btn, shell);
             start_cards_picker(c, _("Icon"), ULT_ICON_START, shell->start_btn_icon, apply_win_start_icon_cb, shell);
         }
