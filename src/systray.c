@@ -1598,7 +1598,7 @@ static void tray_hide_empty_boxes(SystrayWidget *tray) {
 
 /* the arrow points to where the hidden icons open */
 static const gchar *chevron_icon(SystrayWidget *tray) {
-    switch (tray->shell ? shell_panel_edge(tray->shell) : GTK_POS_BOTTOM) {
+    switch (tray->shell ? shell_item_edge(tray->shell, "systray") : GTK_POS_BOTTOM) {
     case GTK_POS_TOP:   return tray->shell->mode == LAYOUT_MACOS ? "pan-down-symbolic" : "pan-up-symbolic";
     case GTK_POS_LEFT:  return "pan-end-symbolic";
     case GTK_POS_RIGHT: return "pan-start-symbolic";
@@ -1619,7 +1619,7 @@ static void relayout_tray_containers(SystrayWidget *tray) {
     {
         UltimateShell *sh = tray->shell;
         GString *sig = g_string_new(NULL);
-        g_string_append_printf(sig, "e%d|qs%d%d|", sh ? (gint)shell_panel_edge(sh) : 0, sh ? sh->tray_quick_settings : 0, sh ? sh->tray_qs_bluetooth : 0);
+        g_string_append_printf(sig, "e%d|qs%d%d|", sh ? (gint)shell_item_edge(sh, "systray") : 0, sh ? sh->tray_quick_settings : 0, sh ? sh->tray_qs_bluetooth : 0);
         g_string_append_printf(sig, "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|", icon_px, spacing, show_all,
             sh ? (gint)sh->mode : -1, sh ? sh->tray_enable_network : -1, sh ? sh->tray_enable_audio : -1,
             sh ? sh->tray_enable_battery : -1, sh ? sh->tray_enable_clipboard : -1,
@@ -1693,7 +1693,7 @@ static void relayout_tray_containers(SystrayWidget *tray) {
             if (GTK_IS_WIDGET(item->ov_socket)) gtk_widget_set_size_request(item->ov_socket, icon_px, icon_px);
             if (GTK_IS_WIDGET(item->socket)) {
                 gtk_widget_set_size_request(item->socket, icon_px, icon_px);   /* follows Icon Size */
-                const gboolean vert = shell_panel_vertical(tray->shell);       /* room along the panel, like the others */
+                const gboolean vert = shell_item_vertical(tray->shell, "systray");       /* room along the panel, like the others */
                 gtk_widget_set_margin_start(item->socket, vert ? 0 : 5);
                 gtk_widget_set_margin_end(item->socket, vert ? 0 : 5);
                 gtk_widget_set_margin_top(item->socket, vert ? 6 : 0);
@@ -1932,7 +1932,7 @@ static gboolean on_tray_item_motion(GtkWidget *btn, GdkEventMotion *ev, TrayItem
         gdk_window_get_origin(gtk_widget_get_window(cand->button), &wx, &wy);
         GtkAllocation ca;
         gtk_widget_get_allocation(cand->button, &ca);
-        const gboolean vert = shell_panel_vertical(tray->shell);
+        const gboolean vert = shell_item_vertical(tray->shell, "systray");
         const gint from = vert ? wy + ca.y : wx + ca.x, at = (gint)(vert ? ev->y_root : ev->x_root);
         if (at >= from && at <= from + (vert ? ca.height : ca.width)) {
             target_item = cand;
@@ -6650,6 +6650,7 @@ static GtkWidget *qs_mirror_icon(TrayItem *it) {
         g_signal_connect_object(it->image, "notify", G_CALLBACK(qs_mirror_copy), img, 0);
         g_object_set_data(G_OBJECT(img), "qs-item", it);
         if (it->button) gtk_widget_set_tooltip_text(img, gtk_widget_get_tooltip_text(it->button));
+        shell_tip_yields(img);
     }
     gtk_widget_set_no_show_all(img, TRUE);
     return img;
@@ -6667,7 +6668,7 @@ static void qs_group_sync(SystrayWidget *t) {
     if (!on) return;
     gint icon_px = t->shell ? CLAMP(t->shell->tray_icon_size, 14, 28) : 16;
     gint spacing = t->shell ? CLAMP(t->shell->tray_icon_spacing, 0, 16) : 2;
-    gtk_box_set_spacing(GTK_BOX(t->qs_icons), spacing + (shell_panel_vertical(t->shell) ? 12 : 10));   /* = separate buttons: 2 x (4px padding + 1px border) + spacing */
+    gtk_box_set_spacing(GTK_BOX(t->qs_icons), spacing + (shell_item_vertical(t->shell, "systray") ? 12 : 10));   /* = separate buttons: 2 x (4px padding + 1px border) + spacing */
     GList *kids = gtk_container_get_children(GTK_CONTAINER(t->qs_icons));
     for (GList *l = kids; l; l = l->next) {
         TrayItem *it = g_object_get_data(G_OBJECT(l->data), "qs-item");
@@ -10024,7 +10025,7 @@ static void on_mic_item_clicked(GtkButton *b, SystrayWidget *tray) {
 void systray_orient(UltimateShell *shell) {
     SystrayWidget *t = g_systray;
     if (!t) return;
-    const GtkOrientation o = shell_panel_vertical(shell) ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
+    const GtkOrientation o = shell_item_vertical(shell, "systray") ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
     GtkWidget *boxes[] = { t->root_box, t->visible_box, t->xembed_box, t->qs_icons };
     for (guint i = 0; i < G_N_ELEMENTS(boxes); i++)
         if (GTK_IS_BOX(boxes[i])) gtk_orientable_set_orientation(GTK_ORIENTABLE(boxes[i]), o);

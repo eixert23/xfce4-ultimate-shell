@@ -23,6 +23,10 @@
 - The panel of the Windows layout can stand on the left or right of the screen: *Panel (Windows)*, *Screen
   edge*. The apps follow the start button there, and your settings for the bottom or top come back when it
   goes there again. When there is no room for all apps, the mouse wheel scrolls them.
+- The Ubuntu dock can be a panel on the left or right too, with the clock, the tray and the other panel
+  items. Up to now it could only do that at the bottom.
+- Workspace View works with a panel or dock on the left or right: it no longer covers the panel, and its
+  button in the macOS dock reacts there. It also fills the space around a floating dock.
 - Twelve icons of our own for the Start button, the Apple Menu, Launchpad and App Grid. Every button can
   use any of them, and they look the same with every icon theme. The Start button of the Windows layout
   has a new one, and is a bit bigger.
@@ -66,6 +70,8 @@
   it there, and a click opens the settings.
 - The shell's icon shows right after a first install from source. It was a gear until the system looked
   for new icons.
+- When the Ubuntu dock is a panel and hides, its clock, tray and other items hide with it. They stayed
+  on the screen.
 - An app you drop on a workspace in the App Grid opens behind the grid. Its window came out on top of
   it for a few seconds.
 - *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part

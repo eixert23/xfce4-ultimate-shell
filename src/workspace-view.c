@@ -31,6 +31,7 @@ typedef struct {
     /* full overview */
     GtkWidget     *overlay;
     GtkWidget     *overlay_bg;
+    GtkWidget     *overlay_content;
     GtkWidget     *title_lbl;
     GtkWidget     *sub_lbl;
     GtkWidget     *grid_flow;
@@ -1298,7 +1299,15 @@ static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectang
     gint top = geom.y, bottom = geom.y + geom.height;
     gint left = geom.x, right = geom.x + geom.width;
 
-    if (shell && shell->plugin && !shell_panel_vertical(shell)) {
+    if (shell && shell->plugin && shell_panel_vertical(shell)) {         /* beside the panel */
+        GtkWidget *panel_top = gtk_widget_get_toplevel(GTK_WIDGET(shell->plugin));
+        if (GTK_IS_WIDGET(panel_top) && gtk_widget_get_window(panel_top)) {
+            gint px = 0, py = 0;
+            gdk_window_get_origin(gtk_widget_get_window(panel_top), &px, &py);
+            if (shell_panel_edge(shell) == GTK_POS_LEFT) left = MAX(left, px + gtk_widget_get_allocated_width(panel_top));
+            else right = MIN(right, px);
+        }
+    } else if (shell && shell->plugin) {
         gint panel_size = xfce_panel_plugin_get_size(shell->plugin);
         if (panel_size < 20) panel_size = (shell->mode == LAYOUT_MACOS) ? 28 : 42;
         GtkWidget *panel_top = gtk_widget_get_toplevel(GTK_WIDGET(shell->plugin));
@@ -2344,6 +2353,7 @@ static void wsview_content_build(WsView *v) {
     gtk_box_pack_start(GTK_BOX(content), strip_row, FALSE, FALSE, 0);
 
     gtk_overlay_add_overlay(GTK_OVERLAY(root), content);
+    v->overlay_content = content;
     gtk_container_add(GTK_CONTAINER(v->overlay), root);
 }
 
@@ -2381,6 +2391,20 @@ static void wsview_overlay_open(WsView *v) {
 
     GdkRectangle r;
     wsview_compute_rect(v->shell, v->btn, &r);
+    /* Beside a dock that floats, the windows would show. The view reaches under it, to the edge of
+       the screen; what is in the view keeps clear of the dock. */
+    GtkBorder clear = { 0, 0, 0, 0 };
+    if (v->shell && v->shell->mode == LAYOUT_MACOS && !v->shell->dock_full_width) {
+        const GdkRectangle in = r, *g = &v->mon_geom;
+        if (v->shell->dock_pos == DOCK_POS_LEFT)       { clear.left = (gint16)MAX(0, in.x - g->x); r.x = g->x; r.width += clear.left; }
+        else if (v->shell->dock_pos == DOCK_POS_RIGHT) { clear.right = (gint16)MAX(0, g->x + g->width - in.x - in.width); r.width += clear.right; }
+        else                                           { clear.bottom = (gint16)MAX(0, g->y + g->height - in.y - in.height); r.height += clear.bottom; }
+    }
+    if (GTK_IS_WIDGET(v->overlay_content)) {
+        gtk_widget_set_margin_start(v->overlay_content, clear.left);
+        gtk_widget_set_margin_end(v->overlay_content, clear.right);
+        gtk_widget_set_margin_bottom(v->overlay_content, clear.bottom);
+    }
     g_object_set_data(G_OBJECT(v->overlay), "fs-x", GINT_TO_POINTER(r.x));
     g_object_set_data(G_OBJECT(v->overlay), "fs-y", GINT_TO_POINTER(r.y));
     g_object_set_data(G_OBJECT(v->overlay), "fs-w", GINT_TO_POINTER(r.width));

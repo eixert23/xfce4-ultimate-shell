@@ -439,6 +439,11 @@ enum { WIN_PANEL_BOTTOM = 0, WIN_PANEL_TOP, WIN_PANEL_LEFT, WIN_PANEL_RIGHT };
 GtkPositionType shell_panel_edge(UltimateShell *shell);
 gboolean        shell_panel_vertical(UltimateShell *shell);
 void            shell_label_fit_width(GtkLabel *l, gint room);     /* breaks its text, then makes it smaller */
+/* the same for one item: the dock may hold it instead of the panel */
+GtkPositionType shell_item_edge(UltimateShell *shell, const gchar *id);
+gboolean        shell_item_vertical(UltimateShell *shell, const gchar *id);
+void            shell_dock_items_align(UltimateShell *shell);      /* the panel items in a dock on its side */
+gint            shell_item_text_width(UltimateShell *shell, const gchar *id);
 gint            shell_panel_text_width(UltimateShell *shell);      /* room for text in an upright panel */
 gboolean shell_popup_is_open(GtkWidget *win);       /* visible and not fading out */
 gboolean shell_place_popup_at_button(GtkWidget *btn, gint pw, gint ph, gboolean centered, gint *x, gint *y);

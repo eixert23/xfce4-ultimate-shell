@@ -49,7 +49,7 @@
   labels) and the Ubuntu dock (hover tiles, window previews). Both can sit at the
   bottom, left or right
 - The Ubuntu dock has three looks: the full-length strip, a floating shelf like the
-  macOS dock, or a panel. As a panel at the bottom it can also carry panel items —
+  macOS dock, or a panel. As a panel it can also carry panel items, on every edge —
   clock, system tray, workspace indicator, show desktop, notifications, network speed
 - Arrange the dock yourself: Launchpad, docked apps, workspace view button and trash in
   any order, in three sections

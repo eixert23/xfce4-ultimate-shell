@@ -942,6 +942,8 @@ static gboolean on_draw_dock_shelf_bg(GtkWidget *widget, cairo_t *cr, UltimateSh
     }
 
     cairo_restore(cr);
+    /* The panel items draw themselves, after this: they slide along. */
+    if (slide_px > 0.0) cairo_translate(cr, vert ? (shell->dock_pos == DOCK_POS_LEFT ? -slide_px : slide_px) : 0.0, vert ? 0.0 : slide_px);
     return FALSE;
 }
 
@@ -1031,7 +1033,9 @@ static void sync_dock_ws_view(UltimateShell *shell, GtkWidget *ib, gboolean befo
        of its own, and the same bottom inset the other items use. Its own 2 px
        padding and pad_v + 4 bottom margin were why it never lined up. */
     gtk_box_set_child_packing(GTK_BOX(ib), wv, FALSE, FALSE, 0, GTK_PACK_START);
-    gtk_widget_set_halign(wv, (shell->dock_style == 1 && !bottom) ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
+    /* on the left or right the window is wider than the dock: keep to the edge, under the icon that is drawn */
+    gtk_widget_set_halign(wv, bottom ? GTK_ALIGN_CENTER : shell->dock_style == 1 ? GTK_ALIGN_FILL :
+                              shell->dock_pos == DOCK_POS_LEFT ? GTK_ALIGN_START : GTK_ALIGN_END);
     gtk_widget_set_valign(wv, bottom ? GTK_ALIGN_END : GTK_ALIGN_CENTER);
     gtk_widget_set_margin_top(wv, 0);
     gtk_widget_set_margin_bottom(wv, bottom ? pad_v : 0);
@@ -1299,6 +1303,7 @@ static void sync_dock_button_alignment(UltimateShell *shell) {
         }
     }
 
+    shell_dock_items_align(shell);
     if (GTK_IS_BOX(shell->dock_inner_box)) {
         /* Order and growth belong to the arrangement, applied just below; all
            this does is make sure nothing carries packing padding of its own,
@@ -1621,12 +1626,37 @@ static gboolean dock_reposition_idle_cb(gpointer user_data) {
     return G_SOURCE_REMOVE;
 }
 
+/* The items can need more than the screen has for a moment, while they are put in, and the window
+   grows with them. GTK believes it has asked for the right size since; making the window resizable
+   for a moment has it send the size, and the limits the window manager goes by, once more. */
+static gboolean dock_shorten_done(gpointer user_data) {
+    UltimateShell *shell = user_data;
+    if (GTK_IS_WINDOW(shell->dock_window)) gtk_window_set_resizable(GTK_WINDOW(shell->dock_window), FALSE);
+    return G_SOURCE_REMOVE;
+}
+static gboolean dock_shorten_later(gpointer user_data) {
+    UltimateShell *shell = user_data;
+    GdkWindow *win = GTK_IS_WINDOW(shell->dock_window) ? gtk_widget_get_window(shell->dock_window) : NULL;
+    if (!win || shell->mode != LAYOUT_MACOS || !shell->dock_full_width || shell->dock_pos == DOCK_POS_BOTTOM) return G_SOURCE_REMOVE;
+    const gint room = dock_room_along(shell);
+    GtkRequisition min;
+    gtk_widget_get_preferred_size(shell->dock_window, &min, NULL);
+    if (gdk_window_get_height(win) <= room || min.height > room) return G_SOURCE_REMOVE;
+    gtk_window_set_resizable(GTK_WINDOW(shell->dock_window), TRUE);
+    gtk_window_resize(GTK_WINDOW(shell->dock_window), gdk_window_get_width(win), room);
+    g_timeout_add(100, dock_shorten_done, shell);
+    return G_SOURCE_REMOVE;
+}
+
 static void on_dock_size_allocate(GtkWidget *widget, GdkRectangle *alloc, gpointer user_data) {
     static gint last_w = 0, last_h = 0;
     if (alloc->width != last_w || alloc->height != last_h) {
         last_w = alloc->width;
         last_h = alloc->height;
         dock_window_reposition((UltimateShell *)user_data);
+        UltimateShell *shell = user_data;
+        if (shell->mode == LAYOUT_MACOS && shell->dock_full_width && shell->dock_pos != DOCK_POS_BOTTOM &&
+            alloc->height > dock_room_along(shell)) g_timeout_add(150, dock_shorten_later, shell);
     }
 }
 
@@ -1752,6 +1782,20 @@ static gboolean on_dock_leave(GtkWidget *w, GdkEventCrossing *ev, gpointer data)
     return FALSE;
 }
 
+/* The panel items in the dock are not there while it is hidden */
+void dock_panel_items_sync(UltimateShell *shell) {
+    if (!shell || !GTK_IS_BOX(shell->dock_inner_box)) return;
+    const gboolean out = g_dock_hide_progress < 0.995;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(shell->dock_inner_box));
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *w = l->data;
+        if (w == g_dock_spacer_left || w == g_dock_spacer_right || w == g_dock_launchpad_btn ||
+            w == shell->workspace_view_btn || w == shell->dock_trash_btn || w == shell->taskbar_box) continue;
+        if (gtk_widget_get_child_visible(w) != out) gtk_widget_set_child_visible(w, out);
+    }
+    g_list_free(kids);
+}
+
 static gboolean dock_slide_anim_tick(gpointer user_data) {
     UltimateShell *shell = (UltimateShell *)user_data;
     if (!shell || shell->mode != LAYOUT_MACOS || !shell->dock_window) {
@@ -1764,6 +1808,7 @@ static gboolean dock_slide_anim_tick(gpointer user_data) {
 
     if (fabs(g_dock_hide_progress - target) <= 0.015) {
         g_dock_hide_progress = target;
+        dock_panel_items_sync(shell);
         if (target > 0.5) live_blur_stop(shell->dock_window);
         update_dock_input_shape(shell);
         if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);
@@ -1775,6 +1820,7 @@ static gboolean dock_slide_anim_tick(gpointer user_data) {
     g_dock_hide_progress += (target - g_dock_hide_progress) * step;
     if (target > g_dock_hide_progress) g_dock_hide_progress = MIN(1.0, g_dock_hide_progress + 0.035);
     else                               g_dock_hide_progress = MAX(0.0, g_dock_hide_progress - 0.045);
+    dock_panel_items_sync(shell);
 
     update_dock_input_shape(shell);
     if (shell->dock_inner_box) gtk_widget_queue_draw(shell->dock_inner_box);

@@ -224,7 +224,23 @@ static void update_panel(ClockWidget *cw, GDateTime *now) {
     const gchar *dw = weight_idx_to_pango_str(sh->clock_date_weight);
     gchar *t = fmt_time(cw, now, sh->clock_show_seconds);
 
-    if (sh->mode == LAYOUT_MACOS) {
+    if (shell_item_vertical(sh, "clock")) {
+        /* a narrow panel or dock: each line as wide as fits, the time and the date always apart */
+        const gboolean mac = sh->mode == LAYOUT_MACOS;
+        const gchar *f = !mac ? date_fmt_idx_to_strftime(sh) : sh->clock_mac_show_day && sh->clock_mac_show_date ? "%a\n%-d %b"
+                       : sh->clock_mac_show_day ? "%a" : "%-d %b";
+        gchar *d = g_date_time_format(now, f);
+        const gint room = shell_item_text_width(sh, "clock");
+        set_label_markup(cw->panel_time_lbl, time_pt, tw, t);
+        shell_label_fit_width(GTK_LABEL(cw->panel_time_lbl), room);
+        set_label_markup(cw->panel_date_lbl, date_pt, dw, d ? d : "");
+        shell_label_fit_width(GTK_LABEL(cw->panel_date_lbl), room);
+        gtk_box_reorder_child(GTK_BOX(cw->panel_box), cw->panel_date_lbl, !mac && sh->clock_format == CLOCK_FMT_DATE_TOP ? 0 : 1);
+        gtk_widget_show(cw->panel_time_lbl);
+        gtk_widget_set_visible(cw->panel_date_lbl, mac ? sh->clock_mac_show_day || sh->clock_mac_show_date
+                                                       : sh->clock_format != CLOCK_FMT_TIME_ONLY_PURE);
+        g_free(d);
+    } else if (sh->mode == LAYOUT_MACOS) {
         /* macOS menu bar: "Mon 16 Nov  1:35 PM" */
         GString *s = g_string_new("");
         if (sh->clock_mac_show_day)  { gchar *d = g_date_time_format(now, "%a"); g_string_append(s, d); g_free(d); }
@@ -240,18 +256,6 @@ static void update_panel(ClockWidget *cw, GDateTime *now) {
         g_string_free(s, TRUE);
         gtk_widget_show(cw->panel_time_lbl);
         gtk_widget_hide(cw->panel_date_lbl);
-    } else if (shell_panel_vertical(sh)) {
-        /* a narrow panel: each line as wide as fits, the time and the date always apart */
-        gchar *d = g_date_time_format(now, date_fmt_idx_to_strftime(sh));
-        const gint room = shell_panel_text_width(sh);
-        set_label_markup(cw->panel_time_lbl, time_pt, tw, t);
-        shell_label_fit_width(GTK_LABEL(cw->panel_time_lbl), room);
-        set_label_markup(cw->panel_date_lbl, date_pt, dw, d ? d : "");
-        shell_label_fit_width(GTK_LABEL(cw->panel_date_lbl), room);
-        gtk_box_reorder_child(GTK_BOX(cw->panel_box), cw->panel_date_lbl, sh->clock_format == CLOCK_FMT_DATE_TOP ? 0 : 1);
-        gtk_widget_show(cw->panel_time_lbl);
-        gtk_widget_set_visible(cw->panel_date_lbl, sh->clock_format != CLOCK_FMT_TIME_ONLY_PURE);
-        g_free(d);
     } else {
         gchar *d = g_date_time_format(now, date_fmt_idx_to_strftime(sh));
         if (sh->clock_format == CLOCK_FMT_TIME_ONLY_PURE) {

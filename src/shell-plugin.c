@@ -1719,6 +1719,19 @@ gboolean shell_panel_vertical(UltimateShell *shell) {
     const GtkPositionType e = shell_panel_edge(shell);
     return e == GTK_POS_LEFT || e == GTK_POS_RIGHT;
 }
+GtkPositionType shell_item_edge(UltimateShell *shell, const gchar *id) {
+    if (!shell_dock_claims(shell, id)) return shell_panel_edge(shell);
+    return shell->dock_pos == DOCK_POS_LEFT ? GTK_POS_LEFT : shell->dock_pos == DOCK_POS_RIGHT ? GTK_POS_RIGHT : GTK_POS_BOTTOM;
+}
+gboolean shell_item_vertical(UltimateShell *shell, const gchar *id) {
+    if (!shell) return FALSE;
+    const GtkPositionType e = shell_item_edge(shell, id);
+    return e == GTK_POS_LEFT || e == GTK_POS_RIGHT;
+}
+gint shell_item_text_width(UltimateShell *shell, const gchar *id) {
+    if (!shell_dock_claims(shell, id)) return shell_panel_text_width(shell);
+    return MAX(28, dock_window_shelf_extent(shell) - shell_dock_edge_gap(shell) - 8);
+}
 gint shell_panel_text_width(UltimateShell *shell) {
     return CLAMP(shell->win_panel_size, 32, 64) - 8;
 }
@@ -1785,11 +1798,12 @@ static void panel_orient(UltimateShell *shell) {
         if (vert) gtk_widget_set_valign(shell->center_group, GTK_ALIGN_CENTER);
         else      gtk_widget_set_halign(shell->center_group, GTK_ALIGN_CENTER);
     }
-    if (shell->show_desktop_btn) gtk_widget_set_size_request(shell->show_desktop_btn, vert ? -1 : 10, vert ? 10 : -1);
     systray_orient(shell);
     windowck_orient(vert);
-    net_speed_orient(vert);
+    net_speed_orient(shell_item_vertical(shell, "net-speed"));
+    workspace_indicator_apply_settings(shell);
     clock_widget_relayout();
+    shell_dock_items_align(shell);
     if (shell->plugin) {
         const gint size = xfce_panel_plugin_get_size(shell->plugin);
         gtk_widget_set_size_request(GTK_WIDGET(shell->plugin), vert ? size : -1, vert ? -1 : size);
@@ -2411,6 +2425,24 @@ gboolean shell_dock_hosts_panel_widgets(UltimateShell *shell) {
 GtkWidget *shell_dock_panel_widget(UltimateShell *shell, const gchar *id) {
     if (!shell_dock_hosts_panel_widgets(shell) || !shell_dock_panel_slot(id)) return NULL;
     return shell_slot_widget(shell, shell_slot_by_id(id));
+}
+
+/* The dock's window is wider than what you see of it: on the left and right its panel items get
+   the width of the visible part. */
+void shell_dock_items_align(UltimateShell *shell) {
+    static const gchar *const IDS[] = { "ws-indicator", "net-speed", "systray", "clock", "notifications", "show-desktop" };
+    const gint wide = dock_window_shelf_extent(shell) - shell_dock_edge_gap(shell);
+    for (guint i = 0; i < G_N_ELEMENTS(IDS); i++) {
+        GtkWidget *w = shell_slot_widget(shell, shell_slot_by_id(IDS[i]));
+        if (!GTK_IS_WIDGET(w)) continue;
+        const gboolean desk = g_strcmp0(IDS[i], "show-desktop") == 0, up = shell_item_vertical(shell, IDS[i]);
+        const gboolean docked = up && shell_dock_claims(shell, IDS[i]);
+        if (!shell_dock_claims(shell, IDS[i])) gtk_widget_set_child_visible(w, TRUE);      /* the dock may have hidden it */
+        gtk_widget_set_size_request(w, docked ? wide : desk && !up ? 10 : -1, desk && up ? 10 : -1);
+        if (docked) gtk_widget_set_halign(w, shell->dock_pos == DOCK_POS_LEFT ? GTK_ALIGN_START : GTK_ALIGN_END);
+        else if (g_strcmp0(IDS[i], "net-speed") != 0 || !up) gtk_widget_set_halign(w, GTK_ALIGN_FILL);
+    }
+    dock_panel_items_sync(shell);
 }
 
 /* While the dock could not carry panel items its entries were invisible to the
@@ -4836,14 +4868,18 @@ void shell_apply_appearance_css(UltimateShell *shell) {
     if (shell->ui_btn_radius >= 0)
         g_string_append_printf(css, "%s { border-radius: %dpx; }", BTNS, shell->ui_btn_radius);
     const gboolean upright = shell_panel_vertical(shell);
-    if (upright)
-        g_string_append(css,
-            "#ultimate-root-box { padding: 6px 0; }"
-            "#ultimate-root-box #ultimate-start-btn { padding: 8px 0; }"
-            "#ultimate-root-box #ultimate-clock-btn { padding: 4px 0; }"
-            "#ultimate-root-box .ultimate-module-btn { padding: 5px 0; }"
-            "#ultimate-root-box #ultimate-show-desktop-btn, #ultimate-root-box #ultimate-show-desktop-btn:hover"
-            " { min-width: 0; min-height: 10px; margin: 4px 0 0 0; border-left: none; border-top: 1px solid alpha(@theme_fg_color, 0.25); }");
+    const gboolean dock_up = shell_dock_hosts_panel_widgets(shell) && shell->dock_pos != DOCK_POS_BOTTOM;
+    if (upright) g_string_append(css, "#ultimate-root-box { padding: 6px 0; } #ultimate-root-box #ultimate-start-btn { padding: 8px 0; }");
+    if (dock_up) g_string_append(css, "#ultimate-dock-box { padding: 0; }");      /* its items have the whole width */
+    if (upright || dock_up) {                        /* the items that stand, in the panel or in the dock */
+        const gchar *in = upright ? "#ultimate-root-box" : "#ultimate-dock-box";
+        g_string_append_printf(css,
+            "%s #ultimate-clock-btn { padding: 4px 0; }"
+            "%s .ultimate-module-btn:not(.taskbar-item-btn) { padding: 5px 0; }"
+            "%s #ultimate-show-desktop-btn, %s #ultimate-show-desktop-btn:hover"
+            " { min-width: 0; min-height: 10px; margin: 4px 0 0 0; border-left: none; border-top: 1px solid alpha(@theme_fg_color, 0.25); }",
+            in, in, in, in);
+    }
     if (shell_panel_inset(shell) > 0) {
         /* A see-through border the background does not reach into: the highlight gets smaller,
            the part that can be clicked does not. */
@@ -5953,10 +5989,12 @@ static void after_dock_space(gpointer p) {
     save_settings_to_xfconf(p);
 }
 static void dock_strip_take_split(UltimateShell *shell);
+static void dock_shape_changed(UltimateShell *shell);
 static void after_dock_pos(gpointer p) {
     dock_strip_take_split(p);
     taskbar_update_icon_sizes(p);
-    after_dock_refill(p);
+    if (shell_dock_hosts_panel_widgets(p)) dock_shape_changed(p);      /* its panel items turn with it */
+    else after_dock_refill(p);
 }
 static void dock_border_rows_sync(UltimateShell *shell) {     /* not a refill: the slider is still held */
     const gboolean on = shell->dock_border_w > 0;
@@ -5974,6 +6012,7 @@ static void after_dock_save(gpointer p)       { save_settings_to_xfconf(p); }
 /* The shape decides whether the dock may carry panel items at all: the layout has to take them
    back when it may not, and the item and arrangement lists have to stop offering them. */
 static void dock_shape_changed(UltimateShell *shell) {
+    panel_orient(shell);
     dock_window_apply_settings(shell);
     shell_apply_theme(shell);
     save_settings_to_xfconf(shell);
@@ -6101,18 +6140,16 @@ static void dock_fill_common(GtkWidget *page, UltimateShell *shell) {
 }
 
 static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
-    const gboolean ubu = shell->dock_style == 1, bottom = shell->dock_pos == DOCK_POS_BOTTOM;
+    const gboolean ubu = shell->dock_style == 1;
     const gboolean floats = !shell->dock_full_width;      /* a full-length bar has no border, corners or gap */
 
     GtkWidget *c = sc_card(page, _("Place"));
     const gchar *pos[] = { _("Bottom"), _("Left"), _("Right"), NULL };
     sc_choice(c, _("Screen edge"), NULL, pos, NULL, (gint *)&shell->dock_pos, after_dock_pos, shell);
     if (ubu) {
-        /* a panel needs a horizontal bar; on its side it is a strip or a shelf, whichever it looks like */
-        gint m = CLAMP(shell->dock_ubu_mode, 0, 2);
-        if (m == 2 && !bottom) m = floats ? 1 : 0;
+        const gint m = CLAMP(shell->dock_ubu_mode, 0, 2);
         g_dock_mode_pick = m;
-        const gchar *shape[] = { _("Strip"), _("Floating"), bottom ? _("Panel") : NULL, NULL };
+        const gchar *shape[] = { _("Strip"), _("Floating"), _("Panel"), NULL };
         const gchar *hint[]  = { _("Full length, flat against the edge"), _("A shelf like the macOS dock"),
                                  _("Can also hold the panel's items") };
         sc_choice(c, _("Shape"), hint[m], shape, NULL, &g_dock_mode_pick, after_dock_mode, shell);
@@ -6120,7 +6157,7 @@ static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
             sc_switch(c, _("Panel items"), _("The dock can hold the clock, the tray and others"),
                       &shell->dock_use_panel_widgets, after_dock_widgets, shell);
     }
-    if (!ubu || (bottom && shell->dock_ubu_mode == 2))
+    if (!ubu || shell->dock_ubu_mode == 2)
         sc_switch(c, _("Full length"), _("From one side of the screen to the other"),
                   &shell->dock_full_width, after_dock_refill, shell);
     if (floats)
