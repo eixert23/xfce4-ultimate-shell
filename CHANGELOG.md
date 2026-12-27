@@ -64,6 +64,8 @@
 **Fixed**
 - The settings window has our own icon in the taskbar and the dock, not the one of the panel. You can pin
   it there, and a click opens the settings.
+- The shell's icon shows right after a first install from source. It was a gear until the system looked
+  for new icons.
 - An app you drop on a workspace in the App Grid opens behind the grid. Its window came out on top of
   it for a few seconds.
 - *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part

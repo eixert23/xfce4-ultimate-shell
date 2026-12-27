@@ -110,3 +110,6 @@ shared_module('ultimate-accels-gtk-module',
 )
 
 subdir('po')
+
+# The system keeps a list of its icons: without this it does not find a new one until much later
+import('gnome').post_install(gtk_update_icon_cache: true)
