@@ -1092,18 +1092,6 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
             g_free(shell->layout_slots[a][i]);
             shell->layout_slots[a][i] = shell->channel
                 ? xfconf_channel_get_string(shell->channel, shell_layout_keys[a][i], "") : g_strdup("");
-            if (a == SHELL_ARR_GNOME) {                  /* it could be placed there up to 0.6 */
-                gchar **e = g_strsplit(shell->layout_slots[a][i], ";", -1);
-                GString *keep = g_string_new(NULL);
-                for (gint n = 0; e[n] != NULL; n++) {
-                    if (e[n][0] == '\0' || g_str_has_prefix(e[n], "global-menu:")) continue;
-                    if (keep->len > 0) g_string_append_c(keep, ';');
-                    g_string_append(keep, e[n]);
-                }
-                g_strfreev(e);
-                g_free(shell->layout_slots[a][i]);
-                shell->layout_slots[a][i] = g_string_free(keep, FALSE);
-            }
         }
     shell->tray_request_symbolic = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", FALSE) : FALSE;
     shell->tray_enable_network = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", TRUE) : TRUE;
@@ -2158,7 +2146,7 @@ typedef struct {
 static const ShellSlot shell_slots[] = {
     { "start",         N_("Start Menu"),              SHELL_SLOT(start_btn),            SLOT_ALL },
     { "winck",         N_("Windowck Buttons"),        SHELL_SLOT(windowck_widget),      SLOT_ALL },
-    { "global-menu",   N_("Global Menu"),             SHELL_SLOT(global_menu_widget),   SLOT_WIN | SLOT_MAC },
+    { "global-menu",   N_("Global Menu"),             SHELL_SLOT(global_menu_widget),   SLOT_ALL },
     { "app-title",     N_("Application Title"),       SHELL_SLOT(app_title_widget),     SLOT_ALL },
     { "taskbar",       N_("Taskbar"),                 SHELL_SLOT(taskbar_box),          SLOT_WIN },
     { "ws-indicator",  N_("Workspace Indicator"),     SHELL_SLOT(ws_widget),            SLOT_ALL },
@@ -2314,8 +2302,23 @@ static gboolean shell_hosted_has_appmenu(UltimateShell *shell) {
     return FALSE;
 }
 
+/* The macOS top bar always has the apps' menus; the GNOME one only when Global Menu is placed there. */
+static gboolean shell_wants_app_menus(UltimateShell *shell) {
+    if (shell->mode != LAYOUT_MACOS) return FALSE;
+    return !shell->gnome_style || (shell->layout_model && shell_slot_is_placed(shell, "global-menu"));
+}
+
+/* Application Title and Global Menu both start with the app's icon and name: once is enough. */
+static gboolean shell_title_shows_app(UltimateShell *shell) {
+    return shell->layout_model && shell_arrangement(shell) == SHELL_ARR_GNOME &&
+           shell_slot_is_placed(shell, "app-title");
+}
+
 static void shell_sync_global_menu_owner(UltimateShell *shell) {
     if (shell == NULL) return;
+    global_menu_set_badge(!shell_title_shows_app(shell));
+    if (shell_arrangement(shell) == SHELL_ARR_GNOME && xfconf_init(NULL))      /* ticked or unticked just now */
+        apply_appmenu_xsettings(xfconf_channel_get("xsettings"), shell_wants_app_menus(shell));
     gboolean has_am = shell_hosted_has_appmenu(shell);
     gboolean show_gm = shell->layout_model
         ? (shell_slot_is_placed(shell, "global-menu") && !has_am)
@@ -2953,11 +2956,11 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     sync_xfce_panel_edge_and_size(shell, is_mac);
     panel_orient(shell);
     const gboolean vert = shell_panel_vertical(shell);
-    global_menu_set_enabled(is_mac && !gnome && !shell_hosted_has_appmenu(shell));
+    global_menu_set_enabled(shell_wants_app_menus(shell) && !shell_hosted_has_appmenu(shell));
     windowck_apply_settings(shell);
 
     if (xfconf_init(NULL)) {
-        apply_appmenu_xsettings(xfconf_channel_get("xsettings"), is_mac && !gnome);
+        apply_appmenu_xsettings(xfconf_channel_get("xsettings"), shell_wants_app_menus(shell));
     }
     apply_titlebar_buttons(shell);
 
@@ -3092,7 +3095,7 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     }
 
     if (shell->global_menu_widget) {
-        if (is_mac && !gnome && !shell_hosted_has_appmenu(shell))
+        if (shell_wants_app_menus(shell) && !shell_hosted_has_appmenu(shell))
             gtk_widget_show_all(shell->global_menu_widget);
         else
             gtk_widget_hide(shell->global_menu_widget);
@@ -3223,24 +3226,28 @@ static gboolean layout_ask_to_save(UltimateShell *shell, GtkWidget *any);
 static void layout_reset_owned(UltimateShell *shell, gboolean theme_too);
 static void layout_base_forget(UltimateShell *shell);
 
-/* Does this saved shell have the macOS top bar, with the global menu? */
-static gboolean shell_file_is_macos(const gchar *path) {
+/* Does this saved shell have a top bar with the global menu? */
+static gboolean shell_file_has_app_menus(const gchar *path) {
     GKeyFile *kf = g_key_file_new();
-    gboolean mac = FALSE;
+    gboolean menus = FALSE;
     if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL)) {
         gchar *mode = g_key_file_get_string(kf, "ultimateshell", "layout_mode", NULL);
         gchar *gnome = g_key_file_get_string(kf, "ultimateshell", "gnome_style", NULL);
-        mac = g_strcmp0(mode, "i:0") == 0 && g_strcmp0(gnome, "b:true") != 0;
+        menus = g_strcmp0(mode, "i:0") == 0 && g_strcmp0(gnome, "b:true") != 0;
+        for (gint i = 0; g_strcmp0(mode, "i:0") == 0 && !menus && i < SHELL_SEC_COUNT; i++) {
+            gchar *l = g_key_file_get_string(kf, "ultimateshell", strrchr(shell_layout_keys[SHELL_ARR_GNOME][i], '/') + 1, NULL);
+            menus = l && strstr(l, "global-menu:") != NULL;
+            g_free(l);
+        }
         g_free(mode); g_free(gnome);
     }
     g_key_file_free(kf);
-    return mac;
+    return menus;
 }
 
 /* Asks before a switch. An app that is open when the global menu comes may keep its menus to itself. */
-static gboolean layout_confirm(UltimateShell *shell, GtkWidget *any, const gchar *title, const gchar *body, gboolean to_mac) {
-    const gboolean is_mac = shell->mode == LAYOUT_MACOS && !shell->gnome_style;
-    gchar *all = (to_mac && !is_mac)
+static gboolean layout_confirm(UltimateShell *shell, GtkWidget *any, const gchar *title, const gchar *body, gboolean menus) {
+    gchar *all = (menus && !shell_wants_app_menus(shell))
         ? g_strconcat(body, "\n\n", _("Apps that are already open may need to be opened again to show their menus in the top bar."), NULL)
         : g_strdup(body);
     const gboolean go = settings_confirm(any, title, all, _("_Switch"));
@@ -3266,7 +3273,7 @@ static gboolean layout_switch(UltimateShell *shell, GtkWidget *any, gint fixed, 
         gchar *path = shell_file_for(saved);
         go = layout_confirm(shell, any, msg,
                 _("Your current Ultimate Shell settings will be replaced by this saved shell. The panel restarts to apply them."),
-                shell_file_is_macos(path))
+                shell_file_has_app_menus(path))
              && shell_import_from_path(shell, path, TRUE);
         if (go) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", saved);
         g_free(path); g_free(msg);
@@ -6459,6 +6466,7 @@ static const gchar *ssui_slot_label(UltimateShell *shell, const ShellSlot *slot)
 /* Items whose widget is built only when a setting says so: the tick in column 2
    drives that setting as well as the arrangement. */
 static void cards_refill_netspeed(UltimateShell *shell);
+static void cards_refill_gmenu(UltimateShell *shell);
 static void ssui_feature_sync(GtkToggleButton *chk, const gchar *id, UltimateShell *shell) {
     if (id == NULL || shell == NULL) return;
     if      (g_strcmp0(id, "ws-indicator") == 0) on_ws_enabled_toggled(chk, shell);
@@ -6900,6 +6908,7 @@ static void on_ssui_item_toggled(GtkToggleButton *chk, SsUI *ui) {
             global_menu_set_enabled(FALSE);
         ssui_sync_visibility(ui->shell, ui->arr);
     }
+    if (g_strcmp0(id, "app-title") == 0) cards_refill_gmenu(ui->shell);   /* one of the two shows the app */
     ssui_set_selection(ui, id);
 }
 
@@ -8609,6 +8618,7 @@ static void after_gmenu_refill(gpointer p) { gm_apply_appearance(p); cards_refil
 static void fill_gmenu(GtkWidget *page, UltimateShell *shell) {
     const gchar *w[] = { _("Regular"), _("Medium"), _("Bold"), NULL };
     GtkWidget *c = sc_card(page, _("App in front"));
+    gtk_widget_set_sensitive(c, !shell_title_shows_app(shell));       /* shown by Application Title then */
     sc_switch(c, _("Show its icon"), NULL, &shell->gm_show_icon, after_gmenu_refill, shell);
     if (shell->gm_show_icon)
         sc_slider(c, _("Icon size"), NULL, 10, 32, 1, "px", &shell->gm_icon_size, after_gmenu, shell);
@@ -8726,6 +8736,7 @@ static void after_net_speed(gpointer p) {
     ssui_refresh_lists(p);                    /* its tick under the panel's items */
 }
 static void cards_refill_netspeed(UltimateShell *shell) { cards_refill(CP_NETSPEED, shell); }
+static void cards_refill_gmenu(UltimateShell *shell)    { cards_refill(CP_GMENU, shell); }
 static void fill_netspeed(GtkWidget *page, UltimateShell *shell) {
     GtkWidget *c = sc_card(page, NULL);
     sc_switch(c, _("Show network speed"), _("Download and upload, on the panel"), &shell->net_speed_show, after_net_speed, shell);

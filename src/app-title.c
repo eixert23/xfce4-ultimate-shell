@@ -44,6 +44,9 @@ static void at_refresh(AppTitle *a) {
     gchar *mk = g_markup_printf_escaped("<b>%s</b>", name ? name : "");
     gtk_label_set_markup(GTK_LABEL(a->lbl), mk);
     g_free(mk);
+    /* next to the global menu, which wants all the room, the name would be cut to "..." */
+    gtk_label_set_width_chars(GTK_LABEL(a->lbl), name && a->shell->layout_model && shell_slot_is_placed(a->shell, "global-menu")
+                              ? (gint)MIN(g_utf8_strlen(name, -1) + 1, 25) : -1);
     const gchar *title = wnck_window_get_name(w);
     gtk_widget_set_tooltip_text(a->btn, title && title[0] ? title : name);
 

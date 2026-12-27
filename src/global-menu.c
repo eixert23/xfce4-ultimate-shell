@@ -156,6 +156,7 @@ static gint     g_gm_icon_size  = 16;
 static gboolean g_gm_show_name  = TRUE;
 static gint     g_gm_name_weight = 2;    /* 0 regular, 1 medium, 2 bold */
 static gint     g_gm_name_max   = 25;
+static gboolean g_gm_badge      = TRUE;  /* FALSE: Application Title next to it shows the app */
 
 static const gchar *gm_weight_attr(void) {
     return (g_gm_name_weight == 0) ? "normal" : (g_gm_name_weight == 1) ? "medium" : "bold";
@@ -578,6 +579,7 @@ static void gm_set_app_icon(GlobalMenuWidget *gm, WnckWindow *win) {
 static void refresh_active_app_bold_title(GlobalMenuWidget *gm) {
     if (!gm || !GTK_IS_LABEL(gm->app_name_lbl)) return;
     WnckWindow *win = get_valid_active_win(gm);
+    gtk_widget_set_visible(gm->app_name_eb, g_gm_badge);
     gm_set_app_icon(gm, win);
     if (!win) {
         const gchar *desk = gm_desktop_label();
@@ -3380,6 +3382,12 @@ void global_menu_set_appearance(gboolean show_icon, gint icon_size,
     g_gm_show_name   = show_name;
     g_gm_name_weight = name_weight;
     g_gm_name_max    = name_max;
+    if (g_gm) refresh_active_app_bold_title(g_gm);
+}
+
+void global_menu_set_badge(gboolean show) {
+    if (g_gm_badge == show) return;
+    g_gm_badge = show;
     if (g_gm) refresh_active_app_bold_title(g_gm);
 }
 

@@ -122,7 +122,6 @@
 - App Grid has 7 columns now, not 8. A number you chose yourself stays; if you want 8, set it again once.
 - After you switch to the macOS layout, an app that was already open may need to be opened again to
   show its menus in the top bar.
-- Global Menu is not available in the GNOME top bar any more.
 - The Panel layout option of the taskbar is gone. Use the Arrangement list instead.
 - If Quick Settings follows the layout, it looks different in the GNOME layout now. You can
   choose another look in the System Tray settings.
