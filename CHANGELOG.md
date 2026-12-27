@@ -3,128 +3,32 @@
 ## 0.7.0 — 2026-12-26
 
 **New**
-- The settings have a new look: clear cards that show only the options that apply.
-- Quick Settings has a power button in the GNOME look, with Suspend, Restart, Power Off,
-  Log Out and Switch User.
-- In the GNOME layout, the dock can stay hidden until you open App Grid.
-- The macOS, Windows and GNOME layouts are now fixed, each with its own start menu, dock and
-  calendar. Change what you like and save it as your own shell. If you switch layout without
-  saving, you are asked first.
-- The shell always follows your GTK theme. Pick a theme, icons and title bars for light and for
-  dark in General ▸ System look. *Dark mode* in Quick Settings then switches your apps and the
-  shell together.
-- A saved shell also remembers your GTK, icon and title bar themes, for light and dark. Save
-  your older shells again to add them.
-- A *Save* button for the shell theme you are using. You also see right away when it has changes.
-- Right-click the start button, the clock, Quick Settings or the workspace indicator to change
-  its style. Quick Settings can be turned off there too: you then get separate tray icons.
-- Switch between the layouts and your saved shells from the right-click menu of the panel and of the
-  start button.
-- The panel of the Windows layout can stand on the left or right of the screen: *Panel (Windows)*, *Screen
-  edge*. The apps follow the start button there, and your settings for the bottom or top come back when it
-  goes there again. When there is no room for all apps, the mouse wheel scrolls them.
-- The Ubuntu dock can be a panel on the left or right too, with the clock, the tray and the other panel
-  items. Up to now it could only do that at the bottom.
-- Workspace View works with a panel or dock on the left or right: it no longer covers the panel, and its
-  button in the macOS dock reacts there. It also fills the space around a floating dock.
-- *Windowck Buttons* has three styles: *macOS* (close, minimize, maximize), *Left* (close, maximize,
-  minimize) and *Right* (minimize, maximize, close). They work in every layout, for the panel and for the
-  title bars of your windows, and each layout remembers its own.
-- Twelve icons of our own for the Start button, the Apple Menu, Launchpad and App Grid. Every button can
-  use any of them, and they look the same with every icon theme. The Start button of the Windows layout
-  has a new one, and is a bit bigger.
-- The blur behind the panel and the dock is live: a window you drag under them is blurred too, not
-  only the wallpaper.
-- On a see-through panel or dock, the text and tray icons turn black or white when the wallpaper
-  makes them hard to read, as on macOS. A soft shadow helps on mixed wallpapers.
-- Popups and menus do the same with what is behind them, and each card in them on its own. Their
-  opacity can go down to 10 %.
-- The right-click menu of the panel has the shell's look too.
+- New settings window
+- Three ready layouts: macOS, Windows, GNOME
+- Save your own layout
+- One switch for dark and light mode
+- Panel and Ubuntu dock on the left or right
+- Three window button styles
+- New start button icons
+- Right-click to change styles
+- Live blur
 
 **Better**
-- App Grid and Launchpad are cleaner: no user picture or power buttons at the bottom. Turn
-  them back on in the Start Menu settings.
-- Switching between the macOS, Windows and GNOME layouts no longer logs you out. The panel restarts
-  and your apps stay open.
-- Quick Settings is on in all three layouts, each with its own look.
-- The GNOME top bar always shows the workspace indicator, also with one workspace.
-- The Windows panel is 48 px high with larger icons, and the top bars are 30 px.
-- The running apps in the Windows panel look like Windows 11: the mark sits inside the card and
-  the other open apps have a grey one. You can set the space above and below the items.
-- Dock icons are a little smaller and closer together.
-- You can make the Classic start menu shorter: its right column scrolls. *Run…* is gone from it.
-- When the apps do not fit, you can scroll them in the Ubuntu dock, and the macOS dock shrinks
-  its icons.
-- Tray icons are smaller, one-colour and have more room. On new installs, a left click opens
-  an icon's menu.
-- App Grid and Launchpad fill bigger screens: icons, names and the space between them grow with
-  the screen. You can set your own spacing in the Start Menu settings.
-- The dock is always there in Launchpad and App Grid, also when it is set to hide.
-- App Grid and Launchpad stay open when you right-click a dock icon.
-- A hiding dock slides all the way to the screen edge.
-- Show Desktop and Network Speed can go in the Ubuntu dock.
-- Reset only changes the page you are on.
-- You are asked before a saved shell theme is replaced. Unsaved theme changes are asked about
-  when you close the settings, not on every page.
-- Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
+- Change layout without logging out
+- Cleaner App Grid and Launchpad
+- Windows panel looks like Windows 11
+- Text is easier to read
+- Docks fit any screen
+- Five more languages
 
 **Fixed**
-- The settings window has our own icon in the taskbar and the dock, not the one of the panel. You can pin
-  it there, and a click opens the settings.
-- The shell's icon shows right after a first install from source. It was a gear until the system looked
-  for new icons.
-- When the Ubuntu dock is a panel and hides, its clock, tray and other items hide with it. They stayed
-  on the screen.
-- An app you drop on a workspace in the App Grid opens behind the grid. Its window came out on top of
-  it for a few seconds.
-- *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part
-  of it.
-- *Application Title* goes away when you remove it from the GNOME top bar. It also works in the
-  Windows and macOS panels now.
-- The menus of native plugins have the shell's look, transparency, blur and font, and their text is
-  readable on a see-through panel.
-- Native plugins on the panel have the text colour and the highlight of the shell's own items. With some
-  themes their names were white on a light panel.
-- Switching between dark and light mode changes the panel and the settings window faster, and
-  without a flash of mixed colours.
-- The calendar is no longer too tall after you change to a smaller style.
-- Tray icons in the Ubuntu dock no longer get the black shadow of the app icons.
-- Submenus in the global menu always have the shell's look and blur. In some apps, such as
-  Thunar, they were plain.
-- The Classic start menu opens above the dock, not partly behind it.
-- A menu grows when an app adds items while it is opening. It was too short and had to be
-  scrolled the first time.
-- Turning Quick Settings on again could crash the panel.
-- The panel could crash at random, most often right after login.
-- Your changes in one layout no longer show up in the others.
-- The panel could stay away after a restart from the settings.
-- Removing Ultimate Shell from the panel no longer crashes it. Your panel and your apps'
-  menus come back as they were.
-- The Quick Settings button could be missing after login.
-- The tray no longer leaves a gap next to the ▼ arrow, or shows the arrow when nothing is
-  hidden.
-- Network Speed no longer comes back on its own when you move panel items.
-- The small workspaces in App Grid always show the current wallpaper.
-- Switching workspace in App Grid no longer leaves a piece of another wallpaper or
-  makes the icons jump.
-- The Super key closes an open right-click menu before it opens the start menu.
-- A dock on the left or right no longer grows past the screen when it holds many apps.
-- The dock follows the screen when its resolution changes.
-- Fedora users are no longer told to install Debian packages.
-- Options that did nothing are gone from the settings.
+- Crashes, and a panel that sometimes did not come back
+- Slow change between dark and light
+- Many small dock, tray, menu and App Grid problems
 
 **Good to know**
-- The colours *Light*, *Dark* and *Custom* are gone, and so are the four built-in macOS and
-  Windows 11 themes. If you used one, the shell now has the colours of your GTK theme.
-- After an update your layout stays as it is. Save it as a shell before you switch, or it is
-  replaced by the fixed one.
-- If you never picked an icon for the start buttons, they have the new ones now. Your own icons stay.
-- App Grid has 7 columns now, not 8. A number you chose yourself stays; if you want 8, set it again once.
-- After you switch to the macOS layout, an app that was already open may need to be opened again to
-  show its menus in the top bar.
-- The Panel layout option of the taskbar is gone. Use the Arrangement list instead.
-- If Quick Settings follows the layout, it looks different in the GNOME layout now. You can
-  choose another look in the System Tray settings.
+- Save your layout before you switch, or you lose your changes
+- The old colour choices and built-in themes are gone
 
 ## 0.6.1 — 2026-12-23
 
