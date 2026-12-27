@@ -34,7 +34,9 @@ static void at_disconnect(AppTitle *a) {
 
 static void at_refresh(AppTitle *a) {
     if (!a || !GTK_IS_WIDGET(a->btn)) return;
-    gboolean on = a->shell && a->shell->mode == LAYOUT_MACOS && a->shell->gnome_style;
+    gboolean on = a->shell && (a->shell->layout_model
+        ? shell_slot_is_placed(a->shell, "app-title")
+        : a->shell->mode == LAYOUT_MACOS && a->shell->gnome_style);
     WnckWindow *w = on ? global_menu_active_app_window() : NULL;
     if (!w) { gtk_widget_hide(a->btn); return; }
 

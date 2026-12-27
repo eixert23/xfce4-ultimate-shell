@@ -64,7 +64,7 @@ Ultimate Shell replaces the whole panel, so start with an empty one:
 3. Click **Add** and choose **Ultimate Shell**.
 
 It starts in the Windows layout. To change it, right-click the shell ▸ **Properties ▸ General ▸
-Desktop layout**. Changing the layout logs you out.
+Desktop layout**. The panel restarts when you change it, and your apps stay open.
 
 Miss one of your old plugins? Right-click the shell ▸ **Properties**, and tick it under
 **Native Plugins**.

@@ -29,6 +29,8 @@
 **Better**
 - App Grid and Launchpad are cleaner: no user picture or power buttons at the bottom. Turn
   them back on in the Start Menu settings.
+- Switching between the macOS, Windows and GNOME layouts no longer logs you out. The panel restarts
+  and your apps stay open.
 - Quick Settings is on in all three layouts, each with its own look.
 - The GNOME top bar always shows the workspace indicator, also with one workspace.
 - The Windows panel is 48 px high with larger icons, and the top bars are 30 px.
@@ -52,6 +54,10 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
+- *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part
+  of it.
+- *Application Title* goes away when you remove it from the GNOME top bar. It also works in the
+  Windows and macOS panels now.
 - The menus of native plugins have the shell's look, transparency, blur and font, and their text is
   readable on a see-through panel.
 - Native plugins on the panel have the text colour and the highlight of the shell's own items. With some
@@ -68,7 +74,6 @@
 - Turning Quick Settings on again could crash the panel.
 - The panel could crash at random, most often right after login.
 - Your changes in one layout no longer show up in the others.
-- The panel no longer jumps to the other edge before you are logged out.
 - The panel could stay away after a restart from the settings.
 - Removing Ultimate Shell from the panel no longer crashes it. Your panel and your apps'
   menus come back as they were.
@@ -90,6 +95,8 @@
   Windows 11 themes. If you used one, the shell now has the colours of your GTK theme.
 - After an update your layout stays as it is. Save it as a shell before you switch, or it is
   replaced by the fixed one.
+- After you switch to the macOS layout, an app that was already open may need to be opened again to
+  show its menus in the top bar.
 - Global Menu is not available in the GNOME top bar any more.
 - The Panel layout option of the taskbar is gone. Use the Arrangement list instead.
 - If Quick Settings follows the layout, it looks different in the GNOME layout now. You can

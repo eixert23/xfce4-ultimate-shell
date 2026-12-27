@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: xfce4-ultimate-shell 0.7.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 15:05+0800\n"
+"POT-Creation-Date: 2026-12-27 10:56+0800\n"
 "PO-Revision-Date: 2026-11-29 10:00+0100\n"
 "Last-Translator: Nestor Diaz <nestor@freepress.coop>\n"
 "Language-Team: Arabic <arabic@li.org>\n"
@@ -44,7 +44,7 @@ msgstr "<span font_desc='34' weight='300'>%s</span>"
 msgid "<span size='large'>%s</span>"
 msgstr "<span size='large'>%s</span>"
 
-#: src/clock-widget.c:305 src/shell-plugin.c:7701 src/start-menu.c:5387
+#: src/clock-widget.c:305 src/shell-plugin.c:7650 src/start-menu.c:5387
 #: src/systray.c:2820
 #, c-format
 msgid "<span size='x-large' weight='bold'>%s</span>"
@@ -64,40 +64,40 @@ msgstr "منذ %d دقيقة"
 msgid "%d h ago"
 msgstr "منذ %d ساعة"
 
-#: src/clock-widget.c:577 src/clock-widget.c:643 src/clock-widget.c:671
+#: src/clock-widget.c:575 src/clock-widget.c:641 src/clock-widget.c:669
 msgid "Go to today"
 msgstr "الانتقال إلى اليوم"
 
-#: src/clock-widget.c:608
+#: src/clock-widget.c:606
 msgid "<span size='large'>No Notifications</span>"
 msgstr "<span size='large'>لا توجد إشعارات</span>"
 
-#: src/clock-widget.c:618 src/notifications.c:820 src/shell-plugin.c:8441
+#: src/clock-widget.c:616 src/notifications.c:820 src/shell-plugin.c:8402
 #: src/systray.c:6140 src/systray.c:6176
 msgid "Do Not Disturb"
 msgstr "عدم الإزعاج"
 
-#: src/clock-widget.c:633 src/shell-plugin.c:3998 src/systray.c:4231
+#: src/clock-widget.c:631 src/shell-plugin.c:3968 src/systray.c:4231
 #: src/systray.c:10388
 msgid "Clear"
 msgstr "مسح"
 
-#: src/dock-window.c:416 src/shell-plugin.c:3819 src/shell-plugin.c:6097
-#: src/shell-plugin.c:6932
+#: src/dock-window.c:416 src/shell-plugin.c:3789 src/shell-plugin.c:6046
+#: src/shell-plugin.c:6881
 msgid "Launchpad"
 msgstr "منصة التشغيل"
 
-#: src/dock-window.c:422 src/workspace-view.c:2496
+#: src/dock-window.c:422 src/workspace-view.c:2497
 msgid "Workspace View"
 msgstr "عرض مساحات العمل"
 
-#: src/dock-window.c:435 src/global-menu.c:2135 src/shell-plugin.c:3972
-#: src/shell-plugin.c:6100 src/shell-plugin.c:6938 src/start-menu.c:4828
+#: src/dock-window.c:435 src/global-menu.c:2135 src/shell-plugin.c:3942
+#: src/shell-plugin.c:6049 src/shell-plugin.c:6887 src/start-menu.c:4828
 msgid "Trash"
 msgstr "المهملات"
 
-#: src/dock-window.c:1944 src/global-menu.c:455 src/global-menu.c:602
-#: src/global-menu.c:3365 src/notifications.c:710 src/shell-plugin.c:1779
+#: src/dock-window.c:1947 src/global-menu.c:455 src/global-menu.c:602
+#: src/global-menu.c:3365 src/notifications.c:710 src/shell-plugin.c:1780
 #: src/systray.c:2338 src/systray.c:2977 src/windowck.c:69
 msgid "Ultimate Shell"
 msgstr "Ultimate Shell"
@@ -146,8 +146,8 @@ msgstr "البحث في القوائم…"
 
 #: src/global-menu.c:1291 src/global-menu.c:1329 src/global-menu.c:1335
 #: src/global-menu.c:2137 src/taskbar.c:812 src/taskbar.c:1249
-#: src/workspace-view.c:1715 src/workspace-view.c:1821
-#: src/workspace-view.c:1822
+#: src/workspace-view.c:1716 src/workspace-view.c:1822
+#: src/workspace-view.c:1823
 msgid "Window"
 msgstr "نافذة"
 
@@ -231,7 +231,7 @@ msgstr "انتقال"
 msgid "Home"
 msgstr "المنزل"
 
-#: src/global-menu.c:2132 src/shell-plugin.c:8246 src/start-menu.c:5415
+#: src/global-menu.c:2132 src/shell-plugin.c:8207 src/start-menu.c:5415
 msgid "Desktop"
 msgstr "سطح المكتب"
 
@@ -290,8 +290,8 @@ msgstr "إزالة"
 msgid "Notifications (Do Not Disturb)"
 msgstr "الإشعارات (عدم الإزعاج)"
 
-#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:2001
-#: src/shell-plugin.c:8571
+#: src/notifications.c:602 src/notifications.c:789 src/shell-plugin.c:2002
+#: src/shell-plugin.c:8532
 msgid "Notifications"
 msgstr "الإشعارات"
 
@@ -316,7 +316,7 @@ msgstr "لا توجد إشعارات"
 msgid "Default colour"
 msgstr "اللون الافتراضي"
 
-#: src/shell-plugin.c:1401
+#: src/shell-plugin.c:1402
 #, c-format
 msgid ""
 "button, menuitem, .ultimate-module-btn, .taskbar-item-btn, #ultimate-start-"
@@ -329,7 +329,7 @@ msgstr ""
 ".ap-icon-btn, scale slider, switch, switch slider { transition-duration: "
 "%dms; transition-timing-function: ease-out; }"
 
-#: src/shell-plugin.c:1767
+#: src/shell-plugin.c:1768
 msgid ""
 "Install it, then log out and back in:\n"
 "sudo apt install appmenu-gtk3-module appmenu-gtk2-module"
@@ -337,19 +337,19 @@ msgstr ""
 "ثبّته، ثم سجّل الخروج وعُد للدخول:\n"
 "sudo apt install appmenu-gtk3-module appmenu-gtk2-module"
 
-#: src/shell-plugin.c:1769
+#: src/shell-plugin.c:1770
 msgid ""
 "Fedora has no package for it, so these apps keep their menus in their own "
 "window."
 msgstr "لا توفر Fedora حزمة له، لذلك تبقى قوائم هذه التطبيقات داخل نوافذها."
 
-#: src/shell-plugin.c:1770
+#: src/shell-plugin.c:1771
 msgid ""
 "Install your system's appmenu-gtk-module package, then log out and back in."
 msgstr ""
 "ثبّت حزمة appmenu-gtk-module الخاصة بنظامك، ثم سجّل الخروج وعُد للدخول."
 
-#: src/shell-plugin.c:1777
+#: src/shell-plugin.c:1778
 msgid ""
 "GTK apps (Thunar, Mousepad, GIMP…) need the app-menu helper to show their "
 "menus in the top bar."
@@ -357,61 +357,73 @@ msgstr ""
 "تحتاج تطبيقات GTK (Thunar وMousepad وGIMP…) إلى الأداة المساعدة للقوائم كي "
 "تظهر قوائمها في الشريط العلوي."
 
-#: src/shell-plugin.c:1780
+#: src/shell-plugin.c:1781
 msgid "Global menus for GTK apps"
 msgstr "القوائم العامة لتطبيقات GTK"
 
-#: src/shell-plugin.c:1990 src/shell-plugin.c:8566
+#: src/shell-plugin.c:1991 src/shell-plugin.c:8527
 msgid "Start Menu"
 msgstr "قائمة ابدأ"
 
-#: src/shell-plugin.c:1991 src/shell-plugin.c:8551
+#: src/shell-plugin.c:1992 src/shell-plugin.c:8512
 msgid "Windowck Buttons"
 msgstr "أزرار النوافذ Windowck"
 
-#: src/shell-plugin.c:1992 src/shell-plugin.c:8552
+#: src/shell-plugin.c:1993 src/shell-plugin.c:8513
 msgid "Global Menu"
 msgstr "القائمة العامة"
 
-#: src/shell-plugin.c:1993
+#: src/shell-plugin.c:1994
 msgid "Application Title"
 msgstr "عنوان التطبيق"
 
-#: src/shell-plugin.c:1994 src/shell-plugin.c:8564
+#: src/shell-plugin.c:1995 src/shell-plugin.c:8525
 msgid "Taskbar"
 msgstr "شريط المهام"
 
-#: src/shell-plugin.c:1995
+#: src/shell-plugin.c:1996
 msgid "Workspace Indicator"
 msgstr "مؤشر مساحات العمل"
 
-#: src/shell-plugin.c:1996 src/shell-plugin.c:6099 src/shell-plugin.c:6936
-#: src/shell-plugin.c:8553
+#: src/shell-plugin.c:1997 src/shell-plugin.c:6048 src/shell-plugin.c:6885
+#: src/shell-plugin.c:8514
 msgid "Workspace View Button"
 msgstr "زر عرض مساحات العمل"
 
-#: src/shell-plugin.c:1997 src/shell-plugin.c:9022
+#: src/shell-plugin.c:1998 src/shell-plugin.c:9035
 msgid "Show Desktop"
 msgstr "إظهار سطح المكتب"
 
-#: src/shell-plugin.c:1998 src/shell-plugin.c:8568
+#: src/shell-plugin.c:1999 src/shell-plugin.c:8529
 msgid "Network Speed"
 msgstr "سرعة الشبكة"
 
-#: src/shell-plugin.c:1999 src/shell-plugin.c:8569
+#: src/shell-plugin.c:2000 src/shell-plugin.c:8530
 msgid "System Tray"
 msgstr "علبة النظام"
 
-#: src/shell-plugin.c:2000 src/shell-plugin.c:8567
+#: src/shell-plugin.c:2001 src/shell-plugin.c:8528
 msgid "Clock & Calendar"
 msgstr "الساعة والتقويم"
 
-#: src/shell-plugin.c:2942
+#: src/shell-plugin.c:2947
+msgid ""
+"Apps that are already open may need to be opened again to show their menus in"
+" the top bar."
+msgstr ""
+"قد تحتاج إلى إعادة فتح التطبيقات المفتوحة بالفعل لتظهر قوائمها في الشريط "
+"العلوي."
+
+#: src/shell-plugin.c:2949
+msgid "_Switch"
+msgstr "_تبديل"
+
+#: src/shell-plugin.c:2960
 #, c-format
 msgid "Switch to saved shell \"%s\"?"
 msgstr "هل تريد التبديل إلى القشرة المحفوظة \"%s\"؟"
 
-#: src/shell-plugin.c:2944
+#: src/shell-plugin.c:2963
 msgid ""
 "Your current Ultimate Shell settings will be replaced by this saved shell. "
 "The panel restarts to apply them."
@@ -419,164 +431,138 @@ msgstr ""
 "ستحل هذه القشرة المحفوظة محل إعدادات Ultimate Shell الحالية. يُعاد تشغيل "
 "اللوحة لتطبيقها."
 
-#: src/shell-plugin.c:2945
-msgid "_Switch"
-msgstr "_تبديل"
-
-#: src/shell-plugin.c:2988
-msgid "Switch Desktop Shell Paradigm & Log Out?"
-msgstr "تبديل نمط قشرة سطح المكتب وتسجيل الخروج؟"
-
-#: src/shell-plugin.c:2992
+#: src/shell-plugin.c:2987
 #, c-format
-msgid ""
-"Switching to %s requires logging out of your session so Global Menu modules, "
-"X11 struts, and panel layouts initialize cleanly. Please make sure any open "
-"documents are saved before continuing."
-msgstr ""
-"يتطلب التبديل إلى %s تسجيل الخروج من جلستك كي تبدأ وحدات القائمة العامة "
-"وهوامش X11 وتخطيطات الشريط بشكل سليم. يُرجى حفظ المستندات المفتوحة قبل "
-"المتابعة."
+msgid "Switch to “%s”?"
+msgstr "هل تريد التبديل إلى «%s»؟"
 
-#: src/shell-plugin.c:2995
-msgid "GNOME Top Bar + Bottom Dock Layout"
-msgstr "تخطيط الشريط العلوي GNOME + الرصيف السفلي"
+#: src/shell-plugin.c:2989
+msgid "The panel restarts to change the layout. Your apps stay open."
+msgstr "يُعاد تشغيل اللوحة لتغيير التخطيط. تبقى تطبيقاتك مفتوحة."
 
-#: src/shell-plugin.c:2997
-msgid "macOS Menu Bar + Bottom Dock Layout"
-msgstr "تخطيط شريط قوائم macOS + رصيف سفلي"
-
-#: src/shell-plugin.c:2998
-msgid "Windows 11 / 10 / Plasma Taskbar Layout"
-msgstr "تخطيط شريط مهام Windows 11 / 10 / Plasma"
-
-#: src/shell-plugin.c:3002 src/shell-plugin.c:3359 src/shell-plugin.c:3454
-#: src/shell-plugin.c:3514 src/shell-plugin.c:3727 src/shell-plugin.c:4268
-#: src/shell-plugin.c:4324 src/shell-plugin.c:4357 src/shell-plugin.c:4409
-#: src/shell-plugin.c:4430 src/shell-plugin.c:5410 src/shell-plugin.c:5498
-#: src/shell-plugin.c:5514 src/start-menu.c:2034 src/start-menu.c:5481
-#: src/systray.c:8370 src/taskbar.c:1193 src/workspace-view.c:1586
-msgid "_Cancel"
-msgstr "إل_غاء"
-
-#: src/shell-plugin.c:3003
-msgid "_Switch & Log Out"
-msgstr "_تبديل وتسجيل الخروج"
-
-#: src/shell-plugin.c:3037
+#: src/shell-plugin.c:3007
 msgid "A single scrolling list of apps with search."
 msgstr "قائمة واحدة للتطبيقات مع بحث."
 
-#: src/shell-plugin.c:3038
+#: src/shell-plugin.c:3008
 msgid ""
 "Two columns like Windows 7: apps and categories left, places and power right."
 msgstr ""
 "عمودان مثل Windows 7: التطبيقات والفئات يسارًا، والأماكن والطاقة يمينًا."
 
-#: src/shell-plugin.c:3039
+#: src/shell-plugin.c:3009
 msgid ""
 "Centred like Windows 11: pinned apps grid, All apps list and Recommended."
 msgstr ""
 "في الوسط مثل Windows 11: شبكة التطبيقات المثبتة وقائمة كل التطبيقات "
 "والتوصيات."
 
-#: src/shell-plugin.c:3040
+#: src/shell-plugin.c:3010
 msgid "Like Whisker Menu: categories down the side, their apps next to them."
 msgstr "مثل Whisker Menu: الفئات على الجانب وتطبيقاتها بجوارها."
 
-#: src/shell-plugin.c:3041
+#: src/shell-plugin.c:3011
 msgid ""
 "Full screen like macOS: pages of app icons, with a category row if you want "
 "one."
 msgstr ""
 "ملء الشاشة مثل macOS: صفحات من أيقونات التطبيقات، مع صف للفئات إن أردت."
 
-#: src/shell-plugin.c:3042
+#: src/shell-plugin.c:3012
 msgid ""
 "Like Windows 10: A–Z list on the left, resizable pinned tiles on the right."
 msgstr ""
 "مثل Windows 10: قائمة أبجدية يسارًا، وبلاطات قابلة لتغيير الحجم يمينًا."
 
-#: src/shell-plugin.c:3043
+#: src/shell-plugin.c:3013
 msgid "Full screen like GNOME: workspace overview on top, pages of apps below."
 msgstr "ملء الشاشة مثل GNOME: مساحات العمل في الأعلى وصفحات التطبيقات تحتها."
 
-#: src/shell-plugin.c:3357 src/shell-plugin.c:3498 src/shell-plugin.c:3511
+#: src/shell-plugin.c:3327 src/shell-plugin.c:3468 src/shell-plugin.c:3481
 msgid "Select an Icon"
 msgstr "اختيار رمز"
 
-#: src/shell-plugin.c:3453
+#: src/shell-plugin.c:3329 src/shell-plugin.c:3424 src/shell-plugin.c:3484
+#: src/shell-plugin.c:3697 src/shell-plugin.c:4238 src/shell-plugin.c:4294
+#: src/shell-plugin.c:4327 src/shell-plugin.c:4379 src/shell-plugin.c:4400
+#: src/shell-plugin.c:5359 src/shell-plugin.c:5447 src/shell-plugin.c:5463
+#: src/start-menu.c:2034 src/start-menu.c:5481 src/systray.c:8370
+#: src/taskbar.c:1193 src/workspace-view.c:1587
+msgid "_Cancel"
+msgstr "إل_غاء"
+
+#: src/shell-plugin.c:3423
 msgid "Select Image File"
 msgstr "اختيار ملف صورة"
 
-#: src/shell-plugin.c:3454
+#: src/shell-plugin.c:3424
 msgid "_Open"
 msgstr "_فتح"
 
-#: src/shell-plugin.c:3456
+#: src/shell-plugin.c:3426
 msgid "Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"
 msgstr "ملفات الرموز والصور (*.svg, *.png, *.xpm, *.ico)"
 
-#: src/shell-plugin.c:3529
+#: src/shell-plugin.c:3499
 msgid "Select icon from:"
 msgstr "اختيار الرمز من:"
 
-#: src/shell-plugin.c:3531
+#: src/shell-plugin.c:3501
 msgid "All Icons (Top 90 Matches)"
 msgstr "كل الرموز (أفضل 90 نتيجة)"
 
-#: src/shell-plugin.c:3532
+#: src/shell-plugin.c:3502
 msgid "Application Icons"
 msgstr "رموز التطبيقات"
 
-#: src/shell-plugin.c:3533
+#: src/shell-plugin.c:3503
 msgid "Distributor Logos, Places & System Icons"
 msgstr "شعارات الموزّعين والمواقع ورموز النظام"
 
-#: src/shell-plugin.c:3534
+#: src/shell-plugin.c:3504
 msgid "Category Icons"
 msgstr "رموز الفئات"
 
-#: src/shell-plugin.c:3535
+#: src/shell-plugin.c:3505
 msgid "Action Icons"
 msgstr "رموز الإجراءات"
 
-#: src/shell-plugin.c:3536
+#: src/shell-plugin.c:3506
 msgid "Image Files on Disk (.svg / .png)..."
 msgstr "ملفات صور على القرص (.svg / .png)..."
 
-#: src/shell-plugin.c:3542
+#: src/shell-plugin.c:3512
 msgid "Search icon:"
 msgstr "البحث عن رمز:"
 
-#: src/shell-plugin.c:3544
+#: src/shell-plugin.c:3514
 msgid ""
 "Type to filter (e.g. debian, distributor-logo, start-here, launchpad)..."
 msgstr ""
 "اكتب للتصفية (مثل debian أو distributor-logo أو start-here أو launchpad)..."
 
-#: src/shell-plugin.c:3655
+#: src/shell-plugin.c:3625
 msgid "Choose Icon..."
 msgstr "اختيار رمز..."
 
-#: src/shell-plugin.c:3656
+#: src/shell-plugin.c:3626
 msgid "Open visual icon chooser"
 msgstr "فتح مُنتقي الأيقونات"
 
-#: src/shell-plugin.c:3660
+#: src/shell-plugin.c:3630
 msgid "Reset to default icon"
 msgstr "إعادة تعيين الأيقونة الافتراضية"
 
-#: src/shell-plugin.c:3738
+#: src/shell-plugin.c:3708
 #, c-format
 msgid "Reset “%s” to defaults?"
 msgstr "إعادة تعيين “%s” إلى الإعدادات الافتراضية؟"
 
-#: src/shell-plugin.c:3738
+#: src/shell-plugin.c:3708
 msgid "this page"
 msgstr "هذه الصفحة"
 
-#: src/shell-plugin.c:3740
+#: src/shell-plugin.c:3710
 msgid ""
 "Only the settings on this page go back to their defaults. The panel restarts "
 "to apply them."
@@ -584,36 +570,36 @@ msgstr ""
 "ستُعاد الإعدادات الموجودة في هذه الصفحة فقط إلى قيمها الافتراضية. ستُعاد "
 "اللوحة للتشغيل لتطبيقها."
 
-#: src/shell-plugin.c:3819 src/shell-plugin.c:3898
+#: src/shell-plugin.c:3789 src/shell-plugin.c:3868
 msgid "List"
 msgstr "قائمة"
 
-#: src/shell-plugin.c:3819
+#: src/shell-plugin.c:3789
 msgid "Classic"
 msgstr "كلاسيكي"
 
-#: src/shell-plugin.c:3819
+#: src/shell-plugin.c:3789
 msgid "Modern"
 msgstr "عصري"
 
-#: src/shell-plugin.c:3819 src/shell-plugin.c:3948
+#: src/shell-plugin.c:3789 src/shell-plugin.c:3918
 msgid "Categories"
 msgstr "الفئات"
 
-#: src/shell-plugin.c:3819
+#: src/shell-plugin.c:3789
 msgid "Tiles"
 msgstr "بلاطات"
 
-#: src/shell-plugin.c:3819
+#: src/shell-plugin.c:3789
 msgid "App Grid"
 msgstr "شبكة التطبيقات"
 
-#: src/shell-plugin.c:3828
+#: src/shell-plugin.c:3798
 #, c-format
 msgid "Reset the “%s” menu?"
 msgstr "هل تريد إعادة تعيين قائمة \"%s\"؟"
 
-#: src/shell-plugin.c:3830
+#: src/shell-plugin.c:3800
 msgid ""
 "Its layout and sizes go back to their defaults. Your pinned apps and the "
 "other menus stay as they are."
@@ -621,404 +607,404 @@ msgstr ""
 "يعود تخطيطها وأحجامها إلى القيم الافتراضية. وتبقى تطبيقاتك المثبتة والقوائم "
 "الأخرى كما هي."
 
-#: src/shell-plugin.c:3831 src/shell-plugin.c:5739 src/shell-plugin.c:5754
+#: src/shell-plugin.c:3801 src/shell-plugin.c:5688 src/shell-plugin.c:5703
 msgid "_Reset"
 msgstr "إ_عادة تعيين"
 
-#: src/shell-plugin.c:3874 src/shell-plugin.c:6721
+#: src/shell-plugin.c:3844 src/shell-plugin.c:6670
 msgid "Auto"
 msgstr "تلقائي"
 
-#: src/shell-plugin.c:3893 src/shell-plugin.c:8235 src/shell-plugin.c:8331
+#: src/shell-plugin.c:3863 src/shell-plugin.c:8196 src/shell-plugin.c:8292
 msgid "Regular"
 msgstr "عادي"
 
-#: src/shell-plugin.c:3893 src/shell-plugin.c:8235 src/shell-plugin.c:8331
+#: src/shell-plugin.c:3863 src/shell-plugin.c:8196 src/shell-plugin.c:8292
 #: src/start-menu.c:3738
 msgid "Medium"
 msgstr "متوسط"
 
-#: src/shell-plugin.c:3893 src/shell-plugin.c:8235 src/shell-plugin.c:8331
+#: src/shell-plugin.c:3863 src/shell-plugin.c:8196 src/shell-plugin.c:8292
 msgid "Bold"
 msgstr "عريض"
 
-#: src/shell-plugin.c:3896 src/shell-plugin.c:8309
+#: src/shell-plugin.c:3866 src/shell-plugin.c:8270
 msgid "Layout"
 msgstr "التخطيط"
 
-#: src/shell-plugin.c:3898 src/shell-plugin.c:3952 src/shell-plugin.c:5882
-#: src/shell-plugin.c:7995 src/shell-plugin.c:8172
+#: src/shell-plugin.c:3868 src/shell-plugin.c:3922 src/shell-plugin.c:5831
+#: src/shell-plugin.c:7956 src/shell-plugin.c:8133
 msgid "Icons"
 msgstr "الأيقونات"
 
-#: src/shell-plugin.c:3899
+#: src/shell-plugin.c:3869
 msgid "Show apps as"
 msgstr "طريقة عرض التطبيقات"
 
-#: src/shell-plugin.c:3902
+#: src/shell-plugin.c:3872
 msgid "Pinned tiles"
 msgstr "البلاطات المثبتة"
 
-#: src/shell-plugin.c:3902
+#: src/shell-plugin.c:3872
 msgid "Off leaves only the list of apps"
 msgstr "عند الإيقاف تبقى قائمة التطبيقات فقط"
 
-#: src/shell-plugin.c:3906
+#: src/shell-plugin.c:3876
 msgid "Tiles per row"
 msgstr "البلاطات في كل صف"
 
-#: src/shell-plugin.c:3906
+#: src/shell-plugin.c:3876
 msgid "Columns"
 msgstr "الأعمدة"
 
-#: src/shell-plugin.c:3910
+#: src/shell-plugin.c:3880
 msgid "Rows"
 msgstr "الصفوف"
 
-#: src/shell-plugin.c:3913 src/windowck.c:534 src/windowck.c:538
+#: src/shell-plugin.c:3883 src/windowck.c:534 src/windowck.c:538
 msgid "Default"
 msgstr "افتراضي"
 
-#: src/shell-plugin.c:3913 src/shell-plugin.c:7047 src/shell-plugin.c:8137
+#: src/shell-plugin.c:3883 src/shell-plugin.c:6996 src/shell-plugin.c:8098
 msgid "Top"
 msgstr "أعلى"
 
-#: src/shell-plugin.c:3913 src/shell-plugin.c:5824 src/shell-plugin.c:7047
-#: src/shell-plugin.c:8137
+#: src/shell-plugin.c:3883 src/shell-plugin.c:5773 src/shell-plugin.c:6996
+#: src/shell-plugin.c:8098
 msgid "Bottom"
 msgstr "أسفل"
 
-#: src/shell-plugin.c:3914
+#: src/shell-plugin.c:3884
 msgid "Search box"
 msgstr "مربع البحث"
 
-#: src/shell-plugin.c:3917
+#: src/shell-plugin.c:3887
 msgid "Descriptions"
 msgstr "الأوصاف"
 
-#: src/shell-plugin.c:3917
+#: src/shell-plugin.c:3887
 msgid "A short text under each app name"
 msgstr "نص قصير تحت اسم كل تطبيق"
 
-#: src/shell-plugin.c:3921
+#: src/shell-plugin.c:3891
 msgid "Sizes"
 msgstr "الأحجام"
 
-#: src/shell-plugin.c:3924
+#: src/shell-plugin.c:3894
 msgid "App icons"
 msgstr "أيقونات التطبيقات"
 
-#: src/shell-plugin.c:3929
+#: src/shell-plugin.c:3899
 msgid "List icons"
 msgstr "أيقونات القائمة"
 
-#: src/shell-plugin.c:3931
+#: src/shell-plugin.c:3901
 msgid "App names"
 msgstr "أسماء التطبيقات"
 
-#: src/shell-plugin.c:3935
+#: src/shell-plugin.c:3905
 msgid "Space across"
 msgstr "المسافة الأفقية"
 
-#: src/shell-plugin.c:3935
+#: src/shell-plugin.c:3905
 msgid "Less when it would not fit"
 msgstr "أقل عندما لا تتسع"
 
-#: src/shell-plugin.c:3937
+#: src/shell-plugin.c:3907
 msgid "Space down"
 msgstr "المسافة العمودية"
 
-#: src/shell-plugin.c:3941
+#: src/shell-plugin.c:3911
 msgid "Menu size"
 msgstr "حجم القائمة"
 
-#: src/shell-plugin.c:3941
+#: src/shell-plugin.c:3911
 msgid ""
 "Open the menu and drag its top or bottom edge; the width follows the tiles"
 msgstr "افتح القائمة واسحب حافتها العليا أو السفلى؛ أما العرض فيتبع البلاطات"
 
-#: src/shell-plugin.c:3942
+#: src/shell-plugin.c:3912
 msgid "Open the menu and drag any of its edges"
 msgstr "افتح القائمة واسحب أيًّا من حوافها"
 
-#: src/shell-plugin.c:3946
+#: src/shell-plugin.c:3916
 msgid "Icon and name"
 msgstr "الأيقونة والاسم"
 
-#: src/shell-plugin.c:3946 src/shell-plugin.c:4021
+#: src/shell-plugin.c:3916 src/shell-plugin.c:3991
 msgid "Icon only"
 msgstr "الأيقونة فقط"
 
-#: src/shell-plugin.c:3946
+#: src/shell-plugin.c:3916
 msgid "Name only"
 msgstr "الاسم فقط"
 
-#: src/shell-plugin.c:3946
+#: src/shell-plugin.c:3916
 msgid "Hidden"
 msgstr "مخفي"
 
-#: src/shell-plugin.c:3949 src/shell-plugin.c:4023
+#: src/shell-plugin.c:3919 src/shell-plugin.c:3993
 msgid "Show as"
 msgstr "العرض كـ"
 
-#: src/shell-plugin.c:3954 src/shell-plugin.c:8292
+#: src/shell-plugin.c:3924 src/shell-plugin.c:8253
 msgid "Names"
 msgstr "الأسماء"
 
-#: src/shell-plugin.c:3955 src/shell-plugin.c:3975 src/shell-plugin.c:8242
+#: src/shell-plugin.c:3925 src/shell-plugin.c:3945 src/shell-plugin.c:8203
 msgid "Name weight"
 msgstr "سُمك الأسماء"
 
-#: src/shell-plugin.c:3959
+#: src/shell-plugin.c:3929
 msgid "Spacing"
 msgstr "التباعد"
 
-#: src/shell-plugin.c:3961
+#: src/shell-plugin.c:3931
 msgid "Switch on hover"
 msgstr "التبديل عند مرور المؤشر"
 
-#: src/shell-plugin.c:3961
+#: src/shell-plugin.c:3931
 msgid "No click needed to open a category"
 msgstr "لا حاجة إلى النقر لفتح فئة"
 
-#: src/shell-plugin.c:3968
+#: src/shell-plugin.c:3938
 msgid "Folders on the right"
 msgstr "المجلدات على اليمين"
 
-#: src/shell-plugin.c:3969 src/shell-plugin.c:8274
+#: src/shell-plugin.c:3939 src/shell-plugin.c:8235
 msgid "Pictures"
 msgstr "الصور"
 
-#: src/shell-plugin.c:3970 src/start-menu.c:1975 src/start-menu.c:4826
+#: src/shell-plugin.c:3940 src/start-menu.c:1975 src/start-menu.c:4826
 #: src/systray.c:9289
 msgid "Music"
 msgstr "الموسيقى"
 
-#: src/shell-plugin.c:3971
+#: src/shell-plugin.c:3941
 msgid "Videos"
 msgstr "مقاطع الفيديو"
 
-#: src/shell-plugin.c:3973
+#: src/shell-plugin.c:3943
 msgid "Terminal"
 msgstr "الطرفية"
 
-#: src/shell-plugin.c:3979
+#: src/shell-plugin.c:3949
 msgid "Reset This Menu"
 msgstr "إعادة تعيين هذه القائمة"
 
-#: src/shell-plugin.c:3987
+#: src/shell-plugin.c:3957
 msgid "In every menu"
 msgstr "في كل القوائم"
 
-#: src/shell-plugin.c:3988
+#: src/shell-plugin.c:3958
 msgid "Generic app names"
 msgstr "أسماء عامة للتطبيقات"
 
-#: src/shell-plugin.c:3988
+#: src/shell-plugin.c:3958
 msgid "“Web Browser” instead of “Firefox”"
 msgstr "\"متصفح الويب\" بدلًا من \"Firefox\""
 
-#: src/shell-plugin.c:3990
+#: src/shell-plugin.c:3960
 msgid "Hover effect"
 msgstr "تأثير المرور"
 
-#: src/shell-plugin.c:3990
+#: src/shell-plugin.c:3960
 msgid "Icons grow a little under the pointer"
 msgstr "تكبر الأيقونات قليلًا تحت المؤشر"
 
-#: src/shell-plugin.c:3993
+#: src/shell-plugin.c:3963
 msgid "Recommended"
 msgstr "التوصيات"
 
-#: src/shell-plugin.c:3993
+#: src/shell-plugin.c:3963
 msgid "Most used and newly installed apps"
 msgstr "التطبيقات الأكثر استخدامًا والمثبتة حديثًا"
 
-#: src/shell-plugin.c:3996
+#: src/shell-plugin.c:3966
 msgid "Recent files"
 msgstr "الملفات الأخيرة"
 
-#: src/shell-plugin.c:3996
+#: src/shell-plugin.c:3966
 msgid "Listed with the recommended apps"
 msgstr "تظهر مع التطبيقات الموصى بها"
 
-#: src/shell-plugin.c:4000
+#: src/shell-plugin.c:3970
 msgid "App history"
 msgstr "سجل التطبيقات"
 
-#: src/shell-plugin.c:4000
+#: src/shell-plugin.c:3970
 msgid "Forget how often each app was opened"
 msgstr "نسيان عدد مرات فتح كل تطبيق"
 
-#: src/shell-plugin.c:4003
+#: src/shell-plugin.c:3973
 msgid "User and power, in every menu"
 msgstr "المستخدم والطاقة، في كل القوائم"
 
-#: src/shell-plugin.c:4006
+#: src/shell-plugin.c:3976
 msgid "User and power buttons"
 msgstr "أزرار المستخدم والطاقة"
 
-#: src/shell-plugin.c:4006
+#: src/shell-plugin.c:3976
 msgid "At the bottom of Launchpad and App Grid"
 msgstr "أسفل منصة التشغيل وشبكة التطبيقات"
 
-#: src/shell-plugin.c:4010
+#: src/shell-plugin.c:3980
 msgid "User picture"
 msgstr "صورة المستخدم"
 
-#: src/shell-plugin.c:4012
+#: src/shell-plugin.c:3982
 msgid "Lock button"
 msgstr "زر القفل"
 
-#: src/shell-plugin.c:4013
+#: src/shell-plugin.c:3983
 msgid "Log out button"
 msgstr "زر تسجيل الخروج"
 
-#: src/shell-plugin.c:4014
+#: src/shell-plugin.c:3984
 msgid "Restart button"
 msgstr "زر إعادة التشغيل"
 
-#: src/shell-plugin.c:4015
+#: src/shell-plugin.c:3985
 msgid "Shut down button"
 msgstr "زر إيقاف التشغيل"
 
-#: src/shell-plugin.c:4021
+#: src/shell-plugin.c:3991
 msgid "Icon and text"
 msgstr "أيقونة ونص"
 
-#: src/shell-plugin.c:4021
+#: src/shell-plugin.c:3991
 msgid "Text only"
 msgstr "نص فقط"
 
-#: src/shell-plugin.c:4022
+#: src/shell-plugin.c:3992
 msgid "Start button"
 msgstr "زر ابدأ"
 
-#: src/shell-plugin.c:4029 src/shell-plugin.c:8332
+#: src/shell-plugin.c:3999 src/shell-plugin.c:8293
 msgid "Text"
 msgstr "النص"
 
-#: src/shell-plugin.c:4033 src/shell-plugin.c:7093 src/shell-plugin.c:8203
-#: src/shell-plugin.c:8239 src/shell-plugin.c:8408
+#: src/shell-plugin.c:4003 src/shell-plugin.c:7042 src/shell-plugin.c:8164
+#: src/shell-plugin.c:8200 src/shell-plugin.c:8369
 msgid "Icon size"
 msgstr "حجم الأيقونات"
 
-#: src/shell-plugin.c:4034 src/shell-plugin.c:4038 src/shell-plugin.c:8205
+#: src/shell-plugin.c:4004 src/shell-plugin.c:4008 src/shell-plugin.c:8166
 msgid "Icon"
 msgstr "الأيقونة"
 
-#: src/shell-plugin.c:4037
+#: src/shell-plugin.c:4007
 msgid "Dock button"
 msgstr "زر الرصيف"
 
-#: src/shell-plugin.c:4053 src/shell-plugin.c:5796 src/shell-plugin.c:8285
-#: src/shell-plugin.c:8344
+#: src/shell-plugin.c:4023 src/shell-plugin.c:5745 src/shell-plugin.c:8246
+#: src/shell-plugin.c:8305
 msgid "Style"
 msgstr "النمط"
 
-#: src/shell-plugin.c:4060
+#: src/shell-plugin.c:4030
 msgid "Open with the Super key"
 msgstr "الفتح بمفتاح Super"
 
-#: src/shell-plugin.c:4060
+#: src/shell-plugin.c:4030
 msgid "Super together with another key keeps working"
 msgstr "يظل Super مع مفتاح آخر يعمل"
 
-#: src/shell-plugin.c:4233
+#: src/shell-plugin.c:4203
 msgid "macOS: menu bar and dock"
 msgstr "macOS: شريط القوائم والرصيف"
 
-#: src/shell-plugin.c:4234
+#: src/shell-plugin.c:4204
 msgid "Windows: taskbar"
 msgstr "Windows: شريط المهام"
 
-#: src/shell-plugin.c:4235
+#: src/shell-plugin.c:4205
 msgid "GNOME: top bar and dock"
 msgstr "GNOME: الشريط العلوي والرصيف"
 
-#: src/shell-plugin.c:4271
+#: src/shell-plugin.c:4241
 msgid "Select a saved shell:"
 msgstr "اختر قشرة محفوظة:"
 
-#: src/shell-plugin.c:4310
+#: src/shell-plugin.c:4280
 msgid "Couldn't save shell"
 msgstr "تعذّر حفظ القشرة"
 
-#: src/shell-plugin.c:4322
+#: src/shell-plugin.c:4292
 msgid "Save as Shell"
 msgstr "حفظ كقشرة"
 
-#: src/shell-plugin.c:4324 src/shell-plugin.c:4359 src/shell-plugin.c:4378
-#: src/shell-plugin.c:5410
+#: src/shell-plugin.c:4294 src/shell-plugin.c:4329 src/shell-plugin.c:4348
+#: src/shell-plugin.c:5359
 msgid "_Save"
 msgstr "_حفظ"
 
-#: src/shell-plugin.c:4326
+#: src/shell-plugin.c:4296
 msgid "Shell name"
 msgstr "اسم القشرة"
 
-#: src/shell-plugin.c:4350
+#: src/shell-plugin.c:4320
 msgid "Save your changes?"
 msgstr "هل تريد حفظ تغييراتك؟"
 
-#: src/shell-plugin.c:4353
+#: src/shell-plugin.c:4323
 #, c-format
 msgid ""
 "You changed the shell “%s”. If you don’t save it, your changes will be lost."
 msgstr "لقد غيّرت القشرة «%s». إذا لم تحفظها فستفقد تغييراتك."
 
-#: src/shell-plugin.c:4356
+#: src/shell-plugin.c:4326
 msgid ""
 "You changed this layout. If you don’t save it as a shell, your changes will "
 "be lost."
 msgstr "لقد غيّرت هذا التخطيط. إذا لم تحفظه كقشرة فستفقد تغييراتك."
 
-#: src/shell-plugin.c:4358
+#: src/shell-plugin.c:4328
 msgid "_Don’t Save"
 msgstr "_عدم الحفظ"
 
-#: src/shell-plugin.c:4359
+#: src/shell-plugin.c:4329
 msgid "Save as _Shell…"
 msgstr "حفظ ك_قشرة…"
 
-#: src/shell-plugin.c:4378
+#: src/shell-plugin.c:4348
 msgid "Save to Existing Shell"
 msgstr "الحفظ في قشرة موجودة"
 
-#: src/shell-plugin.c:4387
+#: src/shell-plugin.c:4357
 msgid "Delete Shell"
 msgstr "حذف قشرة"
 
-#: src/shell-plugin.c:4387 src/shell-plugin.c:4390 src/shell-plugin.c:5486
+#: src/shell-plugin.c:4357 src/shell-plugin.c:4360 src/shell-plugin.c:5435
 msgid "_Delete"
 msgstr "_حذف"
 
-#: src/shell-plugin.c:4389
+#: src/shell-plugin.c:4359
 #, c-format
 msgid "Delete saved shell \"%s\"?"
 msgstr "هل تريد حذف القشرة المحفوظة \"%s\"؟"
 
-#: src/shell-plugin.c:4390
+#: src/shell-plugin.c:4360
 msgid "This only deletes the saved preset file."
 msgstr "يُحذف الملف المحفوظ فقط."
 
-#: src/shell-plugin.c:4409 src/shell-plugin.c:5498
+#: src/shell-plugin.c:4379 src/shell-plugin.c:5447
 msgid "_Export"
 msgstr "_تصدير"
 
-#: src/shell-plugin.c:4417
+#: src/shell-plugin.c:4387
 msgid "Couldn't export settings"
 msgstr "تعذّر تصدير الإعدادات"
 
-#: src/shell-plugin.c:4430 src/shell-plugin.c:5514
+#: src/shell-plugin.c:4400 src/shell-plugin.c:5463
 msgid "_Import"
 msgstr "_استيراد"
 
-#: src/shell-plugin.c:5399
+#: src/shell-plugin.c:5348
 msgid "Apply this shell theme?"
 msgstr "هل تريد تطبيق سمة القشرة هذه؟"
 
-#: src/shell-plugin.c:5400
+#: src/shell-plugin.c:5349
 msgid ""
 "Colours, fonts, shapes, indicators and the GTK, icon and title bar themes "
 "change. Layout and behaviour stay as they are. The panel restarts to apply "
@@ -1027,99 +1013,99 @@ msgstr ""
 "تتغير الألوان والخطوط والأشكال والعلامات وسمات GTK والأيقونات وأشرطة "
 "العناوين. ويبقى التخطيط والسلوك كما هما. يُعاد تشغيل اللوحة لتطبيقها."
 
-#: src/shell-plugin.c:5401
+#: src/shell-plugin.c:5350
 msgid "_Apply"
 msgstr "_تطبيق"
 
-#: src/shell-plugin.c:5409
+#: src/shell-plugin.c:5358
 msgid "Save Shell Theme"
 msgstr "حفظ سمة الواجهة"
 
-#: src/shell-plugin.c:5412
+#: src/shell-plugin.c:5361
 msgid "Theme name"
 msgstr "اسم السمة"
 
-#: src/shell-plugin.c:5417
+#: src/shell-plugin.c:5366
 msgid "Saves the current look, including the GTK, icon and title bar themes."
 msgstr "يحفظ المظهر الحالي، بما في ذلك سمات GTK والرموز وشريط عنوان النافذة."
 
-#: src/shell-plugin.c:5429
+#: src/shell-plugin.c:5378
 #, c-format
 msgid "Replace the theme “%s”?"
 msgstr "هل تريد استبدال السمة «%s»؟"
 
-#: src/shell-plugin.c:5430
+#: src/shell-plugin.c:5379
 msgid "A theme with this name already exists."
 msgstr "توجد سمة بهذا الاسم بالفعل."
 
-#: src/shell-plugin.c:5430
+#: src/shell-plugin.c:5379
 msgid "_Replace"
 msgstr "_استبدال"
 
-#: src/shell-plugin.c:5486
+#: src/shell-plugin.c:5435
 msgid "Delete this theme?"
 msgstr "هل تريد حذف هذه السمة؟"
 
-#: src/shell-plugin.c:5486
+#: src/shell-plugin.c:5435
 msgid "The theme file is removed. Your current look does not change."
 msgstr "يُحذف ملف السمة. ولا يتغير مظهرك الحالي."
 
-#: src/shell-plugin.c:5497
+#: src/shell-plugin.c:5446
 msgid "Export Shell Theme"
 msgstr "تصدير سمة القشرة"
 
-#: src/shell-plugin.c:5513
+#: src/shell-plugin.c:5462
 msgid "Import Shell Theme"
 msgstr "استيراد سمة القشرة"
 
-#: src/shell-plugin.c:5580
+#: src/shell-plugin.c:5529
 #, c-format
 msgid "Current look: <b>%s</b> (modified)"
 msgstr "المظهر الحالي: <b>%s</b> (معدّل)"
 
-#: src/shell-plugin.c:5580
+#: src/shell-plugin.c:5529
 #, c-format
 msgid "Current look: <b>%s</b>"
 msgstr "المظهر الحالي: <b>%s</b>"
 
-#: src/shell-plugin.c:5581
+#: src/shell-plugin.c:5530
 msgid "Current look: <b>your own settings</b>"
 msgstr "المظهر الحالي: <b>إعداداتك الخاصة</b>"
 
-#: src/shell-plugin.c:5613
+#: src/shell-plugin.c:5562
 msgid "Save your look changes to the theme?"
 msgstr "هل تريد حفظ تغييرات المظهر في السمة؟"
 
-#: src/shell-plugin.c:5613
+#: src/shell-plugin.c:5562
 msgid "Save your look changes as a theme?"
 msgstr "هل تريد حفظ تغييرات المظهر كسمة؟"
 
-#: src/shell-plugin.c:5616
+#: src/shell-plugin.c:5565
 #, c-format
 msgid "You changed the look while “%s” is the current theme."
 msgstr "لقد غيّرت المظهر والسمة الحالية هي «%s»."
 
-#: src/shell-plugin.c:5618
+#: src/shell-plugin.c:5567
 msgid "Your changes are kept either way."
 msgstr "تُحفظ تغييراتك في كلتا الحالتين."
 
-#: src/shell-plugin.c:5619
+#: src/shell-plugin.c:5568
 msgid "_Keep Without Saving"
 msgstr "الإب_قاء دون حفظ"
 
-#: src/shell-plugin.c:5620
+#: src/shell-plugin.c:5569
 msgid "Save as _New Theme…"
 msgstr "الحفظ كسمة _جديدة…"
 
-#: src/shell-plugin.c:5621
+#: src/shell-plugin.c:5570
 msgid "_Save to Theme"
 msgstr "_حفظ في السمة"
 
-#: src/shell-plugin.c:5737
+#: src/shell-plugin.c:5686
 msgid "Reset this page?"
 msgstr "هل تريد إعادة تعيين هذه الصفحة؟"
 
-#: src/shell-plugin.c:5738
+#: src/shell-plugin.c:5687
 msgid ""
 "The shadow and the running-app marks go back to their defaults. Your dock and"
 " its apps stay as they are."
@@ -1127,15 +1113,15 @@ msgstr ""
 "يعود الظل وعلامات التطبيقات المفتوحة إلى القيم الافتراضية. ويبقى الرصيف "
 "وتطبيقاته كما هي."
 
-#: src/shell-plugin.c:5752
+#: src/shell-plugin.c:5701
 msgid "Reset the Ubuntu dock?"
 msgstr "هل تريد إعادة تعيين رصيف Ubuntu؟"
 
-#: src/shell-plugin.c:5752
+#: src/shell-plugin.c:5701
 msgid "Reset the macOS dock?"
 msgstr "هل تريد إعادة تعيين رصيف macOS؟"
 
-#: src/shell-plugin.c:5753
+#: src/shell-plugin.c:5702
 msgid ""
 "Its place, look and icon sizes go back to their defaults. Its apps and their "
 "order, and the other dock, stay as they are."
@@ -1143,562 +1129,562 @@ msgstr ""
 "يعود موضعه ومظهره وحجم أيقوناته إلى القيم الافتراضية. وتبقى تطبيقاته وترتيبها"
 " والرصيف الآخر كما هي."
 
-#: src/shell-plugin.c:5794
+#: src/shell-plugin.c:5743
 msgid "macOS dock"
 msgstr "رصيف macOS"
 
-#: src/shell-plugin.c:5794
+#: src/shell-plugin.c:5743
 msgid "Ubuntu dock"
 msgstr "رصيف Ubuntu"
 
-#: src/shell-plugin.c:5796
+#: src/shell-plugin.c:5745
 msgid "Along a screen edge, icons keep their size"
 msgstr "على امتداد حافة الشاشة، وتحتفظ الأيقونات بحجمها"
 
-#: src/shell-plugin.c:5797
+#: src/shell-plugin.c:5746
 msgid "Floats at the edge, icons grow under the pointer"
 msgstr "يطفو عند الحافة، وتكبر الأيقونات تحت المؤشر"
 
-#: src/shell-plugin.c:5799 src/shell-plugin.c:8021 src/shell-plugin.c:8087
+#: src/shell-plugin.c:5748 src/shell-plugin.c:7982 src/shell-plugin.c:8048
 msgid "Shadow"
 msgstr "الظل"
 
-#: src/shell-plugin.c:5799
+#: src/shell-plugin.c:5748
 msgid "Under the icons and the dock"
 msgstr "تحت الأيقونات والرصيف"
 
-#: src/shell-plugin.c:5803
+#: src/shell-plugin.c:5752
 msgid "Dot"
 msgstr "نقطة"
 
-#: src/shell-plugin.c:5803
+#: src/shell-plugin.c:5752
 msgid "Pill"
 msgstr "كبسولة"
 
-#: src/shell-plugin.c:5803
+#: src/shell-plugin.c:5752
 msgid "One dot per window"
 msgstr "نقطة لكل نافذة"
 
-#: src/shell-plugin.c:5803
+#: src/shell-plugin.c:5752
 msgid "Line"
 msgstr "خط"
 
-#: src/shell-plugin.c:5803 src/shell-plugin.c:8183 src/windowck.c:282
+#: src/shell-plugin.c:5752 src/shell-plugin.c:8144 src/windowck.c:282
 #: src/windowck.c:285 src/windowck.c:289
 msgid "None"
 msgstr "بلا"
 
-#: src/shell-plugin.c:5804 src/shell-plugin.c:8186
+#: src/shell-plugin.c:5753 src/shell-plugin.c:8147
 msgid "Running apps"
 msgstr "التطبيقات المفتوحة"
 
-#: src/shell-plugin.c:5805 src/shell-plugin.c:8187
+#: src/shell-plugin.c:5754 src/shell-plugin.c:8148
 msgid "Mark"
 msgstr "العلامة"
 
-#: src/shell-plugin.c:5805
+#: src/shell-plugin.c:5754
 msgid "Wider on the active app"
 msgstr "أعرض للتطبيق النشط"
 
-#: src/shell-plugin.c:5808 src/shell-plugin.c:8189
+#: src/shell-plugin.c:5757 src/shell-plugin.c:8150
 msgid "Active app"
 msgstr "التطبيق النشط"
 
-#: src/shell-plugin.c:5809 src/shell-plugin.c:8192
+#: src/shell-plugin.c:5758 src/shell-plugin.c:8153
 msgid "Other apps"
 msgstr "التطبيقات الأخرى"
 
-#: src/shell-plugin.c:5811 src/shell-plugin.c:8194
+#: src/shell-plugin.c:5760 src/shell-plugin.c:8155
 msgid "Point out apps that need attention"
 msgstr "التنبيه إلى التطبيقات التي تطلب الانتباه"
 
-#: src/shell-plugin.c:5811 src/shell-plugin.c:8194
+#: src/shell-plugin.c:5760 src/shell-plugin.c:8155
 msgid "Their mark pulses"
 msgstr "تنبض علامتها"
 
-#: src/shell-plugin.c:5814 src/shell-plugin.c:8196
+#: src/shell-plugin.c:5763 src/shell-plugin.c:8157
 msgid "Attention"
 msgstr "الانتباه"
 
-#: src/shell-plugin.c:5816 src/shell-plugin.c:7723
+#: src/shell-plugin.c:5765 src/shell-plugin.c:7672
 msgid "Reset This Page"
 msgstr "إعادة تعيين هذه الصفحة"
 
-#: src/shell-plugin.c:5823
+#: src/shell-plugin.c:5772
 msgid "Place"
 msgstr "الموضع"
 
-#: src/shell-plugin.c:5824 src/shell-plugin.c:7046 src/shell-plugin.c:7558
-#: src/shell-plugin.c:8222
+#: src/shell-plugin.c:5773 src/shell-plugin.c:6995 src/shell-plugin.c:7507
+#: src/shell-plugin.c:8183
 msgid "Left"
 msgstr "يسار"
 
-#: src/shell-plugin.c:5824 src/shell-plugin.c:7046 src/shell-plugin.c:7558
-#: src/shell-plugin.c:8222
+#: src/shell-plugin.c:5773 src/shell-plugin.c:6995 src/shell-plugin.c:7507
+#: src/shell-plugin.c:8183
 msgid "Right"
 msgstr "يمين"
 
-#: src/shell-plugin.c:5825 src/shell-plugin.c:8138
+#: src/shell-plugin.c:5774 src/shell-plugin.c:8099
 msgid "Screen edge"
 msgstr "حافة الشاشة"
 
-#: src/shell-plugin.c:5831
+#: src/shell-plugin.c:5780
 msgid "Strip"
 msgstr "شريط"
 
-#: src/shell-plugin.c:5831
+#: src/shell-plugin.c:5780
 msgid "Floating"
 msgstr "عائم"
 
-#: src/shell-plugin.c:5831 src/shell-plugin.c:7237 src/shell-plugin.c:8466
-#: src/shell-plugin.c:8559
+#: src/shell-plugin.c:5780 src/shell-plugin.c:7186 src/shell-plugin.c:8427
+#: src/shell-plugin.c:8520
 msgid "Panel"
 msgstr "لوحة"
 
-#: src/shell-plugin.c:5832
+#: src/shell-plugin.c:5781
 msgid "Full length, flat against the edge"
 msgstr "بالطول الكامل وملاصق للحافة"
 
-#: src/shell-plugin.c:5832
+#: src/shell-plugin.c:5781
 msgid "A shelf like the macOS dock"
 msgstr "رف مثل رصيف macOS"
 
-#: src/shell-plugin.c:5833
+#: src/shell-plugin.c:5782
 msgid "Can also hold the panel's items"
 msgstr "يمكنه أيضًا حمل عناصر اللوحة"
 
-#: src/shell-plugin.c:5834
+#: src/shell-plugin.c:5783
 msgid "Shape"
 msgstr "الشكل"
 
-#: src/shell-plugin.c:5836
+#: src/shell-plugin.c:5785
 msgid "Panel items"
 msgstr "عناصر اللوحة"
 
-#: src/shell-plugin.c:5836
+#: src/shell-plugin.c:5785
 msgid "The dock can hold the clock, the tray and others"
 msgstr "يمكن للرصيف حمل الساعة والعلبة وغيرهما"
 
-#: src/shell-plugin.c:5840
+#: src/shell-plugin.c:5789
 msgid "Full length"
 msgstr "الطول الكامل"
 
-#: src/shell-plugin.c:5840
+#: src/shell-plugin.c:5789
 msgid "From one side of the screen to the other"
 msgstr "من جانب الشاشة إلى الجانب الآخر"
 
-#: src/shell-plugin.c:5843 src/shell-plugin.c:8149
+#: src/shell-plugin.c:5792 src/shell-plugin.c:8110
 msgid "Gap to the edge"
 msgstr "المسافة عن الحافة"
 
-#: src/shell-plugin.c:5845
+#: src/shell-plugin.c:5794
 msgid "Hiding"
 msgstr "الإخفاء"
 
-#: src/shell-plugin.c:5847 src/systray.c:4207
+#: src/shell-plugin.c:5796 src/systray.c:4207
 msgid "Never"
 msgstr "أبدًا"
 
-#: src/shell-plugin.c:5847
+#: src/shell-plugin.c:5796
 msgid "When covered"
 msgstr "عند تغطيته"
 
-#: src/shell-plugin.c:5847
+#: src/shell-plugin.c:5796
 msgid "Always"
 msgstr "دائمًا"
 
-#: src/shell-plugin.c:5847
+#: src/shell-plugin.c:5796
 msgid "Only in App Grid"
 msgstr "في شبكة التطبيقات فقط"
 
-#: src/shell-plugin.c:5848
+#: src/shell-plugin.c:5797
 msgid "Windows leave room for it"
 msgstr "تترك له النوافذ مكانًا"
 
-#: src/shell-plugin.c:5848
+#: src/shell-plugin.c:5797
 msgid "Slides away when a window reaches it"
 msgstr "ينزلق بعيدًا عندما تصل إليه نافذة"
 
-#: src/shell-plugin.c:5849
+#: src/shell-plugin.c:5798
 msgid "Shows when the pointer touches the edge"
 msgstr "يظهر عندما يلمس المؤشر الحافة"
 
-#: src/shell-plugin.c:5851
+#: src/shell-plugin.c:5800
 msgid "Needs App Grid as the start menu; until then it hides when covered"
 msgstr "يحتاج إلى شبكة التطبيقات كقائمة ابدأ؛ وحتى ذلك الحين يختفي عند تغطيته"
 
-#: src/shell-plugin.c:5853
+#: src/shell-plugin.c:5802
 msgid "Hidden on the desktop; press Super for the App Grid and the dock"
 msgstr "مخفي على سطح المكتب؛ اضغط Super لإظهار شبكة التطبيقات والرصيف"
 
-#: src/shell-plugin.c:5854
+#: src/shell-plugin.c:5803
 msgid "Also shows at the edge, as the Super key does not open the menu"
 msgstr "يظهر أيضًا عند الحافة، لأن مفتاح Super لا يفتح القائمة"
 
-#: src/shell-plugin.c:5856
+#: src/shell-plugin.c:5805
 msgid "Hide the dock"
 msgstr "إخفاء الرصيف"
 
-#: src/shell-plugin.c:5859
+#: src/shell-plugin.c:5808
 msgid "Hide after"
 msgstr "الإخفاء بعد"
 
-#: src/shell-plugin.c:5859
+#: src/shell-plugin.c:5808
 msgid "Sooner when a window covers it"
 msgstr "أسرع عندما تغطيه نافذة"
 
-#: src/shell-plugin.c:5862 src/shell-plugin.c:8080 src/shell-plugin.c:8284
-#: src/shell-plugin.c:8391 src/shell-plugin.c:8407
+#: src/shell-plugin.c:5811 src/shell-plugin.c:8041 src/shell-plugin.c:8245
+#: src/shell-plugin.c:8352 src/shell-plugin.c:8368
 msgid "Look"
 msgstr "المظهر"
 
-#: src/shell-plugin.c:5863 src/shell-plugin.c:8017
+#: src/shell-plugin.c:5812 src/shell-plugin.c:7978
 msgid "Opacity"
 msgstr "العتامة"
 
-#: src/shell-plugin.c:5867 src/shell-plugin.c:8019 src/shell-plugin.c:8150
+#: src/shell-plugin.c:5816 src/shell-plugin.c:7980 src/shell-plugin.c:8111
 msgid "Rounded corners"
 msgstr "الزوايا المستديرة"
 
-#: src/shell-plugin.c:5868 src/shell-plugin.c:8020
+#: src/shell-plugin.c:5817 src/shell-plugin.c:7981
 msgid "Border"
 msgstr "الحد"
 
-#: src/shell-plugin.c:5869
+#: src/shell-plugin.c:5818
 msgid "Border colour"
 msgstr "لون الحد"
 
-#: src/shell-plugin.c:5871
+#: src/shell-plugin.c:5820
 msgid "Border opacity"
 msgstr "عتامة الحد"
 
-#: src/shell-plugin.c:5876
+#: src/shell-plugin.c:5825
 msgid "Reset This Dock"
 msgstr "إعادة تعيين هذا الرصيف"
 
-#: src/shell-plugin.c:5883 src/shell-plugin.c:8173 src/shell-plugin.c:8286
-#: src/shell-plugin.c:8333
+#: src/shell-plugin.c:5832 src/shell-plugin.c:8134 src/shell-plugin.c:8247
+#: src/shell-plugin.c:8294
 msgid "Size"
 msgstr "الحجم"
 
-#: src/shell-plugin.c:5884 src/shell-plugin.c:8174 src/shell-plugin.c:8409
+#: src/shell-plugin.c:5833 src/shell-plugin.c:8135 src/shell-plugin.c:8370
 msgid "Space between icons"
 msgstr "المسافة بين الأيقونات"
 
-#: src/shell-plugin.c:5885 src/shell-plugin.c:8175
+#: src/shell-plugin.c:5834 src/shell-plugin.c:8136
 msgid "Space around icons"
 msgstr "المسافة حول الأيقونات"
 
-#: src/shell-plugin.c:5885
+#: src/shell-plugin.c:5834
 msgid "Makes the dock thicker"
 msgstr "يجعل الرصيف أكثر سُمكًا"
 
-#: src/shell-plugin.c:5888 src/shell-plugin.c:8177
+#: src/shell-plugin.c:5837 src/shell-plugin.c:8138
 msgid "Mouse"
 msgstr "الفأرة"
 
-#: src/shell-plugin.c:5890
+#: src/shell-plugin.c:5839
 msgid "Magnify"
 msgstr "التكبير"
 
-#: src/shell-plugin.c:5892
+#: src/shell-plugin.c:5841
 msgid "Largest size"
 msgstr "أكبر حجم"
 
-#: src/shell-plugin.c:5894
+#: src/shell-plugin.c:5843
 msgid "App name"
 msgstr "اسم التطبيق"
 
-#: src/shell-plugin.c:5896 src/shell-plugin.c:8178
+#: src/shell-plugin.c:5845 src/shell-plugin.c:8139
 msgid "Window previews"
 msgstr "معاينات النوافذ"
 
-#: src/shell-plugin.c:6098 src/shell-plugin.c:6934 src/shell-plugin.c:8557
-#: src/shell-plugin.c:8558
+#: src/shell-plugin.c:6047 src/shell-plugin.c:6883 src/shell-plugin.c:8518
+#: src/shell-plugin.c:8519
 msgid "Docked Apps"
 msgstr "تطبيقات الرصيف"
 
-#: src/shell-plugin.c:6108 src/shell-plugin.c:8550
+#: src/shell-plugin.c:6057 src/shell-plugin.c:8511
 msgid "Apple Menu"
 msgstr "قائمة Apple"
 
-#: src/shell-plugin.c:6205
+#: src/shell-plugin.c:6154
 msgid "Left section"
 msgstr "القسم الأيسر"
 
-#: src/shell-plugin.c:6206
+#: src/shell-plugin.c:6155
 msgid "Centre section"
 msgstr "القسم الأوسط"
 
-#: src/shell-plugin.c:6207
+#: src/shell-plugin.c:6156
 msgid "Right section"
 msgstr "القسم الأيمن"
 
-#: src/shell-plugin.c:6208
+#: src/shell-plugin.c:6157
 #, c-format
 msgid "%s, position %d"
 msgstr "%s، الموضع %d"
 
-#: src/shell-plugin.c:6224
+#: src/shell-plugin.c:6173
 msgid "Click it under Arrangement to change its place"
 msgstr "انقر عليه ضمن الترتيب لتغيير مكانه"
 
-#: src/shell-plugin.c:6225
+#: src/shell-plugin.c:6174
 msgid "Not placed in this panel"
 msgstr "غير موجود في هذه اللوحة"
 
-#: src/shell-plugin.c:6858
+#: src/shell-plugin.c:6807
 msgid "In use in the dock. Untick it there first."
 msgstr "مستخدم في الرصيف. ألغِ تحديده هناك أولًا."
 
-#: src/shell-plugin.c:6901 src/shell-plugin.c:8396 src/shell-plugin.c:8570
+#: src/shell-plugin.c:6850 src/shell-plugin.c:8357 src/shell-plugin.c:8531
 #: src/systray.c:4246 src/systray.c:6256
 msgid "Sound"
 msgstr "الصوت"
 
-#: src/shell-plugin.c:6929
+#: src/shell-plugin.c:6878
 msgid "Tick a plugin in the list on the left to offer it in a panel's items."
 msgstr "حدّد إضافة في القائمة اليسرى لعرضها ضمن عناصر اللوحة."
 
-#: src/shell-plugin.c:6946
+#: src/shell-plugin.c:6895
 msgid "Pinned and running apps. The dock is built around them."
 msgstr "التطبيقات المثبتة والمفتوحة. يُبنى الرصيف حولها."
 
-#: src/shell-plugin.c:6966
+#: src/shell-plugin.c:6915
 msgid "In use in the top panel. Untick it there first."
 msgstr "مستخدم في اللوحة العلوية. ألغِ تحديده هناك أولًا."
 
-#: src/shell-plugin.c:6978
+#: src/shell-plugin.c:6927
 msgid ""
 "These settings apply to all three panels. Pick a panel below to fill it."
 msgstr "تنطبق هذه الإعدادات على اللوحات الثلاث. اختر لوحة أدناه لملئها."
 
-#: src/shell-plugin.c:6980
+#: src/shell-plugin.c:6929
 msgid ""
 "These settings apply to both docks. Pick a dock below for what is its own."
 msgstr "تنطبق هذه الإعدادات على الرصيفين. اختر رصيفًا أدناه لرؤية ما يخصه."
 
-#: src/shell-plugin.c:6984
+#: src/shell-plugin.c:6933
 msgid "General settings for the whole shell are on the right."
 msgstr "الإعدادات العامة للقشرة كلها على اليمين."
 
-#: src/shell-plugin.c:7046 src/shell-plugin.c:7558
+#: src/shell-plugin.c:6995 src/shell-plugin.c:7507
 msgid "Centre"
 msgstr "الوسط"
 
-#: src/shell-plugin.c:7047
+#: src/shell-plugin.c:6996
 msgid "Middle"
 msgstr "المنتصف"
 
-#: src/shell-plugin.c:7053
+#: src/shell-plugin.c:7002
 msgid "Nothing recorded yet. Open this layout once and it fills in."
 msgstr "لا شيء مسجل بعد. افتح هذا التخطيط مرة واحدة وسيمتلئ."
 
-#: src/shell-plugin.c:7071
+#: src/shell-plugin.c:7020
 #, c-format
 msgid "xfce4-panel plugin “%s”, placed in the panel"
 msgstr "إضافة xfce4-panel \"%s\"، موجودة في اللوحة"
 
-#: src/shell-plugin.c:7072
+#: src/shell-plugin.c:7021
 #, c-format
 msgid "xfce4-panel plugin “%s”, not placed yet"
 msgstr "إضافة xfce4-panel \"%s\"، لم توضع بعد"
 
-#: src/shell-plugin.c:7094 src/shell-plugin.c:7623
+#: src/shell-plugin.c:7043 src/shell-plugin.c:7572
 msgid "Space around it"
 msgstr "المسافة حوله"
 
-#: src/shell-plugin.c:7144
+#: src/shell-plugin.c:7093
 msgid "No xfce4-panel plugins installed"
 msgstr "لا توجد إضافات xfce4-panel مثبتة"
 
-#: src/shell-plugin.c:7216 src/shell-plugin.c:7271
+#: src/shell-plugin.c:7165 src/shell-plugin.c:7220
 msgid ""
 "Available in the layout it belongs to. Switch layouts on the General page."
 msgstr "متاح في التخطيط الذي ينتمي إليه. بدّل التخطيط من صفحة عام."
 
-#: src/shell-plugin.c:7232 src/shell-plugin.c:8549
+#: src/shell-plugin.c:7181 src/shell-plugin.c:8510
 msgid "General"
 msgstr "عام"
 
-#: src/shell-plugin.c:7234 src/shell-plugin.c:7545
+#: src/shell-plugin.c:7183 src/shell-plugin.c:7494
 msgid "Items"
 msgstr "العناصر"
 
-#: src/shell-plugin.c:7239 src/shell-plugin.c:8562
+#: src/shell-plugin.c:7188 src/shell-plugin.c:8523
 msgid "Panel (Windows)"
 msgstr "اللوحة (Windows)"
 
-#: src/shell-plugin.c:7241 src/shell-plugin.c:8561
+#: src/shell-plugin.c:7190 src/shell-plugin.c:8522
 msgid "Top Panel (macOS)"
 msgstr "اللوحة العلوية (macOS)"
 
-#: src/shell-plugin.c:7243 src/shell-plugin.c:8561
+#: src/shell-plugin.c:7192 src/shell-plugin.c:8522
 msgid "Top Panel (GNOME)"
 msgstr "اللوحة العلوية (GNOME)"
 
-#: src/shell-plugin.c:7246 src/shell-plugin.c:8554
+#: src/shell-plugin.c:7195 src/shell-plugin.c:8515
 msgid "Dock"
 msgstr "الرصيف"
 
-#: src/shell-plugin.c:7248 src/shell-plugin.c:8555
+#: src/shell-plugin.c:7197 src/shell-plugin.c:8516
 msgid "macOS Dock"
 msgstr "رصيف macOS"
 
-#: src/shell-plugin.c:7250 src/shell-plugin.c:8556
+#: src/shell-plugin.c:7199 src/shell-plugin.c:8517
 msgid "Ubuntu Dock"
 msgstr "رصيف Ubuntu"
 
-#: src/shell-plugin.c:7270
+#: src/shell-plugin.c:7219
 msgid "Switch Dock Style on the Dock page to use this dock."
 msgstr "غيّر النمط من صفحة الرصيف لاستخدام هذا الرصيف."
 
-#: src/shell-plugin.c:7470
+#: src/shell-plugin.c:7419
 msgid "Drag to resize. Double-click to make the lists equal."
 msgstr "اسحب لتغيير الحجم. انقر نقرًا مزدوجًا لتساوي القوائم."
 
-#: src/shell-plugin.c:7511
+#: src/shell-plugin.c:7460
 msgid "Native Plugins"
 msgstr "الإضافات الأصلية"
 
-#: src/shell-plugin.c:7524 src/shell-plugin.c:8572
+#: src/shell-plugin.c:7473 src/shell-plugin.c:8533
 msgid "About"
 msgstr "حول"
 
-#: src/shell-plugin.c:7529
+#: src/shell-plugin.c:7478
 msgid "Shell"
 msgstr "القشرة"
 
-#: src/shell-plugin.c:7588
+#: src/shell-plugin.c:7537
 msgid "Move to the section on the left"
 msgstr "نقل إلى القسم الأيسر"
 
-#: src/shell-plugin.c:7589
+#: src/shell-plugin.c:7538
 msgid "Move up"
 msgstr "نقل لأعلى"
 
-#: src/shell-plugin.c:7590
+#: src/shell-plugin.c:7539
 msgid "Move down"
 msgstr "نقل لأسفل"
 
-#: src/shell-plugin.c:7591
+#: src/shell-plugin.c:7540
 msgid "Move to the section on the right"
 msgstr "نقل إلى القسم الأيمن"
 
-#: src/shell-plugin.c:7604
+#: src/shell-plugin.c:7553
 msgid "Arrangement"
 msgstr "الترتيب"
 
-#: src/shell-plugin.c:7621
+#: src/shell-plugin.c:7570
 msgid "Place in the panel"
 msgstr "المكان في اللوحة"
 
-#: src/shell-plugin.c:7622
+#: src/shell-plugin.c:7571
 msgid "Take the free space"
 msgstr "شغل المساحة الفارغة"
 
-#: src/shell-plugin.c:7628
+#: src/shell-plugin.c:7577
 msgid "Reset Arrangement"
 msgstr "إعادة تعيين الترتيب"
 
-#: src/shell-plugin.c:7636
+#: src/shell-plugin.c:7585
 msgid "Configure…"
 msgstr "تهيئة…"
 
-#: src/shell-plugin.c:7639
+#: src/shell-plugin.c:7588
 msgid ""
 "The plugin opens its own settings window. Available once it is placed in a "
 "panel."
 msgstr "تفتح الإضافة نافذة إعداداتها الخاصة. متاح بعد وضعها في لوحة."
 
-#: src/shell-plugin.c:7641
+#: src/shell-plugin.c:7590
 msgid "Add Another"
 msgstr "إضافة نسخة أخرى"
 
-#: src/shell-plugin.c:7644
+#: src/shell-plugin.c:7593
 msgid ""
 "Create another independent instance of this plugin (e.g. a second Launcher)"
 msgstr "إنشاء نسخة مستقلة أخرى من هذه الإضافة (مثل مشغّل ثانٍ)"
 
-#: src/shell-plugin.c:7646
+#: src/shell-plugin.c:7595
 msgid "Remove Instance"
 msgstr "إزالة النسخة"
 
-#: src/shell-plugin.c:7648
+#: src/shell-plugin.c:7597
 msgid "Remove this extra plugin instance"
 msgstr "إزالة هذه النسخة الزائدة من الإضافة"
 
-#: src/shell-plugin.c:7656
+#: src/shell-plugin.c:7605
 msgid "XFCE panel plugin"
 msgstr "إضافة لوحة XFCE"
 
-#: src/shell-plugin.c:7711
+#: src/shell-plugin.c:7660
 msgid ""
 "These settings apply to the macOS layout. You can switch layouts on the "
 "General page."
 msgstr ""
 "تُطبّق هذه الإعدادات على تخطيط macOS. يمكنك تبديل التخطيطات من صفحة عام."
 
-#: src/shell-plugin.c:7712
+#: src/shell-plugin.c:7661
 msgid ""
 "These settings apply to the Windows layout. You can switch layouts on the "
 "General page."
 msgstr ""
 "تُطبّق هذه الإعدادات على تخطيط Windows. يمكنك تبديل التخطيطات من صفحة عام."
 
-#: src/shell-plugin.c:7856 src/shell-plugin.c:7890
+#: src/shell-plugin.c:7817 src/shell-plugin.c:7851
 msgid "Theme"
 msgstr "السمة"
 
-#: src/shell-plugin.c:7857
+#: src/shell-plugin.c:7818
 msgid "Fast"
 msgstr "سريعة"
 
-#: src/shell-plugin.c:7857
+#: src/shell-plugin.c:7818
 msgid "Slow"
 msgstr "بطيئة"
 
-#: src/shell-plugin.c:7857
+#: src/shell-plugin.c:7818
 msgid "Normal"
 msgstr "عادية"
 
-#: src/shell-plugin.c:7873
+#: src/shell-plugin.c:7834
 msgid "Desktop layout"
 msgstr "تخطيط سطح المكتب"
 
-#: src/shell-plugin.c:7873
-msgid "Changing it logs you out"
-msgstr "تغييره يسجّل خروجك"
+#: src/shell-plugin.c:7834 src/shell-plugin.c:8352
+msgid "The panel restarts to change it"
+msgstr "يُعاد تشغيل اللوحة لتغييره"
 
-#: src/shell-plugin.c:7875
+#: src/shell-plugin.c:7836
 msgid "Shell theme"
 msgstr "سمة القشرة"
 
-#: src/shell-plugin.c:7885
+#: src/shell-plugin.c:7846
 msgid "Apply"
 msgstr "تطبيق"
 
-#: src/shell-plugin.c:7899
+#: src/shell-plugin.c:7860
 msgid "Save"
 msgstr "حفظ"
 
-#: src/shell-plugin.c:7899
+#: src/shell-plugin.c:7860
 msgid "Save as…"
 msgstr "حفظ باسم…"
 
-#: src/shell-plugin.c:7900
+#: src/shell-plugin.c:7861
 msgid "Delete"
 msgstr "حذف"
 
-#: src/shell-plugin.c:7901 src/shell-plugin.c:8463
+#: src/shell-plugin.c:7862 src/shell-plugin.c:8424
 msgid "Import…"
 msgstr "استيراد…"
 
-#: src/shell-plugin.c:7901 src/shell-plugin.c:8464
+#: src/shell-plugin.c:7862 src/shell-plugin.c:8425
 msgid "Export…"
 msgstr "تصدير…"
 
-#: src/shell-plugin.c:7915
+#: src/shell-plugin.c:7876
 msgid ""
 "A theme holds the look only: colours, transparency, fonts, shapes, running-"
 "app marks, and the GTK, icon and title bar themes for light and dark. Panel "
@@ -1708,720 +1694,716 @@ msgstr ""
 "التطبيقات المفتوحة، وسمات GTK والأيقونات وأشرطة العناوين للوضعين الفاتح "
 "والداكن. ويبقى ارتفاع اللوحات والتخطيط والسلوك كما هي."
 
-#: src/shell-plugin.c:7989
+#: src/shell-plugin.c:7950
 msgid "Light"
 msgstr "فاتح"
 
-#: src/shell-plugin.c:7989
+#: src/shell-plugin.c:7950
 msgid "Dark"
 msgstr "داكن"
 
-#: src/shell-plugin.c:7994
+#: src/shell-plugin.c:7955
 msgid "Mode"
 msgstr "الوضع"
 
-#: src/shell-plugin.c:7994
+#: src/shell-plugin.c:7955
 msgid "For the Dark mode button"
 msgstr "لزر الوضع الداكن"
 
-#: src/shell-plugin.c:7995
+#: src/shell-plugin.c:7956
 msgid "GTK theme"
 msgstr "سمة GTK"
 
-#: src/shell-plugin.c:7995
+#: src/shell-plugin.c:7956
 msgid "Window title bars"
 msgstr "أشرطة عناوين النوافذ"
 
-#: src/shell-plugin.c:8008
+#: src/shell-plugin.c:7969
 msgid "Colours"
 msgstr "الألوان"
 
-#: src/shell-plugin.c:8009
+#: src/shell-plugin.c:7970
 msgid "Hover and highlight"
 msgstr "المرور والإبراز"
 
-#: src/shell-plugin.c:8010
+#: src/shell-plugin.c:7971
 msgid "Borders"
 msgstr "الحدود"
 
-#: src/shell-plugin.c:8012
+#: src/shell-plugin.c:7973
 msgid "Popups and menus"
 msgstr "النوافذ المنبثقة والقوائم"
 
-#: src/shell-plugin.c:8015
+#: src/shell-plugin.c:7976
 msgid "Blur behind"
 msgstr "تمويه الخلفية"
 
-#: src/shell-plugin.c:8015 src/shell-plugin.c:8081
+#: src/shell-plugin.c:7976 src/shell-plugin.c:8042
 msgid "Needs compositing; lower the opacity to see more of it"
 msgstr "يحتاج إلى التركيب؛ اخفض العتامة لرؤيته أكثر"
 
-#: src/shell-plugin.c:8017
+#: src/shell-plugin.c:7978
 msgid "Popups, menus and the start menu"
 msgstr "النوافذ المنبثقة والقوائم وقائمة ابدأ"
 
-#: src/shell-plugin.c:8018
+#: src/shell-plugin.c:7979
 msgid "Card opacity"
 msgstr "عتامة البطاقات"
 
-#: src/shell-plugin.c:8018
+#: src/shell-plugin.c:7979
 msgid "The boxes inside them"
 msgstr "المربعات التي بداخلها"
 
-#: src/shell-plugin.c:8023
+#: src/shell-plugin.c:7984
 msgid "System look"
 msgstr "مظهر النظام"
 
-#: src/shell-plugin.c:8029
+#: src/shell-plugin.c:7990
 msgid "Default font"
 msgstr "الخط الافتراضي"
 
-#: src/shell-plugin.c:8035
+#: src/shell-plugin.c:7996
 msgid "Shell font"
 msgstr "خط القشرة"
 
-#: src/shell-plugin.c:8036
+#: src/shell-plugin.c:7997
 msgid "Panel button corners"
 msgstr "زوايا أزرار اللوحة"
 
-#: src/shell-plugin.c:8054
+#: src/shell-plugin.c:8015
 msgid "Effects"
 msgstr "التأثيرات"
 
-#: src/shell-plugin.c:8057
+#: src/shell-plugin.c:8018
 msgid "Compositing"
 msgstr "التركيب"
 
-#: src/shell-plugin.c:8057
+#: src/shell-plugin.c:8018
 msgid "Transparency, shadows and fades for the whole desktop"
 msgstr "الشفافية والظلال والتلاشي لسطح المكتب كله"
 
-#: src/shell-plugin.c:8058
+#: src/shell-plugin.c:8019
 msgid "Animations"
 msgstr "الرسوم المتحركة"
 
-#: src/shell-plugin.c:8058
+#: src/shell-plugin.c:8019
 msgid "Off is faster on slow computers and virtual machines"
 msgstr "الإيقاف أسرع على الأجهزة البطيئة والآلات الافتراضية"
 
-#: src/shell-plugin.c:8061
+#: src/shell-plugin.c:8022
 msgid "Fade"
 msgstr "تلاشٍ"
 
-#: src/shell-plugin.c:8061
+#: src/shell-plugin.c:8022
 msgid "Slide"
 msgstr "انزلاق"
 
-#: src/shell-plugin.c:8062
+#: src/shell-plugin.c:8023
 msgid "Animation"
 msgstr "الحركة"
 
-#: src/shell-plugin.c:8063
+#: src/shell-plugin.c:8024
 msgid "Speed"
 msgstr "السرعة"
 
-#: src/shell-plugin.c:8081
+#: src/shell-plugin.c:8042
 msgid "Blur behind the panel and dock"
 msgstr "تمويه خلفية اللوحة والرصيف"
 
-#: src/shell-plugin.c:8083
+#: src/shell-plugin.c:8044
 msgid "Panel opacity"
 msgstr "عتامة اللوحة"
 
-#: src/shell-plugin.c:8084
+#: src/shell-plugin.c:8045
 msgid "Hide the panel's own frame"
 msgstr "إخفاء إطار اللوحة نفسها"
 
-#: src/shell-plugin.c:8084
+#: src/shell-plugin.c:8045
 msgid "Removes its edge line; rounded corners need it"
 msgstr "يزيل خط الحافة؛ وتحتاج إليه الزوايا المستديرة"
 
-#: src/shell-plugin.c:8087
+#: src/shell-plugin.c:8048
 msgid "Needs compositing"
 msgstr "يحتاج إلى التركيب"
 
-#: src/shell-plugin.c:8088
+#: src/shell-plugin.c:8049
 msgid "Windows"
 msgstr "النوافذ"
 
-#: src/shell-plugin.c:8089
+#: src/shell-plugin.c:8050
 msgid "Maximized windows fill the screen"
 msgstr "تملأ النوافذ المكبّرة الشاشة"
 
-#: src/shell-plugin.c:8089
+#: src/shell-plugin.c:8050
 msgid "Terminals no longer stop short of the panel"
 msgstr "لم تعد الطرفيات تتوقف قبل اللوحة"
 
-#: src/shell-plugin.c:8135
+#: src/shell-plugin.c:8096
 msgid "Size and place"
 msgstr "الحجم والموضع"
 
-#: src/shell-plugin.c:8140
+#: src/shell-plugin.c:8101
 msgid "Height"
 msgstr "الارتفاع"
 
-#: src/shell-plugin.c:8143
+#: src/shell-plugin.c:8104
 msgid "Space above and below"
 msgstr "المسافة أعلى وأسفل"
 
-#: src/shell-plugin.c:8143
+#: src/shell-plugin.c:8104
 msgid "Between the panel's edges and its items"
 msgstr "بين حواف اللوحة وعناصرها"
 
-#: src/shell-plugin.c:8145
+#: src/shell-plugin.c:8106
 msgid "Length"
 msgstr "الطول"
 
-#: src/shell-plugin.c:8145
+#: src/shell-plugin.c:8106
 msgid "The panel stays centred"
 msgstr "تبقى اللوحة في الوسط"
 
-#: src/shell-plugin.c:8146
+#: src/shell-plugin.c:8107
 msgid "Grow when full"
 msgstr "التمدد عند الامتلاء"
 
-#: src/shell-plugin.c:8146
+#: src/shell-plugin.c:8107
 msgid "Longer when its items need more room"
 msgstr "تطول عندما تحتاج عناصرها إلى مساحة أكبر"
 
-#: src/shell-plugin.c:8148
+#: src/shell-plugin.c:8109
 msgid "Floating panel"
 msgstr "لوحة عائمة"
 
-#: src/shell-plugin.c:8151
+#: src/shell-plugin.c:8112
 msgid "Dock when a window is maximized"
 msgstr "الالتصاق عند تكبير نافذة"
 
-#: src/shell-plugin.c:8151
+#: src/shell-plugin.c:8112
 msgid "Full length and flat against the edge until it is not"
 msgstr "بالطول الكامل وملاصقة للحافة ما دامت النافذة مكبّرة"
 
-#: src/shell-plugin.c:8167
+#: src/shell-plugin.c:8128
 msgid "Open another window"
 msgstr "فتح نافذة أخرى"
 
-#: src/shell-plugin.c:8167
+#: src/shell-plugin.c:8128
 msgid "Close the window"
 msgstr "إغلاق النافذة"
 
-#: src/shell-plugin.c:8168
+#: src/shell-plugin.c:8129
 msgid "Middle click"
 msgstr "النقر الأوسط"
 
-#: src/shell-plugin.c:8175
+#: src/shell-plugin.c:8136
 msgid "Makes the buttons wider"
 msgstr "يجعل الأزرار أعرض"
 
-#: src/shell-plugin.c:8178
+#: src/shell-plugin.c:8139
 msgid "Live pictures under the pointer"
 msgstr "صور حية تحت المؤشر"
 
-#: src/shell-plugin.c:8183
+#: src/shell-plugin.c:8144
 msgid "Card and pill"
 msgstr "بطاقة وكبسولة"
 
-#: src/shell-plugin.c:8183
+#: src/shell-plugin.c:8144
 msgid "Bottom line"
 msgstr "خط سفلي"
 
-#: src/shell-plugin.c:8183
+#: src/shell-plugin.c:8144
 msgid "Top line with glow"
 msgstr "خط علوي متوهج"
 
-#: src/shell-plugin.c:8184 src/shell-plugin.c:8342
+#: src/shell-plugin.c:8145 src/shell-plugin.c:8303
 msgid "Like Windows 11"
 msgstr "مثل Windows 11"
 
-#: src/shell-plugin.c:8184 src/shell-plugin.c:8342
+#: src/shell-plugin.c:8145 src/shell-plugin.c:8303
 msgid "Like Windows 10"
 msgstr "مثل Windows 10"
 
-#: src/shell-plugin.c:8184
+#: src/shell-plugin.c:8145
 msgid "Like KDE Plasma"
 msgstr "مثل KDE Plasma"
 
-#: src/shell-plugin.c:8190
+#: src/shell-plugin.c:8151
 msgid "Mark the other open apps"
 msgstr "تمييز التطبيقات المفتوحة الأخرى"
 
-#: src/shell-plugin.c:8205
+#: src/shell-plugin.c:8166
 msgid "Your system's logo"
 msgstr "شعار نظامك"
 
-#: src/shell-plugin.c:8225
+#: src/shell-plugin.c:8186
 msgid "Side of the top bar"
 msgstr "الجانب من الشريط العلوي"
 
-#: src/shell-plugin.c:8225
+#: src/shell-plugin.c:8186
 msgid "Left like macOS, right like Windows"
 msgstr "يسارًا مثل macOS، ويمينًا مثل Windows"
 
-#: src/shell-plugin.c:8226
+#: src/shell-plugin.c:8187
 msgid "Same side in every window"
 msgstr "الجانب نفسه في كل نافذة"
 
-#: src/shell-plugin.c:8226
+#: src/shell-plugin.c:8187
 msgid "Off puts back your own XFCE button setting"
 msgstr "عند الإيقاف يعود إعداد أزرار XFCE الخاص بك"
 
-#: src/shell-plugin.c:8228
+#: src/shell-plugin.c:8189
 msgid "Button size"
 msgstr "حجم الأزرار"
 
-#: src/shell-plugin.c:8229
+#: src/shell-plugin.c:8190
 msgid "Space between buttons"
 msgstr "المسافة بين الأزرار"
 
-#: src/shell-plugin.c:8236
+#: src/shell-plugin.c:8197
 msgid "App in front"
 msgstr "التطبيق في المقدمة"
 
-#: src/shell-plugin.c:8237
+#: src/shell-plugin.c:8198
 msgid "Show its icon"
 msgstr "إظهار أيقونته"
 
-#: src/shell-plugin.c:8240
+#: src/shell-plugin.c:8201
 msgid "Show its name"
 msgstr "إظهار اسمه"
 
-#: src/shell-plugin.c:8243
+#: src/shell-plugin.c:8204
 msgid "Longest name"
 msgstr "أطول اسم"
 
-#: src/shell-plugin.c:8243
+#: src/shell-plugin.c:8204
 msgid "Letters shown before it is cut"
 msgstr "عدد الأحرف الظاهرة قبل قصّه"
 
-#: src/shell-plugin.c:8252
+#: src/shell-plugin.c:8213
 msgid "Name"
 msgstr "الاسم"
 
-#: src/shell-plugin.c:8252
+#: src/shell-plugin.c:8213
 msgid "Shown when no window is in front"
 msgstr "يظهر عندما لا توجد نافذة في المقدمة"
 
-#: src/shell-plugin.c:8254
+#: src/shell-plugin.c:8215
 msgid "Menus of GTK apps"
 msgstr "قوائم تطبيقات GTK"
 
-#: src/shell-plugin.c:8256
+#: src/shell-plugin.c:8217
 msgid "Helper installed"
 msgstr "الأداة المساعدة مثبتة"
 
-#: src/shell-plugin.c:8256
+#: src/shell-plugin.c:8217
 msgid "Ctrl+Alt+M opens the menu bar. Help ▸ Search Menus… finds any item."
 msgstr ""
 "يفتح Ctrl+Alt+M شريط القوائم. وتعثر تعليمات ▸ بحث في القوائم… على أي عنصر."
 
-#: src/shell-plugin.c:8258
+#: src/shell-plugin.c:8219
 msgid "Thunar, Mousepad and other GTK apps can't show their menus."
 msgstr "لا يمكن لـ Thunar وMousepad وتطبيقات GTK الأخرى إظهار قوائمها."
 
-#: src/shell-plugin.c:8259
+#: src/shell-plugin.c:8220
 msgid "Helper not installed"
 msgstr "الأداة المساعدة غير مثبتة"
 
-#: src/shell-plugin.c:8269
+#: src/shell-plugin.c:8230
 msgid "Opening it"
 msgstr "طريقة الفتح"
 
-#: src/shell-plugin.c:8270
+#: src/shell-plugin.c:8231
 msgid "On hover"
 msgstr "عند مرور المؤشر"
 
-#: src/shell-plugin.c:8270
+#: src/shell-plugin.c:8231
 msgid "Workspace cards appear without a click"
 msgstr "تظهر بطاقات مساحات العمل دون نقر"
 
-#: src/shell-plugin.c:8272
+#: src/shell-plugin.c:8233
 msgid "Hover delay"
 msgstr "تأخير المرور"
 
-#: src/shell-plugin.c:8273
+#: src/shell-plugin.c:8234
 msgid "Super+Tab opens it"
 msgstr "الفتح بـ Super+Tab"
 
-#: src/shell-plugin.c:8273
+#: src/shell-plugin.c:8234
 msgid "The window switcher keeps Alt+Tab"
 msgstr "يحتفظ مبدّل النوافذ بـ Alt+Tab"
 
-#: src/shell-plugin.c:8275
+#: src/shell-plugin.c:8236
 msgid "Live window pictures"
 msgstr "صور حية للنوافذ"
 
-#: src/shell-plugin.c:8275
+#: src/shell-plugin.c:8236
 msgid "Needs compositing; minimized windows show their icon"
 msgstr "يحتاج إلى التركيب؛ وتعرض النوافذ المصغّرة أيقوناتها"
 
-#: src/shell-plugin.c:8283 src/shell-plugin.c:8736
+#: src/shell-plugin.c:8244 src/shell-plugin.c:8734
 msgid "Pills"
 msgstr "كبسولات"
 
-#: src/shell-plugin.c:8283 src/shell-plugin.c:8736
+#: src/shell-plugin.c:8244 src/shell-plugin.c:8734
 msgid "Dots"
 msgstr "نقاط"
 
-#: src/shell-plugin.c:8283 src/shell-plugin.c:8736
+#: src/shell-plugin.c:8244 src/shell-plugin.c:8734
 msgid "Numbers"
 msgstr "أرقام"
 
-#: src/shell-plugin.c:8287
+#: src/shell-plugin.c:8248
 msgid "Hide with one workspace"
 msgstr "الإخفاء عند وجود مساحة عمل واحدة"
 
-#: src/shell-plugin.c:8289 src/shell-plugin.c:8565
+#: src/shell-plugin.c:8250 src/shell-plugin.c:8526
 msgid "Workspaces"
 msgstr "مساحات العمل"
 
-#: src/shell-plugin.c:8291
+#: src/shell-plugin.c:8252
 msgid "How many"
 msgstr "العدد"
 
-#: src/shell-plugin.c:8292
+#: src/shell-plugin.c:8253
 msgid "Rename…"
 msgstr "إعادة تسمية…"
 
-#: src/shell-plugin.c:8293
+#: src/shell-plugin.c:8254
 msgid "Scroll to switch"
 msgstr "التبديل بالتمرير"
 
-#: src/shell-plugin.c:8293
+#: src/shell-plugin.c:8254
 msgid "With the wheel over the indicator"
 msgstr "بالعجلة فوق المؤشر"
 
-#: src/shell-plugin.c:8294
+#: src/shell-plugin.c:8255
 msgid "Go round"
 msgstr "الدوران"
 
-#: src/shell-plugin.c:8294
+#: src/shell-plugin.c:8255
 msgid "From the last one back to the first"
 msgstr "من الأخيرة عودةً إلى الأولى"
 
-#: src/shell-plugin.c:8306
+#: src/shell-plugin.c:8267
 msgid "Clock"
 msgstr "الساعة"
 
-#: src/shell-plugin.c:8308
+#: src/shell-plugin.c:8269
 msgid "Time over date"
 msgstr "الوقت فوق التاريخ"
 
-#: src/shell-plugin.c:8308
+#: src/shell-plugin.c:8269
 msgid "Date over time"
 msgstr "التاريخ فوق الوقت"
 
-#: src/shell-plugin.c:8308
+#: src/shell-plugin.c:8269
 msgid "One line"
 msgstr "سطر واحد"
 
-#: src/shell-plugin.c:8308
+#: src/shell-plugin.c:8269
 msgid "Time only"
 msgstr "الوقت فقط"
 
-#: src/shell-plugin.c:8311
+#: src/shell-plugin.c:8272
 msgid "24 hours"
 msgstr "24 ساعة"
 
-#: src/shell-plugin.c:8312
+#: src/shell-plugin.c:8273
 msgid "Seconds"
 msgstr "الثواني"
 
-#: src/shell-plugin.c:8314
+#: src/shell-plugin.c:8275
 msgid "Weekday"
 msgstr "يوم الأسبوع"
 
-#: src/shell-plugin.c:8315
+#: src/shell-plugin.c:8276
 msgid "Date"
 msgstr "التاريخ"
 
-#: src/shell-plugin.c:8320
+#: src/shell-plugin.c:8281
 msgid "Your language's default"
 msgstr "الافتراضي للغتك"
 
-#: src/shell-plugin.c:8320
+#: src/shell-plugin.c:8281
 msgid "Custom…"
 msgstr "مخصص…"
 
-#: src/shell-plugin.c:8321
+#: src/shell-plugin.c:8282
 msgid "Date format"
 msgstr "تنسيق التاريخ"
 
-#: src/shell-plugin.c:8327
+#: src/shell-plugin.c:8288
 msgid "Your format"
 msgstr "تنسيقك"
 
-#: src/shell-plugin.c:8327
+#: src/shell-plugin.c:8288
 msgid "%a %-d %b gives Mon 16 Nov"
 msgstr "يعطي %a %-d %b مثلًا: اثنين 16 نوفمبر"
 
-#: src/shell-plugin.c:8333
+#: src/shell-plugin.c:8294
 msgid "Time size"
 msgstr "حجم الوقت"
 
-#: src/shell-plugin.c:8334
+#: src/shell-plugin.c:8295
 msgid "Time weight"
 msgstr "سُمك الوقت"
 
-#: src/shell-plugin.c:8334
+#: src/shell-plugin.c:8295
 msgid "Weight"
 msgstr "السُّمك"
 
-#: src/shell-plugin.c:8336
+#: src/shell-plugin.c:8297
 msgid "Date size"
 msgstr "حجم التاريخ"
 
-#: src/shell-plugin.c:8337
+#: src/shell-plugin.c:8298
 msgid "Date weight"
 msgstr "سُمك التاريخ"
 
-#: src/shell-plugin.c:8338
+#: src/shell-plugin.c:8299
 msgid "Space between lines"
 msgstr "المسافة بين السطور"
 
-#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
+#: src/shell-plugin.c:8302 src/shell-plugin.c:8732
 msgid "With analog clock"
 msgstr "مع ساعة بعقارب"
 
-#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
+#: src/shell-plugin.c:8302 src/shell-plugin.c:8732
 msgid "With large clock"
 msgstr "مع ساعة كبيرة"
 
-#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
+#: src/shell-plugin.c:8302 src/shell-plugin.c:8732
 msgid "Compact"
 msgstr "مدمج"
 
-#: src/shell-plugin.c:8341 src/shell-plugin.c:8734
+#: src/shell-plugin.c:8302 src/shell-plugin.c:8732
 msgid "With notifications"
 msgstr "مع الإشعارات"
 
-#: src/shell-plugin.c:8342
+#: src/shell-plugin.c:8303
 msgid "Like Windows 7"
 msgstr "مثل Windows 7"
 
-#: src/shell-plugin.c:8342
+#: src/shell-plugin.c:8303
 msgid "Like GNOME and macOS"
 msgstr "مثل GNOME وmacOS"
 
-#: src/shell-plugin.c:8343
+#: src/shell-plugin.c:8304
 msgid "Calendar"
 msgstr "التقويم"
 
-#: src/shell-plugin.c:8345
+#: src/shell-plugin.c:8306
 msgid "Week numbers"
 msgstr "أرقام الأسابيع"
 
-#: src/shell-plugin.c:8356
+#: src/shell-plugin.c:8317
 msgid "Show network speed"
 msgstr "إظهار سرعة الشبكة"
 
-#: src/shell-plugin.c:8356
+#: src/shell-plugin.c:8317
 msgid "Download and upload, on the panel"
 msgstr "التنزيل والرفع، على اللوحة"
 
-#: src/shell-plugin.c:8385 src/systray.c:6677
+#: src/shell-plugin.c:8346 src/systray.c:6677
 msgid "Quick Settings"
 msgstr "الإعدادات السريعة"
 
-#: src/shell-plugin.c:8386
+#: src/shell-plugin.c:8347
 msgid "One panel for everything"
 msgstr "لوحة واحدة لكل شيء"
 
-#: src/shell-plugin.c:8386
+#: src/shell-plugin.c:8347
 msgid "Sound, network, Bluetooth and power open together"
 msgstr "يُفتح الصوت والشبكة والبلوتوث والطاقة معًا"
 
-#: src/shell-plugin.c:8389 src/shell-plugin.c:8735
+#: src/shell-plugin.c:8350 src/shell-plugin.c:8733
 msgid "Same as the layout"
 msgstr "مثل التخطيط"
 
-#: src/shell-plugin.c:8391
-msgid "The panel restarts to change it"
-msgstr "يُعاد تشغيل اللوحة لتغييره"
-
-#: src/shell-plugin.c:8394
+#: src/shell-plugin.c:8355
 msgid "Built-in icons"
 msgstr "الأيقونات المدمجة"
 
-#: src/shell-plugin.c:8395 src/systray.c:6132 src/systray.c:6162
+#: src/shell-plugin.c:8356 src/systray.c:6132 src/systray.c:6162
 #: src/systray.c:6189 src/systray.c:6331
 msgid "Network"
 msgstr "الشبكة"
 
-#: src/shell-plugin.c:8397 src/systray.c:5770 src/systray.c:5772
+#: src/shell-plugin.c:8358 src/systray.c:5770 src/systray.c:5772
 #: src/systray.c:6135 src/systray.c:6164 src/systray.c:6190 src/systray.c:6332
 #: src/systray.c:8254 src/systray.c:8372 src/systray.c:8409
 msgid "Bluetooth"
 msgstr "البلوتوث"
 
-#: src/shell-plugin.c:8398
+#: src/shell-plugin.c:8359
 msgid "Battery"
 msgstr "البطارية"
 
-#: src/shell-plugin.c:8401
+#: src/shell-plugin.c:8362
 msgid "Battery icon without a battery"
 msgstr "أيقونة البطارية دون بطارية"
 
-#: src/shell-plugin.c:8401
+#: src/shell-plugin.c:8362
 msgid "For desktop computers"
 msgstr "للحواسيب المكتبية"
 
-#: src/shell-plugin.c:8403
+#: src/shell-plugin.c:8364
 msgid "Clipboard history"
 msgstr "سجل الحافظة"
 
-#: src/shell-plugin.c:8404
+#: src/shell-plugin.c:8365
 msgid "USB drives"
 msgstr "أقراص USB"
 
-#: src/shell-plugin.c:8405
+#: src/shell-plugin.c:8366
 msgid "Screenshots"
 msgstr "لقطات الشاشة"
 
-#: src/shell-plugin.c:8410
+#: src/shell-plugin.c:8371
 msgid "One-colour icons"
 msgstr "أيقونات بلون واحد"
 
-#: src/shell-plugin.c:8410
+#: src/shell-plugin.c:8371
 msgid "When an app has them"
 msgstr "عندما تتوفر في التطبيق"
 
-#: src/shell-plugin.c:8412
+#: src/shell-plugin.c:8373
 msgid "Icons of other apps"
 msgstr "أيقونات التطبيقات الأخرى"
 
-#: src/shell-plugin.c:8413
+#: src/shell-plugin.c:8374
 msgid "Always show all icons"
 msgstr "إظهار كل الأيقونات دائمًا"
 
-#: src/shell-plugin.c:8413
+#: src/shell-plugin.c:8374
 msgid "Without the arrow that opens the hidden ones"
 msgstr "دون السهم الذي يفتح المخفية"
 
-#: src/shell-plugin.c:8415
+#: src/shell-plugin.c:8376
 msgid "Hide new icons"
 msgstr "إخفاء الأيقونات الجديدة"
 
-#: src/shell-plugin.c:8415
+#: src/shell-plugin.c:8376
 msgid "They start behind the arrow"
 msgstr "تبدأ خلف السهم"
 
-#: src/shell-plugin.c:8416
+#: src/shell-plugin.c:8377
 msgid "Left click opens the menu"
 msgstr "النقر الأيسر يفتح القائمة"
 
-#: src/shell-plugin.c:8416
+#: src/shell-plugin.c:8377
 msgid "Right click then hides or moves the icon"
 msgstr "عندئذ يخفي النقر الأيمن الأيقونة أو ينقلها"
 
-#: src/shell-plugin.c:8418
+#: src/shell-plugin.c:8379
 msgid "Modern icon for IBus"
 msgstr "أيقونة حديثة لـ IBus"
 
-#: src/shell-plugin.c:8418
+#: src/shell-plugin.c:8379
 msgid "It can be hidden like the others; IBus restarts once"
 msgstr "يمكن إخفاؤها كغيرها؛ ويُعاد تشغيل IBus مرة واحدة"
 
-#: src/shell-plugin.c:8440
+#: src/shell-plugin.c:8401
 msgid "Bell on the panel"
 msgstr "الجرس على اللوحة"
 
-#: src/shell-plugin.c:8440
+#: src/shell-plugin.c:8401
 msgid "Opens the list of past notifications"
 msgstr "يفتح قائمة الإشعارات السابقة"
 
-#: src/shell-plugin.c:8441
+#: src/shell-plugin.c:8402
 msgid "No pop-ups; they go straight to the list"
 msgstr "دون نوافذ منبثقة؛ تذهب مباشرة إلى القائمة"
 
-#: src/shell-plugin.c:8442
+#: src/shell-plugin.c:8403
 msgid "Pop-ups stay for"
 msgstr "مدة بقاء النوافذ المنبثقة"
 
-#: src/shell-plugin.c:8442
+#: src/shell-plugin.c:8403
 msgid "Urgent ones stay until you close them"
 msgstr "تبقى العاجلة حتى تغلقها"
 
-#: src/shell-plugin.c:8449
+#: src/shell-plugin.c:8410
 msgid "Ultimate Shell for XFCE"
 msgstr "Ultimate Shell لـ XFCE"
 
-#: src/shell-plugin.c:8449
+#: src/shell-plugin.c:8410
 msgid "macOS, GNOME and Windows style desktop shell"
 msgstr "قشرة سطح مكتب بنمط macOS وGNOME وWindows"
 
-#: src/shell-plugin.c:8453
+#: src/shell-plugin.c:8414
 msgid "Same as the system"
 msgstr "مثل النظام"
 
-#: src/shell-plugin.c:8459
+#: src/shell-plugin.c:8420
 msgid "Language"
 msgstr "اللغة"
 
-#: src/shell-plugin.c:8459
+#: src/shell-plugin.c:8420
 msgid "Of the shell only. The panel restarts to change it"
 msgstr "للقشرة فقط. يُعاد تشغيل اللوحة لتغييرها"
 
-#: src/shell-plugin.c:8461
+#: src/shell-plugin.c:8422
 msgid "All settings"
 msgstr "كل الإعدادات"
 
-#: src/shell-plugin.c:8465
+#: src/shell-plugin.c:8426
 msgid "Backup"
 msgstr "النسخ الاحتياطي"
 
-#: src/shell-plugin.c:8465
+#: src/shell-plugin.c:8426
 msgid "A file for later or for another computer"
 msgstr "ملف لوقت لاحق أو لحاسوب آخر"
 
-#: src/shell-plugin.c:8466
+#: src/shell-plugin.c:8427
 msgid "Helps when something looks wrong"
 msgstr "يفيد عندما يبدو شيء ما خاطئًا"
 
-#: src/shell-plugin.c:8466 src/start-menu.c:2831 src/start-menu.c:3815
+#: src/shell-plugin.c:8427 src/start-menu.c:2831 src/start-menu.c:3815
 #: src/start-menu.c:3841
 msgid "Restart"
 msgstr "إعادة التشغيل"
 
-#: src/shell-plugin.c:8477
+#: src/shell-plugin.c:8438
 msgid "Ultimate Shell — Control & Customization"
 msgstr "Ultimate Shell — التحكم والتخصيص"
 
-#: src/shell-plugin.c:8480 src/start-menu.c:5495 src/systray.c:4247
+#: src/shell-plugin.c:8441 src/start-menu.c:5495 src/systray.c:4247
 msgid "_Close"
 msgstr "إ_غلاق"
 
-#: src/shell-plugin.c:8512
+#: src/shell-plugin.c:8473
 msgid "Save as Shell…"
 msgstr "حفظ كقشرة…"
 
-#: src/shell-plugin.c:8513
+#: src/shell-plugin.c:8474
 msgid "Save to Existing Shell…"
 msgstr "الحفظ في قشرة موجودة…"
 
-#: src/shell-plugin.c:8514
+#: src/shell-plugin.c:8475
 msgid "Delete Shell…"
 msgstr "حذف قشرة…"
 
-#: src/shell-plugin.c:8576
+#: src/shell-plugin.c:8537
 msgid "This item has no settings of its own. Its placement is set above."
 msgstr "ليس لهذا العنصر إعدادات خاصة. يُحدَّد مكانه أعلاه."
 
-#: src/shell-plugin.c:8760 src/shell-plugin.c:8822
+#: src/shell-plugin.c:8758 src/shell-plugin.c:8820
 msgid "Calendar Style"
 msgstr "نمط التقويم"
 
-#: src/shell-plugin.c:8760 src/shell-plugin.c:8823
+#: src/shell-plugin.c:8758 src/shell-plugin.c:8821
 msgid "Change Style"
 msgstr "تغيير النمط"
 
-#: src/shell-plugin.c:8777 src/shell-plugin.c:8824
+#: src/shell-plugin.c:8775 src/shell-plugin.c:8822
 msgid "Turn Off Quick Settings"
 msgstr "إيقاف الإعدادات السريعة"
 
-#: src/shell-plugin.c:8777
+#: src/shell-plugin.c:8775
 msgid "Turn On Quick Settings"
 msgstr "تشغيل الإعدادات السريعة"
 
-#: src/shell-plugin.c:8948
+#: src/shell-plugin.c:8961
 msgid "Restart Panel"
 msgstr "إعادة تشغيل اللوحة"
 
@@ -3799,11 +3781,11 @@ msgstr "قابل للاكتشاف"
 msgid "Let nearby devices see this computer and ask to pair"
 msgstr "السماح للأجهزة القريبة برؤية هذا الحاسوب وطلب الإقران"
 
-#: src/taskbar.c:820 src/taskbar.c:1320 src/workspace-view.c:1474
+#: src/taskbar.c:820 src/taskbar.c:1320 src/workspace-view.c:1475
 msgid "Close Window"
 msgstr "إغلاق النافذة"
 
-#: src/taskbar.c:853 src/workspace-view.c:1747
+#: src/taskbar.c:853 src/workspace-view.c:1748
 msgid "Minimized"
 msgstr "مصغّرة"
 
@@ -3844,7 +3826,7 @@ msgstr "تصغير الكل"
 msgid "Restore All"
 msgstr "استعادة الكل"
 
-#: src/taskbar.c:1303 src/workspace-view.c:1452
+#: src/taskbar.c:1303 src/workspace-view.c:1453
 msgid "Move to Workspace"
 msgstr "نقل إلى مساحة عمل"
 
@@ -3876,7 +3858,7 @@ msgstr "إغلاق النافذة المكبّرة"
 msgid "Add Workspace"
 msgstr "إضافة مساحة عمل"
 
-#: src/workspace-indicator.c:195 src/workspace-view.c:1659
+#: src/workspace-indicator.c:195 src/workspace-view.c:1660
 msgid "Remove Last Workspace"
 msgstr "إزالة مساحة العمل الأخيرة"
 
@@ -3888,60 +3870,60 @@ msgstr "أسماء مساحات العمل…"
 msgid "Workspace Indicator Settings…"
 msgstr "إعدادات مؤشر مساحة العمل…"
 
-#: src/workspace-view.c:862 src/workspace-view.c:1459 src/workspace-view.c:1961
-#: src/workspace-view.c:2278
+#: src/workspace-view.c:862 src/workspace-view.c:1460 src/workspace-view.c:1962
+#: src/workspace-view.c:2279
 msgid "Workspace"
 msgstr "مساحة العمل"
 
-#: src/workspace-view.c:1045 src/workspace-view.c:2338
+#: src/workspace-view.c:1045 src/workspace-view.c:2339
 msgid "New workspace"
 msgstr "مساحة عمل جديدة"
 
-#: src/workspace-view.c:1439
+#: src/workspace-view.c:1440
 msgid "Activate"
 msgstr "تنشيط"
 
-#: src/workspace-view.c:1445
+#: src/workspace-view.c:1446
 msgid "Stop Showing on All Workspaces"
 msgstr "التوقف عن الإظهار في كل مساحات العمل"
 
-#: src/workspace-view.c:1445
+#: src/workspace-view.c:1446
 msgid "Show on All Workspaces"
 msgstr "إظهار في كل مساحات العمل"
 
-#: src/workspace-view.c:1466
+#: src/workspace-view.c:1467
 msgid "No other workspace"
 msgstr "لا توجد مساحة عمل أخرى"
 
-#: src/workspace-view.c:1583
+#: src/workspace-view.c:1584
 msgid "Rename Workspace"
 msgstr "إعادة تسمية مساحة العمل"
 
-#: src/workspace-view.c:1587
+#: src/workspace-view.c:1588
 msgid "_Rename"
 msgstr "إعادة ال_تسمية"
 
-#: src/workspace-view.c:1642
+#: src/workspace-view.c:1643
 msgid "Switch to This Workspace"
 msgstr "التبديل إلى مساحة العمل هذه"
 
-#: src/workspace-view.c:1647
+#: src/workspace-view.c:1648
 msgid "Rename Workspace…"
 msgstr "إعادة تسمية مساحة العمل…"
 
-#: src/workspace-view.c:1654
+#: src/workspace-view.c:1655
 msgid "New Workspace"
 msgstr "مساحة عمل جديدة"
 
-#: src/workspace-view.c:1665
+#: src/workspace-view.c:1666
 msgid "Desktop Background Settings…"
 msgstr "إعدادات خلفية سطح المكتب…"
 
-#: src/workspace-view.c:1909
+#: src/workspace-view.c:1910
 msgid "No open windows on this workspace"
 msgstr "لا توجد نوافذ مفتوحة في مساحة العمل هذه"
 
-#: src/workspace-view.c:1917
+#: src/workspace-view.c:1918
 #, c-format
 msgid "%d window"
 msgid_plural "%d windows"
@@ -3952,6 +3934,6 @@ msgstr[3] "%d نوافذ"
 msgstr[4] "%d نافذة"
 msgstr[5] "%d نافذة"
 
-#: src/workspace-view.c:2296
+#: src/workspace-view.c:2297
 msgid "Close"
 msgstr "إغلاق"

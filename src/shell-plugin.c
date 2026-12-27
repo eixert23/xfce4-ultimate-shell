@@ -2553,6 +2553,28 @@ void shell_layout_reset_to_preset(UltimateShell *shell) {
         shell->layout_slots[arr][i] = g_strdup(v ? v : "");
     }
     shell->layout_model = TRUE;
+    /* an item with a switch of its own: on when the layout has it */
+    for (gsize i = 0; i < G_N_ELEMENTS(shell_slots); i++) {
+        if ((shell_slots[i].modes & shell_mode_bit(shell)) == 0) continue;
+        const gchar *id = shell_slots[i].id;
+        const gboolean on = shell_slot_is_placed(shell, id);
+        if      (g_strcmp0(id, "ws-indicator") == 0) shell->ws_enabled = on;
+        else if (g_strcmp0(id, "ws-view")      == 0) shell->ws_view_enabled = on;
+        else if (g_strcmp0(id, "show-desktop") == 0) shell->show_desktop_enabled = on;
+        else if (g_strcmp0(id, "winck")        == 0) shell->winck_enabled = on;
+        else if (g_strcmp0(id, "net-speed")    == 0) shell->net_speed_show = on;
+    }
+    /* native plugins are not part of a fixed layout */
+    if (shell->hosted != NULL) {
+        GList *mods = g_hash_table_get_keys(shell->hosted);
+        for (GList *l = mods; l; l = l->next) l->data = g_strdup(l->data);
+        for (GList *l = mods; l; l = l->next) {
+            gchar *id = g_strdup_printf(SHELL_NATIVE_PREFIX "%s", (const gchar *)l->data);
+            if (!shell_slot_is_placed(shell, id)) shell_hosted_drop(shell, l->data);
+            g_free(id);
+        }
+        g_list_free_full(mods, g_free);
+    }
     save_settings_to_xfconf(shell);
     shell_layout_store(shell);
     shell_apply_layout(shell, shell->mode);
@@ -2891,15 +2913,6 @@ static gboolean on_plugin_size_changed(XfcePanelPlugin *plugin, gint size, Ultim
 /* =========================================================================
  * Complete 6-Tab Preferences Dialog (with SpinButtons, Indentation & Saved Size)
  * ========================================================================= */
-static gboolean on_deferred_session_logout(gpointer data) {
-    g_spawn_command_line_async(
-        "sh -c 'xfconf-query -c xfce4-panel -l >/dev/null 2>&1; sync; sleep 0.2; "
-        "xfce4-session-logout --logout --fast 2>/dev/null || xfce4-session-logout --logout'",
-        NULL
-    );
-    return G_SOURCE_REMOVE;
-}
-
 /* ---- Effects (General page) ---- */
 
 static gint shell_layout_combo_index(UltimateShell *shell) {
@@ -2932,9 +2945,33 @@ static gchar *shell_file_for(const gchar *name);
 static void shell_fill_paradigm_combo(GtkComboBoxText *combo, UltimateShell *shell);
 static gboolean layout_is_changed(UltimateShell *shell);
 static gboolean layout_ask_to_save(UltimateShell *shell, GtkWidget *any);
-static void layout_switch_undo_later(UltimateShell *shell);
 static void layout_reset_owned(UltimateShell *shell, gboolean theme_too);
 static void layout_base_forget(UltimateShell *shell);
+
+/* Does this saved shell have the macOS top bar, with the global menu? */
+static gboolean shell_file_is_macos(const gchar *path) {
+    GKeyFile *kf = g_key_file_new();
+    gboolean mac = FALSE;
+    if (g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL)) {
+        gchar *mode = g_key_file_get_string(kf, "ultimateshell", "layout_mode", NULL);
+        gchar *gnome = g_key_file_get_string(kf, "ultimateshell", "gnome_style", NULL);
+        mac = g_strcmp0(mode, "i:0") == 0 && g_strcmp0(gnome, "b:true") != 0;
+        g_free(mode); g_free(gnome);
+    }
+    g_key_file_free(kf);
+    return mac;
+}
+
+/* Asks before a switch. An app that is open when the global menu comes may keep its menus to itself. */
+static gboolean layout_confirm(UltimateShell *shell, GtkWidget *any, const gchar *title, const gchar *body, gboolean to_mac) {
+    const gboolean is_mac = shell->mode == LAYOUT_MACOS && !shell->gnome_style;
+    gchar *all = (to_mac && !is_mac)
+        ? g_strconcat(body, "\n\n", _("Apps that are already open may need to be opened again to show their menus in the top bar."), NULL)
+        : g_strdup(body);
+    const gboolean go = settings_confirm(any, title, all, _("_Switch"));
+    g_free(all);
+    return go;
+}
 
 static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
     if (on_layout_combo_changed_suppressed) return;
@@ -2943,10 +2980,10 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
         gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
         if (!name) return;
         gchar *msg = g_strdup_printf(_("Switch to saved shell \"%s\"?"), name);
-        if (layout_ask_to_save(shell, GTK_WIDGET(combo)) && settings_confirm(GTK_WIDGET(combo), msg,
+        gchar *path = shell_file_for(name);
+        if (layout_ask_to_save(shell, GTK_WIDGET(combo)) && layout_confirm(shell, GTK_WIDGET(combo), msg,
                 _("Your current Ultimate Shell settings will be replaced by this saved shell. The panel restarts to apply them."),
-                _("_Switch"))) {
-            gchar *path = shell_file_for(name);
+                shell_file_is_macos(path))) {
             if (shell_import_from_path(shell, path, TRUE)) {
                 if (shell->channel) xfconf_channel_set_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", name);
                 g_free(path); g_free(msg); g_free(name);
@@ -2954,84 +2991,36 @@ static void on_layout_combo_changed(GtkComboBox *combo, UltimateShell *shell) {
                 g_settings_frozen = TRUE;
                 return;
             }
-            g_free(path);
         }
-        g_free(msg); g_free(name);
+        g_free(path); g_free(msg); g_free(name);
         shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
         return;
     }
 
-    ShellLayoutMode target_mode = (active == 1) ? LAYOUT_WINDOWS : LAYOUT_MACOS;   /* GNOME = top bar + dock too */
-    gboolean target_gnome = (active == 2);
-
-    const ShellArrangement target = (active == 1) ? SHELL_ARR_WIN : target_gnome ? SHELL_ARR_GNOME : SHELL_ARR_MAC;
+    if (active < 0) return;
+    const ShellArrangement target = (active == 1) ? SHELL_ARR_WIN : (active == 2) ? SHELL_ARR_GNOME : SHELL_ARR_MAC;
     if (!shell->channel) return;
     if (!layout_ask_to_save(shell, GTK_WIDGET(combo))) {
         shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
         return;
     }
-    if (active == shell_layout_combo_index(shell)) {
-        /* from a saved shell to the locked layout it was made from: no need to log out */
-        layout_reset_owned(shell, FALSE);
-        layout_builtin_write(shell, target, NULL);
-        layout_base_forget(shell);
-        settings_sync_memory_then_restart(shell);
-        g_settings_frozen = TRUE;
-        return;
+    if (active != shell_layout_combo_index(shell)) {     /* not just from a saved shell to the one it was made from */
+        gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
+        gchar *msg = g_strdup_printf(_("Switch to “%s”?"), name ? name : "");
+        const gboolean go = layout_confirm(shell, GTK_WIDGET(combo), msg,
+                                           _("The panel restarts to change the layout. Your apps stay open."),
+                                           target == SHELL_ARR_MAC);
+        g_free(msg); g_free(name);
+        if (!go) {
+            shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
+            return;
+        }
     }
-
-    GtkWidget *toplevel = gtk_widget_get_toplevel(GTK_WIDGET(combo));
-    GtkWindow *parent_win = GTK_IS_WINDOW(toplevel) ? GTK_WINDOW(toplevel) : NULL;
-
-    GtkWidget *dlg = gtk_message_dialog_new(
-        parent_win,
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_QUESTION,
-        GTK_BUTTONS_NONE,
-        _("Switch Desktop Shell Paradigm & Log Out?")
-    );
-    gtk_message_dialog_format_secondary_text(
-        GTK_MESSAGE_DIALOG(dlg),
-        _("Switching to %s requires logging out of your session so Global Menu modules, "
-        "X11 struts, and panel layouts initialize cleanly. "
-        "Please make sure any open documents are saved before continuing."),
-        target_gnome ? _("GNOME Top Bar + Bottom Dock Layout")
-        : (target_mode == LAYOUT_MACOS)
-            ? _("macOS Menu Bar + Bottom Dock Layout")
-            : _("Windows 11 / 10 / Plasma Taskbar Layout")
-    );
-    gtk_dialog_add_buttons(
-        GTK_DIALOG(dlg),
-        _("_Cancel"), GTK_RESPONSE_CANCEL,
-        _("_Switch & Log Out"), GTK_RESPONSE_ACCEPT,
-        NULL
-    );
-    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_ACCEPT);
-
-    gint resp = gtk_dialog_run(GTK_DIALOG(dlg));
-    gtk_widget_destroy(dlg);
-
-    if (resp != GTK_RESPONSE_ACCEPT) {
-        shell_fill_paradigm_combo(GTK_COMBO_BOX_TEXT(combo), shell);
-        return;
-    }
-
-    /* Write the locked layout for the next session. The panel itself, and what is in memory,
-       stay as they are until then. */
-    layout_switch_undo_later(shell);                /* in case the session does not end */
     layout_reset_owned(shell, FALSE);
     layout_builtin_write(shell, target, NULL);
     layout_base_forget(shell);
+    settings_sync_memory_then_restart(shell);
     g_settings_frozen = TRUE;
-    shell->size_guard_until = G_MAXINT64;           /* nothing more is remembered before logout */
-
-    /* Pre-save GTK xsettings for the next login session without moving the live panel */
-    XfconfChannel *xset = xfconf_channel_get("xsettings");
-    apply_appmenu_xsettings(xset, target_mode == LAYOUT_MACOS && !target_gnome);
-    if (gdk_display_get_default()) {
-        gdk_display_sync(gdk_display_get_default());
-    }
-    g_timeout_add(150, on_deferred_session_logout, NULL);
 }
 
 /* one line under the style list: what the short name means */
@@ -5285,49 +5274,6 @@ static gboolean layout_is_changed(UltimateShell *shell) {
     return changed;
 }
 
-/* Still here long after "log out"? Then it was cancelled: put this layout's settings back. */
-#define LAYOUT_UNDO_SEC 45
-typedef struct { UltimateShell *shell; gchar *props, *base; gboolean had_base; } LayoutUndo;
-static gboolean layout_switch_undo(gpointer data) {
-    LayoutUndo *u = data;
-    gchar *base = layout_base_path();
-    gchar *name = NULL;
-    GKeyFile *kf = g_key_file_new();
-    if (g_key_file_load_from_file(kf, u->props, G_KEY_FILE_NONE, NULL))
-        name = g_key_file_get_string(kf, "undo", "active", NULL);
-    g_key_file_free(kf);
-    shell_import_from_path(u->shell, u->props, TRUE);
-    xfconf_channel_set_string(u->shell->channel, ULT_PROP_ROOT "/active_shell_name", name ? name : "");
-    if (u->had_base) g_file_set_contents(base, u->base, -1, NULL);
-    xfconf_channel_reset_property(u->shell->channel, ULT_PROP_ROOT "/layout_base_wanted", FALSE);
-    g_settings_frozen = FALSE;
-    u->shell->size_guard_until = 0;
-    apply_appmenu_xsettings(xfconf_channel_get("xsettings"), u->shell->mode == LAYOUT_MACOS && !u->shell->gnome_style);
-    g_unlink(u->props);
-    g_free(base); g_free(name); g_free(u->props); g_free(u->base); g_free(u);
-    return G_SOURCE_REMOVE;
-}
-static void layout_switch_undo_later(UltimateShell *shell) {
-    LayoutUndo *u = g_new0(LayoutUndo, 1);
-    u->shell = shell;
-    gchar *base = layout_base_path();
-    u->had_base = g_file_get_contents(base, &u->base, NULL, NULL);
-    g_free(base);
-    save_settings_to_xfconf(shell);
-    const gint fd = g_file_open_tmp("ultimateshell-XXXXXX", &u->props, NULL);
-    if (fd < 0) { g_free(u->base); g_free(u); return; }
-    close(fd);
-    shell_export_to_path(shell, u->props, TRUE, NULL);
-    GKeyFile *kf = g_key_file_new();
-    if (g_key_file_load_from_file(kf, u->props, G_KEY_FILE_NONE, NULL)) {
-        gchar *name = xfconf_channel_get_string(shell->channel, ULT_PROP_ROOT "/active_shell_name", "");
-        g_key_file_set_string(kf, "undo", "active", name);
-        g_key_file_save_to_file(kf, u->props, NULL);
-        g_free(name);
-    }
-    g_key_file_free(kf);
-    g_timeout_add_seconds(LAYOUT_UNDO_SEC, layout_switch_undo, u);
-}
 
 /* Current look -> key file */
 static GKeyFile *theme_capture(UltimateShell *shell, const gchar *name) {
@@ -7304,9 +7250,6 @@ static void on_ssui_reset_preset(GtkButton *b, SsUI *ui) {
     (void)b;
     if (ui->kind != SS_TARGET_PANEL || ui->arr != shell_arrangement(ui->shell)) return;
     shell_layout_reset_to_preset(ui->shell);
-    shell_apply_layout(ui->shell, ui->shell->mode);
-    shell_layout_capture(ui->shell);
-    ssui_store_arr(ui->shell, ui->arr);
     ssui_rebuild_items(ui);
     ssui_rebuild_sections(ui);
     ssui_update_props(ui);
@@ -7907,7 +7850,7 @@ static GtkWidget *build_general_top(UltimateShell *shell, GtkWidget *layout_comb
     GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     GtkWidget *c = sc_card(page, NULL);
     sc_ignore_wheel(layout_combo);
-    sc_row(c, _("Desktop layout"), _("Changing it logs you out"), layout_combo);
+    sc_row(c, _("Desktop layout"), _("The panel restarts to change it"), layout_combo);
 
     c = sc_card(page, _("Shell theme"));
     GtkWidget *combo = gtk_combo_box_text_new();
