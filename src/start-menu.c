@@ -2907,7 +2907,8 @@ static gboolean on_fs_sheet_draw(GtkWidget *w, cairo_t *cr, StartMenuUI *ui) {
     cairo_restore(cr);
     return FALSE;
 }
-static void on_fs_sheet_unmap(GtkWidget *w, gpointer d) { (void)w; (void)d; workspace_view_blur_drop(); }
+static void gnome_starting_end(void);
+static void on_fs_sheet_unmap(GtkWidget *w, gpointer d) { (void)w; (void)d; workspace_view_blur_drop(); gnome_starting_end(); }
 
 static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_rect) {
     GdkDisplay *display = gdk_display_get_default();
@@ -4095,9 +4096,47 @@ static gint gnome_ws_h(gboolean active) {
 #define GNOME_WS_H        gnome_ws_h(FALSE)
 #define GNOME_WS_ACTIVE_H gnome_ws_h(TRUE)
 
+/* While an app dropped on a workspace starts, the grid is above the new window, and the top bar
+   above the grid */
+static gint64 g_gnome_starting = 0;      /* when the drop was; 0 = nothing is starting */
+static guint  g_gnome_refocus_id = 0;
+static gboolean gnome_refocus(gpointer d) {
+    StartMenuUI *ui = d;
+    g_gnome_refocus_id = 0;
+    if (g_gnome_starting && gtk_widget_get_visible(ui->popup_win)) {      /* typing goes to the search again */
+        gtk_window_present(GTK_WINDOW(ui->popup_win));
+        if (GTK_IS_WIDGET(ui->search_entry)) gtk_widget_grab_focus(ui->search_entry);
+        GtkWidget *bar = (ui->shell && ui->shell->plugin) ? gtk_widget_get_toplevel(GTK_WIDGET(ui->shell->plugin)) : NULL;
+        if (GTK_IS_WINDOW(bar) && gtk_widget_get_window(bar)) gdk_window_raise(gtk_widget_get_window(bar));
+    }
+    return G_SOURCE_REMOVE;
+}
+static void gnome_refocus_soon(StartMenuUI *ui) {
+    if (g_gnome_refocus_id) g_source_remove(g_gnome_refocus_id);
+    g_gnome_refocus_id = g_timeout_add(80, gnome_refocus, ui);
+}
+static void gnome_keep_above(StartMenuUI *ui, gboolean on) {
+    if (!on && !g_gnome_starting) return;
+    g_gnome_starting = on ? g_get_monotonic_time() : 0;
+    GtkWidget *bar = (ui->shell && ui->shell->plugin) ? gtk_widget_get_toplevel(GTK_WIDGET(ui->shell->plugin)) : NULL;
+    gtk_window_set_keep_above(GTK_WINDOW(ui->popup_win), on);
+    if (GTK_IS_WINDOW(bar)) gtk_window_set_keep_above(GTK_WINDOW(bar), on);
+}
+
+static void gnome_starting_end(void) {              /* the grid closed while an app was starting */
+    StartMenuUI *ui = g_start_ui;
+    if (!g_gnome_starting || !ui || !ui->popup_win) return;
+    guint id = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(ui->popup_win), "gnome-hold-id"));
+    if (id) g_source_remove(id);
+    g_object_set_data(G_OBJECT(ui->popup_win), "gnome-hold-id", NULL);
+    g_object_set_data(G_OBJECT(ui->popup_win), "context-menu-open", NULL);
+    gnome_keep_above(ui, FALSE);
+}
+
 static gboolean gnome_hold_release(gpointer d) {
     StartMenuUI *ui = d;
     g_object_set_data(G_OBJECT(ui->popup_win), "gnome-hold-id", NULL);
+    gnome_keep_above(ui, FALSE);
     clear_context_menu_guard_idle(ui->popup_win);     /* back on top with focus, guard off */
     return G_SOURCE_REMOVE;
 }
@@ -4233,7 +4272,9 @@ static void on_gnome_ws_drag_received(GtkWidget *da, GdkDragContext *c, gint x, 
     if (!hit) return;              /* GTK_DEST_DEFAULT_DROP finishes the drag itself */
     WnckWorkspace *ws = g_object_get_data(G_OBJECT(da), "wnck-ws");
     /* the grid stays open: switch, start the app and watch it appear in the overview */
-    gnome_hold_open(ui, 3000);
+    gnome_hold_open(ui, 15000);         /* a slow app; shorter once its window is there */
+    gnome_keep_above(ui, TRUE);
+    gnome_refocus_soon(ui);
     if (WNCK_IS_WORKSPACE(ws)) wnck_workspace_activate(ws, t);
     GnomeLaunchLater *l = g_new0(GnomeLaunchLater, 1);
     l->app = g_object_ref(hit);
@@ -4287,7 +4328,20 @@ void start_menu_wallpaper_changed(void) {
     gtk_widget_queue_draw(ui->popup_win);
     gnome_queue_refresh(ui, 60);
 }
+/* a window that was there before got the focus, from the dock for example: the grid makes way */
+static void on_gnome_active_window(WnckScreen *scr, WnckWindow *prev, StartMenuUI *ui) {
+    WnckWindow *w = wnck_screen_get_active_window(scr);
+    if (!g_gnome_starting || !w || wnck_window_get_pid(w) == getpid() ||
+        wnck_window_get_window_type(w) != WNCK_WINDOW_NORMAL || g_object_get_data(G_OBJECT(w), "ult-just-started") ||
+        g_get_monotonic_time() - g_gnome_starting < 900000) return;
+    shell_popup_hide(ui->popup_win);
+}
 static void on_gnome_window_opened(WnckScreen *scr, WnckWindow *w, StartMenuUI *ui) {
+    if (g_gnome_starting && w && wnck_window_get_pid(w) != getpid()) {
+        g_object_set_data(G_OBJECT(w), "ult-just-started", GINT_TO_POINTER(1));
+        if (wnck_window_get_window_type(w) != WNCK_WINDOW_SPLASHSCREEN) gnome_hold_open(ui, 3000);
+        gnome_refocus_soon(ui);
+    }
     gnome_queue_refresh(ui, 60);
     gnome_queue_refresh(ui, 600);      /* again once it has its size and place */
 }
@@ -4333,6 +4387,7 @@ static void gnome_overview_refresh(StartMenuUI *ui) {
     if (!scr) return;
     if (!g_object_get_data(G_OBJECT(scr), "ult-gnome-hooked")) {
         g_signal_connect(scr, "window-opened", G_CALLBACK(on_gnome_window_opened), ui);
+        g_signal_connect(scr, "active-window-changed", G_CALLBACK(on_gnome_active_window), ui);
         g_signal_connect(scr, "window-closed", G_CALLBACK(on_gnome_screen_changed), ui);
         g_signal_connect(scr, "active-workspace-changed", G_CALLBACK(on_gnome_screen_changed), ui);
         g_signal_connect(scr, "workspace-created", G_CALLBACK(on_gnome_screen_changed), ui);

@@ -60,6 +60,8 @@
 **Fixed**
 - The settings window has our own icon in the taskbar and the dock, not the one of the panel. You can pin
   it there, and a click opens the settings.
+- An app you drop on a workspace in the App Grid opens behind the grid. Its window came out on top of
+  it for a few seconds.
 - *Reset Arrangement* gives you the items of the fixed layout again. It added items that are not part
   of it.
 - *Application Title* goes away when you remove it from the GNOME top bar. It also works in the
