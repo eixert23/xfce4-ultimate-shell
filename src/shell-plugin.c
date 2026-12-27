@@ -981,7 +981,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_gap_y_%d", i);
         shell->start_style_gap_y[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, START_AUTO_GAP) : START_AUTO_GAP;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_grid_cols_%d", i);
-        gint def_gc = (i == START_STYLE_GNOME) ? 8 : (i == START_STYLE_WIN10) ? 4 : 6;
+        gint def_gc = (i == START_STYLE_GNOME) ? START_GNOME_COLS : (i == START_STYLE_WIN10) ? 4 : 6;
         shell->start_style_grid_cols[i] = shell->channel ? xfconf_channel_get_int(shell->channel, key, def_gc) : def_gc;
         g_snprintf(key, sizeof(key), "/plugins/ultimateshell/start_cat_mode_%d", i);
         /* Launchpad without categories is part of the locked layouts, not a default here:
@@ -999,7 +999,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     }
     /* the first 0.4.1 test build saved the GNOME App Grid with the generic 6 columns / 42 px */
     if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_gnome_defaults_set", FALSE)) {
-        shell->start_style_grid_cols[START_STYLE_GNOME] = 8;
+        shell->start_style_grid_cols[START_STYLE_GNOME] = START_GNOME_COLS;
         shell->start_style_grid_icon[START_STYLE_GNOME] = START_AUTO_ICON;
         xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_gnome_defaults_set", TRUE);
     }
@@ -1024,6 +1024,16 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
             }
         }
         xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_sheet_auto_v7", TRUE);
+    }
+    if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_appgrid_cols_v7", FALSE)) {
+        if (shell->start_style_grid_cols[START_STYLE_GNOME] == 8) {          /* the default up to 0.6 */
+            gchar k[32];
+            g_snprintf(k, sizeof k, "start_grid_cols_%d", START_STYLE_GNOME);
+            shell->start_style_grid_cols[START_STYLE_GNOME] = START_GNOME_COLS;
+            layout_base_update(k, 8, START_GNOME_COLS);
+            start_int_store(shell, k, START_GNOME_COLS);
+        }
+        xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_appgrid_cols_v7", TRUE);
     }
     if (shell->channel && !xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_win10_defaults_set", FALSE)) {
         shell->start_style_grid_cols[START_STYLE_WIN10] = 4;   /* medium tiles per row */
@@ -4091,7 +4101,7 @@ static void on_start_reset_menu_clicked(GtkButton *btn, UltimateShell *shell) {
     shell->start_style_grid_icon[st] = sheet ? START_AUTO_ICON : 42;
     shell->start_style_label_pt[st] = sheet ? START_AUTO_PT : 10;
     shell->start_style_gap_x[st] = shell->start_style_gap_y[st] = START_AUTO_GAP;
-    shell->start_style_grid_cols[st] = (st == START_STYLE_GNOME) ? 8 : (st == START_STYLE_WIN10) ? 4 : 6;
+    shell->start_style_grid_cols[st] = (st == START_STYLE_GNOME) ? START_GNOME_COLS : (st == START_STYLE_WIN10) ? 4 : 6;
     shell->start_style_cat_mode[st] = (st == START_STYLE_FULLSCREEN) ? START_CAT_DISPLAY_HIDDEN : START_CAT_DISPLAY_ICON_LABEL;
     shell->start_style_search_pos[st] = START_SEARCH_POS_DEFAULT;
     shell->start_style_show_desc[st] = TRUE;
@@ -5465,7 +5475,7 @@ static gboolean layout_key_is_shared(const gchar *base) {
         "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
         "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab",
         "tb_orig_", "winck_saved_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
-        "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", NULL
+        "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", "start_appgrid_cols_v7", NULL
     };
     static const gchar *const TRAY_LOOK[] = {            /* the tray's look is the layout's, the rest is habit */
         "tray_quick_settings", "tray_qs_style", "tray_icon_size", "tray_icon_spacing", "tray_request_symbolic", NULL

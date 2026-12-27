@@ -448,6 +448,7 @@ void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *e
 typedef enum { SHELL_STYLE_START, SHELL_STYLE_CALENDAR, SHELL_STYLE_QUICK, SHELL_STYLE_WS } ShellStyleKind;
 /* Launchpad and App Grid: the slider's first step, one below the smallest size, is "Automatic" */
 #define START_AUTO_ICON 30
+#define START_GNOME_COLS 7                   /* App Grid: 7 x 3 */
 #define START_AUTO_PT    7
 #define START_AUTO_GAP  (-4)
 GtkWidget *shell_style_menu_item(UltimateShell *shell, ShellStyleKind kind);

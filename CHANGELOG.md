@@ -110,6 +110,7 @@
 - After an update your layout stays as it is. Save it as a shell before you switch, or it is
   replaced by the fixed one.
 - If you never picked an icon for the start buttons, they have the new ones now. Your own icons stay.
+- App Grid has 7 columns now, not 8. A number you chose yourself stays; if you want 8, set it again once.
 - After you switch to the macOS layout, an app that was already open may need to be opened again to
   show its menus in the top bar.
 - Global Menu is not available in the GNOME top bar any more.
