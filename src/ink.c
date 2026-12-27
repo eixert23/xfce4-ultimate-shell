@@ -161,7 +161,8 @@ void ink_append_css(UltimateShell *shell, GString *css) {
             if (!shell->ui_hover_color || !shell->ui_hover_color[0])
                 g_string_append_printf(css,
                     "%s #ultimate-start-btn:hover, %s #ultimate-clock-btn:hover, %s .ultimate-module-btn:hover,"
-                    " %s .overflow-tray-btn:hover, %s .taskbar-item-btn:hover { background-color: alpha(%s, 0.12); }", r, r, r, r, i == 0 ? r : "#none", c);
+                    " %s .overflow-tray-btn:hover, %s .taskbar-item-btn:hover, %s .ult-hosted button:hover, %s .ult-hosted button:active,"
+                    " %s .ult-hosted button:checked { background-color: alpha(%s, 0.12); }", r, r, r, r, i == 0 ? r : "#none", r, r, r, c);
         }
         g_string_append_printf(css,
             "%s label, %s button label, %s menuitem > label { text-shadow: %s; }"

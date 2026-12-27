@@ -2093,6 +2093,7 @@ static GtkWidget *shell_hosted_get(UltimateShell *shell, const gchar *module, gb
         return NULL;
     }
     g_object_set_data_full(G_OBJECT(w), "ult-native-id", g_strdup(module), g_free);
+    gtk_style_context_add_class(gtk_widget_get_style_context(w), "ult-hosted");
     g_signal_connect_after(w, "realize", G_CALLBACK(on_hosted_widget_realize), shell);
     g_hash_table_insert(shell->hosted, g_strdup(module), w);
     shell_hosted_sync_geometry(shell, w);
@@ -2104,6 +2105,7 @@ static GtkWidget *shell_hosted_get(UltimateShell *shell, const gchar *module, gb
    each other, which is most of why adding one is slow, so ours stands down
    while a native one is placed and takes the name back when it goes. */
 static gchar *ssui_entry_id(const gchar *entry, gboolean *out_expand, guint *out_pad);
+static UltimateShell *g_menu_shell = NULL;      /* for menu_is_hosted() */
 static gboolean ss_native_is_on(UltimateShell *shell, const gchar *module);
 
 static gboolean shell_hosted_has_appmenu(UltimateShell *shell) {
@@ -4625,7 +4627,20 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             custom ? "@theme_fg_color" : "@theme_selected_fg_color");
     }
     ink_update(shell);
+    /* Some themes paint the buttons of a panel for a dark one, whatever ours looks like. */
+    g_string_append(css,
+        ".ult-hosted, .ult-hosted * { color: @theme_fg_color; }"
+        ".ult-hosted button:hover, .ult-hosted button:active, .ult-hosted button:checked"
+        " { background-color: @ult_hover; background-image: none; border-color: transparent; }");
     ink_append_css(shell, css);
+    /* To GTK a menu that hangs on a panel button is inside that button: the panel's text is not for it. */
+#define HUNG "#ultimate-root-box menu.ultimate-themed-menu menuitem"
+    g_string_append_printf(css,
+        HUNG ", " HUNG " *, " HUNG " label { color: @theme_fg_color; text-shadow: none; -gtk-icon-shadow: none; }"
+        HUNG ":disabled, " HUNG ":disabled *, " HUNG ":disabled label { color: alpha(@theme_fg_color, 0.55); }"
+        HUNG ":hover, " HUNG ":hover > *, " HUNG ":hover > label { color: %s; }",
+        (shell->ui_hover_color && shell->ui_hover_color[0]) ? "@theme_fg_color" : "@theme_selected_fg_color");
+#undef HUNG
     popup_blur_restyle(shell);
     /* the marks in a menu follow its text */
     g_string_append(css,
@@ -8723,6 +8738,7 @@ static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
                                              G_CALLBACK(on_gtk_theme_name_changed), shell);
     dock_window_shutdown();
     workspace_view_shutdown();
+    g_menu_shell = NULL;
     popup_blur_shutdown();
     ink_shutdown();
     live_blur_shutdown();
@@ -8923,6 +8939,14 @@ static void on_menu_allocate(GtkWidget *menu, GtkAllocation *a, MenuFit *f) {
     f->last = wants;
     if (a->height < wants) g_idle_add_full(GDK_PRIORITY_REDRAW - 5, menu_refit, g_object_ref(menu), NULL);
 }
+/* A menu that a native plugin on our panel opens. Some plugins hang it on their button, others on nothing. */
+static gboolean menu_is_hosted(GtkWidget *menu) {
+    const UltimateShell *shell = g_menu_shell;
+    if (!shell || !shell->hosted || g_hash_table_size(shell->hosted) == 0) return FALSE;
+    GtkWidget *by = gtk_menu_get_attach_widget(GTK_MENU(menu));
+    if (!by) return TRUE;
+    return GTK_IS_WIDGET(shell->root_box) && gtk_widget_is_ancestor(by, shell->root_box);
+}
 /* Every "show" in the process passes here; only menus are of interest. */
 static gboolean menu_show_hook(GSignalInvocationHint *hint, guint n, const GValue *params, gpointer d) {
     (void)hint; (void)n; (void)d;
@@ -8949,6 +8973,8 @@ static gboolean menu_show_hook(GSignalInvocationHint *hint, guint n, const GValu
     if (GTK_IS_MENU(owner) && gtk_style_context_has_class(gtk_widget_get_style_context(owner), "ultimate-themed-menu")) {
         gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
         gtk_style_context_add_class(sc, "ultimate-themed-menu");
+    } else if (menu_is_hosted(menu)) {
+        gtk_style_context_add_class(sc, "ultimate-themed-menu");
     }
     return TRUE;                                         /* keep the hook */
 }
@@ -8964,6 +8990,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     i18n_init();
     UltimateShell *shell = g_new0(UltimateShell, 1);
     shell->plugin = plugin;
+    g_menu_shell = shell;
     shell->tracker = window_tracker_new();
     if (shell->tracker && shell->tracker->screen) {
         WnckScreen *scr = shell->tracker->screen;

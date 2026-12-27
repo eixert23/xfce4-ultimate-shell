@@ -52,6 +52,10 @@
 - Everything is translated into Spanish, French, Hindi, Arabic and Simplified Chinese.
 
 **Fixed**
+- The menus of native plugins have the shell's look, transparency, blur and font, and their text is
+  readable on a see-through panel.
+- Native plugins on the panel have the text colour and the highlight of the shell's own items. With some
+  themes their names were white on a light panel.
 - Switching between dark and light mode changes the panel and the settings window faster, and
   without a flash of mixed colours.
 - The calendar is no longer too tall after you change to a smaller style.
