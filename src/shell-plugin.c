@@ -2075,6 +2075,37 @@ static void titlebar_set(XfconfChannel *ch, const gchar *prop, const gchar *val)
     g_free(cur);
 }
 
+/* The window manager keeps all title-bar buttons in one line. Close, minimize and maximize are
+   ours; the menu (O), stick (T) and shade (S) the user put there stay where they are. */
+static gchar *titlebar_layout(const gchar *cur, gint style) {
+    const gchar *plain = XFWM_BUTTONS[style], *bar = cur ? strchr(cur, '|') : NULL;
+    if (!bar) return g_strdup(plain);
+    for (guint i = 0; i < G_N_ELEMENTS(XFWM_BUTTONS); i++)
+        if (g_strcmp0(cur, XFWM_BUTTONS[i]) == 0) return g_strdup(plain);
+
+    static const gchar *const group[] = { "CHM", "HMC", "CMH" };               /* by WINCK_* */
+    const gboolean right = (style == WINCK_RIGHT);
+    const gchar *there = strstr(cur, group[style]);
+    if (there && (there > bar) == right) return g_strdup(cur);                 /* as it should be */
+
+    const gchar *close = strchr(cur, 'C');
+    const gboolean was_right = close && close > bar;
+    GString *l = g_string_new(NULL), *r = g_string_new(NULL);
+    for (const gchar *c = cur; *c; c++)
+        if (!strchr("CHM|", *c)) g_string_append_c(c < bar ? l : r, *c);
+    if (right) {
+        g_string_append(r, group[style]);
+        if (!was_right && !strchr(cur, 'O')) g_string_prepend_c(l, 'O');       /* part of this style */
+    } else {
+        if (was_right && g_strcmp0(l->str, "O") == 0) g_string_truncate(l, 0);   /* alone, it came with that style */
+        g_string_prepend(l, group[style]);
+    }
+    gchar *out = g_strdup_printf("%s|%s", l->str, r->str);
+    g_string_free(l, TRUE);
+    g_string_free(r, TRUE);
+    return out;
+}
+
 static void apply_titlebar_buttons(UltimateShell *shell) {
     if (!shell || !xfconf_init(NULL)) return;
     XfconfChannel *xfwm = xfconf_channel_get("xfwm4");
@@ -2092,9 +2123,15 @@ static void apply_titlebar_buttons(UltimateShell *shell) {
         return;
     }
 
+    /* what was there before the shell came is put aside whole; later additions are kept */
+    const gboolean ours = shell->channel && xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_orig_saved", FALSE);
     titlebar_save_originals(shell, xfwm, xset);
     const gint i = CLAMP(shell->winck_pos, WINCK_MACOS, WINCK_LEFT);              /* as the panel's own buttons */
-    titlebar_set(xfwm, "/general/button_layout", XFWM_BUTTONS[i]);
+    gchar *cur = xfconf_channel_get_string(xfwm, "/general/button_layout", NULL);
+    gchar *line = titlebar_layout(ours ? cur : NULL, i);
+    titlebar_set(xfwm, "/general/button_layout", line);
+    g_free(line);
+    g_free(cur);
     titlebar_set(xset, "/Gtk/DecorationLayout",  GTK_BUTTONS[i]);
 }
 
