@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 — 2026-12-26
+## 0.7.0 — 2026-12-28
 
 **New**
 - New settings window
