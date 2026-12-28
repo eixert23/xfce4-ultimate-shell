@@ -187,18 +187,58 @@ static void wsview_scroll_to_card(GtkWidget *scroll, GtkWidget *card) {
     g_timeout_add_full(G_PRIORITY_DEFAULT_IDLE, 60, wsview_scroll_to_card_tick, st, wsscrollto_free);
 }
 
-/* Geometry of the monitor the button sits on. */
-static void wsview_monitor_rect(WsView *v, GdkRectangle *out) {
+/* Set while a small map draws one screen after the other: the wallpaper asked for is that screen's. */
+static GdkMonitor *g_wsview_on_mon = NULL;
+
+/* The monitor the button sits on. */
+static GdkMonitor *wsview_monitor(WsView *v) {
     GdkDisplay *dpy = gdk_display_get_default();
-    GdkMonitor *mon = NULL;
+    GdkMonitor *mon = g_wsview_on_mon;
+    if (mon || !dpy) return mon;
     if (v && v->btn && gtk_widget_get_window(v->btn)) {
         gint bx = 0, by = 0;
         gdk_window_get_origin(gtk_widget_get_window(v->btn), &bx, &by);
         mon = gdk_display_get_monitor_at_point(dpy, bx, by);
     }
     if (!mon) mon = gdk_display_get_primary_monitor(dpy);
+    return mon;
+}
+
+static void wsview_monitor_rect(WsView *v, GdkRectangle *out) {
+    GdkMonitor *mon = wsview_monitor(v);
     if (mon) gdk_monitor_get_geometry(mon, out);
     else *out = (GdkRectangle){ 0, 0, 1280, 720 };
+}
+
+static gint wsview_monitor_count(void) {
+    GdkDisplay *dpy = gdk_display_get_default();
+    return dpy ? gdk_display_get_n_monitors(dpy) : 1;
+}
+
+/* A small map shows all screens. With more than one it has the shape they have together, and is
+   a bit wider than the usual one. */
+static void wsview_card_size(WsView *v, gint *w, gint *h) {
+    if (wsview_monitor_count() < 2 || !v->screen) return;
+    const gdouble shape = (gdouble)MAX(1, wnck_screen_get_width(v->screen)) / MAX(1, wnck_screen_get_height(v->screen));
+    const gint most = 210;                                    /* four of them fit the popup */
+    *w = (gint)(*h * shape + 0.5);
+    if (*w > most) { *w = most; *h = MAX(24, (gint)(most / shape + 0.5)); }
+}
+
+/* Where monitor i is in a map of w x h; TRUE when there is something to draw. */
+static gboolean wsview_map_part(WsView *v, gint i, gint w, gint h, GdkRectangle *out) {
+    GdkMonitor *mon = gdk_display_get_monitor(gdk_display_get_default(), i);
+    if (!mon) return FALSE;
+    const gdouble sx = (gdouble)w / MAX(1, wnck_screen_get_width(v->screen));
+    const gdouble sy = (gdouble)h / MAX(1, wnck_screen_get_height(v->screen));
+    GdkRectangle g;
+    const gint k = gdk_monitor_get_scale_factor(mon);          /* wnck counts device pixels */
+    gdk_monitor_get_geometry(mon, &g);
+    out->x = (gint)(g.x * k * sx + 0.5);
+    out->y = (gint)(g.y * k * sy + 0.5);
+    out->width  = (gint)((g.x + g.width) * k * sx + 0.5) - out->x;
+    out->height = (gint)((g.y + g.height) * k * sy + 0.5) - out->y;
+    return out->width >= 4 && out->height >= 4;
 }
 
 static gint wsview_monitor_width(WsView *v) {
@@ -231,7 +271,7 @@ static XfconfChannel *g_wsview_desk_ch   = NULL;
 static GHashTable    *g_wsview_bd_cache  = NULL;  /* "prefix#ws" -> WsBackdrop */
 static GHashTable    *g_wsview_surf_cache = NULL; /* "path#style#WxH@s" -> cairo_surface_t */
 static GHashTable    *g_wsview_map_cache = NULL;  /* App Grid's small maps, "path#style#mtime#WxH@s" */
-static gchar         *g_wsview_mon_prefix = NULL;
+static GHashTable    *g_wsview_mon_prefix = NULL; /* connector -> prefix, "" when nothing is on record */
 static gint           g_wsview_single_state = -1;   /* -1 unknown, 0 off, 1 on */
 static gint           g_wsview_single_num   = 0;
 
@@ -247,7 +287,7 @@ static void wsview_wall_forget(void) {
     if (g_wsview_bd_cache) g_hash_table_remove_all(g_wsview_bd_cache);
     if (g_wsview_surf_cache) g_hash_table_remove_all(g_wsview_surf_cache);
     if (g_wsview_map_cache) g_hash_table_remove_all(g_wsview_map_cache);
-    g_clear_pointer(&g_wsview_mon_prefix, g_free);
+    g_clear_pointer(&g_wsview_mon_prefix, g_hash_table_destroy);
     g_wsview_single_state = -1;
 }
 
@@ -283,12 +323,19 @@ static const gchar *wsview_prefix_connector(const gchar *prefix) {
     return m ? m + 8 : NULL;
 }
 
-/* xfdesktop keeps a section per monitor it has ever seen, and this machine has
-   several that disagree about the wallpaper. Match the connector name exactly,
-   and never settle for a stale section while the live one is present. */
-static const gchar *wsview_monitor_prefix(void) {
-    if (g_wsview_mon_prefix) return g_wsview_mon_prefix;
+/* xfdesktop keeps a section per monitor it has ever seen, and they can all have another
+   wallpaper. Only the section of this very monitor counts: without one xfdesktop shows its
+   default picture, which is then copied from the desktop window. A guess from the other
+   sections is for when that copy cannot be made. */
+static const gchar *wsview_monitor_prefix(WsView *v) {
     if (!g_wsview_desk_ch) return NULL;
+    GdkMonitor *mon = wsview_monitor(v);
+    const gchar *model = mon ? gdk_monitor_get_model(mon) : NULL;
+    const gchar *ck = model ? model : "";
+    if (!g_wsview_mon_prefix)
+        g_wsview_mon_prefix = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    const gchar *known = g_hash_table_lookup(g_wsview_mon_prefix, ck);
+    if (known) return known[0] ? known : NULL;
 
     GHashTable *props = xfconf_channel_get_properties(g_wsview_desk_ch, "/backdrop/screen0");
     if (!props) return NULL;
@@ -313,44 +360,27 @@ static const gchar *wsview_monitor_prefix(void) {
     }
     g_hash_table_destroy(props);
 
-    const gchar *model = NULL;
-    GdkDisplay *dpy = gdk_display_get_default();
-    if (dpy) {
-        GdkMonitor *mon = NULL;
-        if (g_wsview && g_wsview->btn && gtk_widget_get_window(g_wsview->btn)) {
-            gint bx = 0, by = 0;
-            gdk_window_get_origin(gtk_widget_get_window(g_wsview->btn), &bx, &by);
-            mon = gdk_display_get_monitor_at_point(dpy, bx, by);
-        }
-        if (!mon) mon = gdk_display_get_primary_monitor(dpy);
-        if (mon) model = gdk_monitor_get_model(mon);
-    }
-
     gchar *pick = NULL;
-    for (gint pass = 0; pass < 2 && !pick; pass++) {
-        GHashTable *set = pass == 0 ? with_ws : bare;
-        GList *keys = g_hash_table_get_keys(set);
-        keys = g_list_sort(keys, (GCompareFunc)g_strcmp0);   /* deterministic fallback order */
-        if (model) {
-            for (GList *l = keys; l && !pick; l = l->next) {
-                const gchar *c = wsview_prefix_connector(l->data);
-                if (c && g_ascii_strcasecmp(c, model) == 0) pick = g_strdup(l->data);
-            }
+    const gboolean guess = !model || !gdk_screen_is_composited(gdk_screen_get_default());
+    for (gint pass = 0; pass < 4 && !pick; pass++) {           /* its own section first, wherever it is */
+        if (pass >= 2 && !guess) break;
+        GList *keys = g_hash_table_get_keys(pass % 2 == 0 ? with_ws : bare);
+        keys = g_list_sort(keys, (GCompareFunc)g_strcmp0);     /* deterministic fallback order */
+        for (GList *l = keys; l && !pick; l = l->next) {
+            const gchar *c = wsview_prefix_connector(l->data);
+            if (!c) continue;
+            if (pass < 2 ? (model && g_ascii_strcasecmp(c, model) == 0)
+                         : !g_ascii_isdigit(c[0]))             /* not the legacy numbered ones */
+                pick = g_strdup(l->data);
         }
-        if (!pick) {   /* no name match: anything but the legacy numbered sections */
-            for (GList *l = keys; l && !pick; l = l->next) {
-                const gchar *c = wsview_prefix_connector(l->data);
-                if (c && !g_ascii_isdigit(c[0])) pick = g_strdup(l->data);
-            }
-        }
-        if (!pick && keys) pick = g_strdup(keys->data);
+        if (!pick && pass >= 2 && keys) pick = g_strdup(keys->data);
         g_list_free(keys);
     }
-
     g_hash_table_destroy(with_ws);
     g_hash_table_destroy(bare);
-    g_wsview_mon_prefix = pick;
-    return g_wsview_mon_prefix;
+    if (!pick) pick = g_strdup("");
+    g_hash_table_insert(g_wsview_mon_prefix, g_strdup(ck), pick);
+    return pick[0] ? pick : NULL;
 }
 
 /* "Apply to all workspaces" lives at the channel root, not under the monitor. */
@@ -377,24 +407,78 @@ static void wsview_read_color(const gchar *section, GdkRGBA *out) {
     }
 }
 
+/* The picture xfdesktop shows where none was chosen. Each distribution builds its own into the
+   program and it is written down nowhere else, so it is read from there, once. */
+static const gchar *wsview_default_picture(void) {
+    static gchar *found = NULL;
+    static gboolean asked = FALSE;
+    if (asked) return found;
+    asked = TRUE;
+
+    g_autofree gchar *prog = g_find_program_in_path("xfdesktop");
+    gchar *data = NULL;
+    gsize len = 0;
+    if (!prog || !g_file_get_contents(prog, &data, &len, NULL)) return NULL;
+    static const gchar *const old[] = { "/xfce-stripes.png", "/xfce-teal.png", "/xfce-verticals.png" };  /* renamed ones */
+    for (gsize i = 1; i + 8 < len && !found; i++) {
+        if (data[i] != '/' || data[i - 1] != 0) continue;
+        const gchar *path = data + i;
+        const gsize n = strnlen(path, len - i);
+        if (n > 8 && n < 512 && i + n < len && g_utf8_validate(path, (gssize)n, NULL) &&
+            (strstr(path, "/backgrounds/") || strstr(path, "/images/") || strstr(path, "/wallpapers/"))) {
+            gboolean skip = FALSE;
+            for (guint k = 0; k < G_N_ELEMENTS(old); k++) skip = skip || g_str_has_suffix(path, old[k]);
+            gint iw = 0, ih = 0;
+            if (!skip && gdk_pixbuf_get_file_info(path, &iw, &ih) && iw > 0 && ih > 0) found = g_strdup(path);
+        }
+        i += n;
+    }
+    g_free(data);
+    return found;
+}
+
 /* Image and style for one workspace, as xfdesktop would draw them. */
 static const WsBackdrop *wsview_backdrop(gint ws_num) {
     wsview_wall_init();
     if (!g_wsview_desk_ch) return NULL;
 
-    const gchar *prefix = wsview_monitor_prefix();
-    if (!prefix) return NULL;
+    /* a picture that spans the screens is the first one's, whatever the others have */
+    if (wsview_monitor_count() > 1) {
+        GdkMonitor *first = gdk_display_get_monitor(gdk_display_get_default(), 0), *on = g_wsview_on_mon;
+        if (first && wsview_monitor(g_wsview) != first) {
+            g_wsview_on_mon = first;
+            const WsBackdrop *span = wsview_backdrop(ws_num);
+            g_wsview_on_mon = on;
+            if (span && span->path && span->style == WS_BD_SPANNING) return span;
+        }
+    }
 
+    /* Nothing on record for the workspace on screen: it is copied from the desktop window. That
+       copy is no use for the others, which show the default picture until they get their own. */
     gint single_n = 0;
+    gboolean on_screen = TRUE;
     if (wsview_single_workspace(&single_n)) ws_num = single_n;
+    else if (g_wsview && g_wsview->screen) {
+        WnckWorkspace *cur = wnck_screen_get_active_workspace(g_wsview->screen);
+        on_screen = !cur || wnck_workspace_get_number(cur) == ws_num;
+    }
+    const gchar *other = on_screen ? NULL : wsview_default_picture();
 
-    g_autofree gchar *ck = g_strdup_printf("%s#%d", prefix, ws_num);
+    const gchar *prefix = wsview_monitor_prefix(g_wsview);
+    if (!prefix && !other) return NULL;
+
+    g_autofree gchar *ck = g_strdup_printf("%s#%d#%d", prefix ? prefix : "", ws_num, other != NULL);
     WsBackdrop *bd = g_hash_table_lookup(g_wsview_bd_cache, ck);
     if (bd) return bd;
 
     bd = g_new0(WsBackdrop, 1);
     bd->style = WS_BD_ZOOMED;                       /* xfdesktop's own defaults */
     bd->color = (GdkRGBA){ 0.08235, 0.13333, 0.2, 1.0 };
+    if (!prefix) {
+        bd->path = g_strdup(other);
+        g_hash_table_insert(g_wsview_bd_cache, g_strdup(ck), bd);
+        return bd;
+    }
 
     g_autofree gchar *p_img = g_strdup_printf("%s/workspace%d/last-image", prefix, ws_num);
     g_autofree gchar *p_sty = g_strdup_printf("%s/workspace%d/image-style", prefix, ws_num);
@@ -412,6 +496,10 @@ static const WsBackdrop *wsview_backdrop(gint ws_num) {
         bd->path = xfconf_channel_get_string(g_wsview_desk_ch, b_img, NULL);
         if (xfconf_channel_has_property(g_wsview_desk_ch, b_sty))
             bd->style = xfconf_channel_get_int(g_wsview_desk_ch, b_sty, WS_BD_ZOOMED);
+        if ((!bd->path || !bd->path[0]) && other) {
+            g_free(bd->path);
+            bd->path = g_strdup(other);
+        }
     }
 
     g_hash_table_insert(g_wsview_bd_cache, g_strdup(ck), bd);
@@ -491,19 +579,43 @@ static void wsview_paint_styled(cairo_t *cr, const gchar *path, gint style, gint
     g_object_unref(pb);
 }
 
+/* The same for one screen of several: a picture that spans them shows only its part. */
+static void wsview_paint_backdrop(cairo_t *cr, const WsBackdrop *bd, const GdkRectangle *mon, gint w, gint h) {
+    if (bd->style != WS_BD_SPANNING || wsview_monitor_count() < 2) {
+        wsview_paint_styled(cr, bd->path, bd->style, w, h);
+        return;
+    }
+    GdkDisplay *dpy = gdk_display_get_default();
+    GdkRectangle all = *mon, g;
+    for (gint i = 0; i < gdk_display_get_n_monitors(dpy); i++) {
+        gdk_monitor_get_geometry(gdk_display_get_monitor(dpy, i), &g);
+        gdk_rectangle_union(&all, &g, &all);
+    }
+    const gdouble kx = (gdouble)w / MAX(1, mon->width), ky = (gdouble)h / MAX(1, mon->height);
+    cairo_save(cr);
+    cairo_rectangle(cr, 0, 0, w, h);
+    cairo_clip(cr);
+    cairo_translate(cr, -(mon->x - all.x) * kx, -(mon->y - all.y) * ky);
+    wsview_paint_styled(cr, bd->path, WS_BD_SPANNING, (gint)(all.width * kx + 0.5), (gint)(all.height * ky + 0.5));
+    cairo_restore(cr);
+}
+
 /* ---- no picture on record: copy what the desktop window shows ----
    A fresh install has nothing under /backdrop until the user picks a wallpaper,
    and xfdesktop then draws a built-in default that it does not write down. The
    window keeps its full contents only while a compositor redirects it. */
 #define WSVIEW_DESK_KEY "desk#"
-static cairo_surface_t *g_wsview_desk_surf  = NULL;
-static gint64           g_wsview_desk_us    = 0;      /* last try, successful or not */
-static gint             g_wsview_desk_scale = 0;
-static GdkRectangle     g_wsview_desk_mon;
+typedef struct {
+    cairo_surface_t *surf;
+    gint64           us;                              /* last try, successful or not */
+    gint             scale;
+    GdkRectangle     mon;
+} WsDeskCopy;
+static WsDeskCopy g_wsview_desk[4];                   /* one for each screen */
 
 static gboolean wsview_is_desk_key(gpointer k, gpointer val, gpointer d) {
-    (void)val; (void)d;
-    return g_str_has_prefix(k, WSVIEW_DESK_KEY);
+    (void)val;
+    return g_str_has_prefix(k, d);
 }
 
 static cairo_surface_t *wsview_desktop_capture(WsView *v, const GdkRectangle *mon, gint scale) {
@@ -549,16 +661,23 @@ static cairo_surface_t *wsview_desktop_capture(WsView *v, const GdkRectangle *mo
 /* The copy above, at most a second old. Not the caller's to unref. */
 static cairo_surface_t *wsview_desktop_surface(WsView *v, const GdkRectangle *mon, gint scale) {
     const gint64 now = g_get_monotonic_time();
-    if (g_wsview_desk_us != 0 && now - g_wsview_desk_us < G_USEC_PER_SEC &&
-        g_wsview_desk_scale == scale && gdk_rectangle_equal(&g_wsview_desk_mon, mon))
-        return g_wsview_desk_surf;
-    g_clear_pointer(&g_wsview_desk_surf, cairo_surface_destroy);
-    if (g_wsview_surf_cache) g_hash_table_foreach_remove(g_wsview_surf_cache, wsview_is_desk_key, NULL);
-    g_wsview_desk_surf  = wsview_desktop_capture(v, mon, scale);
-    g_wsview_desk_us    = now;
-    g_wsview_desk_scale = scale;
-    g_wsview_desk_mon   = *mon;
-    return g_wsview_desk_surf;
+    WsDeskCopy *c = &g_wsview_desk[0];
+    for (guint i = 0; i < G_N_ELEMENTS(g_wsview_desk); i++) {     /* this screen's, else the oldest */
+        if (g_wsview_desk[i].us != 0 && gdk_rectangle_equal(&g_wsview_desk[i].mon, mon)) { c = &g_wsview_desk[i]; break; }
+        if (g_wsview_desk[i].us < c->us) c = &g_wsview_desk[i];
+    }
+    if (c->us != 0 && now - c->us < G_USEC_PER_SEC && c->scale == scale && gdk_rectangle_equal(&c->mon, mon))
+        return c->surf;
+    g_clear_pointer(&c->surf, cairo_surface_destroy);
+    if (g_wsview_surf_cache) {
+        g_autofree gchar *own = g_strdup_printf(WSVIEW_DESK_KEY "%dx%d+%d+%d#", mon->width, mon->height, mon->x, mon->y);
+        g_hash_table_foreach_remove(g_wsview_surf_cache, wsview_is_desk_key, own);
+    }
+    c->surf  = wsview_desktop_capture(v, mon, scale);
+    c->us    = now;
+    c->scale = scale;
+    c->mon   = *mon;
+    return c->surf;
 }
 
 /* A w x h surface of the workspace's wallpaper, cached; the caller must not
@@ -586,8 +705,8 @@ static cairo_surface_t *wsview_wall_surface(WsView *v, gint ws_num, gint w, gint
     }
 
     g_autofree gchar *ck = on_record
-        ? g_strdup_printf("%s#%d#%dx%d@%d", bd->path, bd->style, w, h, scale)
-        : g_strdup_printf(WSVIEW_DESK_KEY "%dx%d@%d", w, h, scale);
+        ? g_strdup_printf("%s#%d#%dx%d+%d+%d#%dx%d@%d", bd->path, bd->style, mw, mh, mon.x, mon.y, w, h, scale)
+        : g_strdup_printf(WSVIEW_DESK_KEY "%dx%d+%d+%d#%dx%d@%d", mw, mh, mon.x, mon.y, w, h, scale);
     cairo_surface_t *surf = g_hash_table_lookup(g_wsview_surf_cache, ck);
     if (surf) return surf;
 
@@ -609,7 +728,7 @@ static cairo_surface_t *wsview_wall_surface(WsView *v, gint ws_num, gint w, gint
         /* the desktop colour, for the styles that do not cover the screen */
         cairo_set_source_rgb(cr, bd->color.red, bd->color.green, bd->color.blue);
         cairo_paint(cr);
-        wsview_paint_styled(cr, bd->path, bd->style, w, h);
+        wsview_paint_backdrop(cr, bd, &mon, w, h);
     } else {
         cairo_scale(cr, (gdouble)w / mw, (gdouble)h / mh);
         cairo_set_source_surface(cr, src, 0, 0);
@@ -758,11 +877,27 @@ static gboolean on_wsview_map_draw(GtkWidget *da, cairo_t *cr, WsView *v) {
     wsview_rounded(cr, 1, 1, W - 2, H - 2, r);
     cairo_clip(cr);
 
-    cairo_surface_t *wall = wsview_wall_surface(v, wnck_workspace_get_number(ws), W, H,
-                                                gtk_widget_get_scale_factor(da));
+    const gint screens = wsview_monitor_count();
+    cairo_surface_t *wall = screens > 1 ? NULL :
+        wsview_wall_surface(v, wnck_workspace_get_number(ws), W, H, gtk_widget_get_scale_factor(da));
     if (wall) {
         cairo_set_source_surface(cr, wall, 0, 0);
         cairo_paint(cr);
+    } else if (screens > 1) {                                  /* each with its own wallpaper */
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_paint(cr);
+        for (gint i = 0; i < screens; i++) {
+            GdkRectangle at;
+            if (!wsview_map_part(v, i, W, H, &at)) continue;
+            g_wsview_on_mon = gdk_display_get_monitor(gdk_display_get_default(), i);
+            wall = wsview_wall_surface(v, wnck_workspace_get_number(ws), at.width, at.height,
+                                       gtk_widget_get_scale_factor(da));
+            g_wsview_on_mon = NULL;
+            if (!wall) continue;
+            cairo_set_source_surface(cr, wall, at.x, at.y);
+            cairo_rectangle(cr, at.x, at.y, at.width, at.height);
+            cairo_fill(cr);
+        }
     } else {
         cairo_set_source_rgba(cr, p.fg.red, p.fg.green, p.fg.blue, 0.10);
         cairo_paint(cr);
@@ -1022,10 +1157,12 @@ static void wsview_flyout_build(WsView *v) {
 
     WnckWorkspace *cur = wnck_screen_get_active_workspace(v->screen);
     GtkWidget *active_card = NULL;
+    gint card_w = 168, card_h = 96;
+    wsview_card_size(v, &card_w, &card_h);
     gint n = wnck_screen_get_workspace_count(v->screen);
     for (gint k = 0; k < n && k < WSVIEW_MAX_WORKSPACES; k++) {
         WnckWorkspace *ws = wnck_screen_get_workspace(v->screen, k);
-        GtkWidget *card = wsview_make_ws_card(v, ws, 168, 96, FALSE);
+        GtkWidget *card = wsview_make_ws_card(v, ws, card_w, card_h, FALSE);
         g_signal_connect(card, "button-press-event", G_CALLBACK(on_flyout_card_press), v);
         gtk_box_pack_start(GTK_BOX(hbox), card, FALSE, FALSE, 0);
         if (ws && ws == cur) active_card = card;
@@ -1043,7 +1180,7 @@ static void wsview_flyout_build(WsView *v) {
     gtk_container_add(GTK_CONTAINER(sc), hbox);
     gtk_box_pack_start(GTK_BOX(outer), sc, TRUE, TRUE, 0);
 
-    GtkWidget *add = wsview_make_new_card(v, 168, 96, _("New workspace"));
+    GtkWidget *add = wsview_make_new_card(v, 168, card_h, _("New workspace"));
     g_object_set_data(G_OBJECT(add), "new-ws", GINT_TO_POINTER(1));
     g_signal_connect(add, "button-press-event", G_CALLBACK(on_flyout_card_press), v);
     gtk_box_pack_end(GTK_BOX(outer), add, FALSE, FALSE, 0);
@@ -1107,9 +1244,9 @@ static gchar *g_wsblur_small_key = NULL, *g_wsblur_full_key = NULL;
 static cairo_surface_t *wsview_small_blurred(WsView *v, const WsBackdrop *bd, gint w, gint h, gint scale,
                                              gint sw, gint sh, gint radius) {
     cairo_surface_t *desk = NULL;
+    GdkRectangle mon;
+    wsview_monitor_rect(v, &mon);
     if (!bd) {
-        GdkRectangle mon;
-        wsview_monitor_rect(v, &mon);
         desk = wsview_desktop_surface(v, &mon, scale);
         if (!desk) return NULL;
     }
@@ -1128,7 +1265,7 @@ static cairo_surface_t *wsview_small_blurred(WsView *v, const WsBackdrop *bd, gi
             cairo_paint(cr);
             cairo_surface_destroy(big);
         } else {
-            wsview_paint_styled(cr, bd->path, bd->style, sw, sh);
+            wsview_paint_backdrop(cr, bd, &mon, sw, sh);
         }
     } else {
         cairo_scale(cr, (gdouble)sw / w, (gdouble)sh / h);
@@ -1254,16 +1391,16 @@ cairo_surface_t *workspace_view_blurred_wallpaper(gint w, gint h, gint scale) {
 
 /* The wallpaper of one workspace at the size of App Grid's small maps: read from the same
    place as the big picture behind them, so the two always agree. */
-cairo_surface_t *workspace_view_map_wallpaper(gint ws_num, gint w, gint h, gint scale) {
-    WsView *v = g_wsview;
-    if (!v || !v->screen || w < 4 || h < 4) return NULL;
-    if (scale < 1) scale = 1;
+static cairo_surface_t *wsview_map_wallpaper_one(WsView *v, gint ws_num, gint w, gint h, gint scale) {   /* w, h in real pixels */
+    GdkRectangle mon;
+    wsview_monitor_rect(v, &mon);
     const WsBackdrop *bd = wsview_backdrop(ws_num);
     if (bd && !(bd->path && bd->path[0] && bd->style != WS_BD_NONE)) bd = NULL;
     GStatBuf st = { 0 };
     if (bd) g_stat(bd->path, &st);                       /* the same file name can get a new picture */
     g_autofree gchar *key = bd
-        ? g_strdup_printf("%s#%d#%" G_GINT64_FORMAT "#%dx%d@%d", bd->path, bd->style, (gint64)st.st_mtime, w, h, scale)
+        ? g_strdup_printf("%s#%d#%" G_GINT64_FORMAT "#%dx%d+%d+%d#%dx%d@%d", bd->path, bd->style, (gint64)st.st_mtime,
+                          mon.width, mon.height, mon.x, mon.y, w, h, scale)
         : NULL;
     if (!g_wsview_map_cache)
         g_wsview_map_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
@@ -1271,10 +1408,35 @@ cairo_surface_t *workspace_view_map_wallpaper(gint ws_num, gint w, gint h, gint 
     cairo_surface_t *s = key ? g_hash_table_lookup(g_wsview_map_cache, key) : NULL;
     if (s) return cairo_surface_reference(s);
 
-    GdkRectangle mon;
-    wsview_monitor_rect(v, &mon);
-    s = wsview_small_blurred(v, bd, MAX(16, mon.width), MAX(16, mon.height), scale, w * scale, h * scale, 0);
+    s = wsview_small_blurred(v, bd, MAX(16, mon.width), MAX(16, mon.height), scale, w, h, 0);
     if (s && key) g_hash_table_insert(g_wsview_map_cache, g_strdup(key), cairo_surface_reference(s));
+    return s;
+}
+
+/* All screens side by side, each with its own. */
+cairo_surface_t *workspace_view_map_wallpaper(gint ws_num, gint w, gint h, gint scale) {
+    WsView *v = g_wsview;
+    if (!v || !v->screen || w < 4 || h < 4) return NULL;
+    if (scale < 1) scale = 1;
+    const gint screens = wsview_monitor_count();
+    if (screens < 2) return wsview_map_wallpaper_one(v, ws_num, w * scale, h * scale, scale);
+
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w * scale, h * scale);
+    if (cairo_surface_status(s) != CAIRO_STATUS_SUCCESS) { cairo_surface_destroy(s); return NULL; }
+    cairo_t *cr = cairo_create(s);
+    for (gint i = 0; i < screens; i++) {
+        GdkRectangle at;
+        if (!wsview_map_part(v, i, w * scale, h * scale, &at)) continue;
+        g_wsview_on_mon = gdk_display_get_monitor(gdk_display_get_default(), i);
+        cairo_surface_t *one = wsview_map_wallpaper_one(v, ws_num, at.width, at.height, scale);
+        g_wsview_on_mon = NULL;
+        if (!one) continue;
+        cairo_set_source_surface(cr, one, at.x, at.y);
+        cairo_rectangle(cr, at.x, at.y, at.width, at.height);
+        cairo_fill(cr);
+        cairo_surface_destroy(one);
+    }
+    cairo_destroy(cr);
     return s;
 }
 
@@ -1943,10 +2105,12 @@ static void wsview_rebuild_strip(WsView *v) {
     wsview_clear_box(v->strip_box);
     v->strip_active = NULL;
     WnckWorkspace *cur = wnck_screen_get_active_workspace(v->screen);
+    gint card_w = 150, card_h = 84;
+    wsview_card_size(v, &card_w, &card_h);
     gint n = wnck_screen_get_workspace_count(v->screen);
     for (gint k = 0; k < n && k < WSVIEW_MAX_WORKSPACES; k++) {
         WnckWorkspace *ws = wnck_screen_get_workspace(v->screen, k);
-        GtkWidget *card = wsview_make_ws_card(v, ws, 150, 84, TRUE);
+        GtkWidget *card = wsview_make_ws_card(v, ws, card_w, card_h, TRUE);
         g_signal_connect(card, "button-press-event", G_CALLBACK(on_strip_card_press), v);
         gtk_drag_dest_set(card, GTK_DEST_DEFAULT_ALL, g_ws_drag_targets, 1, GDK_ACTION_MOVE);
         g_signal_connect(card, "drag-data-received", G_CALLBACK(on_ws_drop), v);
@@ -2345,7 +2509,9 @@ static void wsview_content_build(WsView *v) {
     gtk_style_context_add_class(gtk_widget_get_style_context(strip_row), "wsview-strip-bar");
     gtk_box_pack_start(GTK_BOX(strip_row), v->strip_scroll, TRUE, TRUE, 0);
 
-    v->strip_add = wsview_make_new_card(v, 150, 84, _("New workspace"));
+    gint add_w = 150, add_h = 84;                              /* as high as the others */
+    wsview_card_size(v, &add_w, &add_h);
+    v->strip_add = wsview_make_new_card(v, 150, add_h, _("New workspace"));
     g_object_set_data(G_OBJECT(v->strip_add), "new-ws", GINT_TO_POINTER(1));
     g_signal_connect(v->strip_add, "button-press-event", G_CALLBACK(on_flyout_card_press), v);
     gtk_box_pack_end(GTK_BOX(strip_row), v->strip_add, FALSE, FALSE, 0);
@@ -2596,7 +2762,7 @@ void workspace_view_shutdown(void) {
     g_wsview_desk_ch = NULL;
     if (g_wsview_bd_cache)   { g_hash_table_destroy(g_wsview_bd_cache);   g_wsview_bd_cache = NULL; }
     if (g_wsview_surf_cache) { g_hash_table_destroy(g_wsview_surf_cache); g_wsview_surf_cache = NULL; }
-    g_clear_pointer(&g_wsview_mon_prefix, g_free);
+    g_clear_pointer(&g_wsview_mon_prefix, g_hash_table_destroy);
     g_wsview = NULL;
     g_free(v);
 }
