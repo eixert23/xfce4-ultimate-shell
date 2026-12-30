@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0 — 2026-12-31
+
+**New**
+- Show only the windows of the current workspace. Turn off *Show windows from all workspaces* in the Taskbar page.
+- GNOME apps follow light and dark mode
+- Theme colours in GNOME apps. Turn it on in General ▸ System look.
+- Choose the space at the ends of the panel and the Ubuntu dock
+- Choose how wide Show Desktop is
+- Brazilian Portuguese
+- Packages for 64-bit ARM (experimental)
+- Runs in Termux on Android (experimental)
+
+**Better**
+- No space at the panel ends by default, so the last pixel of the screen works too
+
+**Fixed**
+- The dock stayed on top of Workspace View when set to hide *When covered*
+- `&amp;` in the title of the removable drives popup
+
+**Good to know**
+- GNOME apps stay light on XFCE 4.18? See [Help](docs/HELP.md#problems-and-fixes).
+
 ## 0.7.0 — 2026-12-28
 
 **New**

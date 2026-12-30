@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build an .rpm of Ultimate Shell for the Fedora release you run this on.
-#   sh packaging/build-rpm.sh     -> xfce4-ultimate-shell-0.7.0-1.fc45.x86_64.rpm
+#   sh packaging/build-rpm.sh     -> xfce4-ultimate-shell-0.8.0-1.fc45.x86_64.rpm
 # Needs the build dependencies from docs/BUILDING.md plus:  sudo dnf install rpm-build
 #
 # Build it on the release it is meant for: the panel and library versions differ

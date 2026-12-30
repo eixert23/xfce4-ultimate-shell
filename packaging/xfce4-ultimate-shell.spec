@@ -1,5 +1,5 @@
 # Fedora package of Ultimate Shell. Built by packaging/build-rpm.sh, which passes the
-# version from meson.build:  rpmbuild -bb --define "ver 0.7.0" ...
+# version from meson.build:  rpmbuild -bb --define "ver 0.8.0" ...
 %{!?ver: %global ver 0}
 # a small package from one shared object: no separate debuginfo
 %global debug_package %{nil}

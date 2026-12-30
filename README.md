@@ -16,7 +16,7 @@ Make XFCE look and work like **macOS**, **Windows** or **GNOME**. Switch any tim
 |---|---|
 | ![macOS layout with the dock and Quick Settings, dark](docs/macos-dark.png) | ![Windows layout with the Start menu, light](docs/windows-light.png) |
 
-**Version 0.7.0.** Needs XFCE 4.18 or newer on X11. No Wayland yet.
+**Version 0.8.0.** Needs XFCE 4.18 or newer on X11. No Wayland yet.
 
 ## What you get
 
