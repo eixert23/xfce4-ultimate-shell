@@ -57,6 +57,8 @@ xfce4-panel -r
 
 Arch, or another system? [Build it yourself](docs/BUILDING.md).
 
+Android? It runs in Termux too (experimental). [How to](docs/TERMUX.md).
+
 ## Add it to your panel
 
 It replaces the whole panel, so start with an empty one.
@@ -94,6 +96,7 @@ assistants (Gemini and Claude). I design and test everything myself.
 ## Contributors
 
 - [@n3storm](https://github.com/n3storm): started the translations
+- [@novaphantom000](https://github.com/novaphantom000): Termux support
 
 ## Credits
 

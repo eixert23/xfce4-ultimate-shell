@@ -337,6 +337,14 @@ msgstr ""
 "ثبّته، ثم سجّل الخروج وعُد للدخول:\n"
 "sudo apt install appmenu-gtk3-module appmenu-gtk2-module"
 
+#: src/shell-plugin.c
+msgid ""
+"Install it, then start the desktop again:\n"
+"pkg install vala-panel-appmenu"
+msgstr ""
+"ثبّته ثم ابدأ سطح المكتب من جديد:\n"
+"pkg install vala-panel-appmenu"
+
 #: src/shell-plugin.c:1934
 msgid ""
 "Fedora has no package for it, so these apps keep their menus in their own "

@@ -5,6 +5,7 @@
 #include <glib-unix.h>
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "i18n.h"
+#include "platform.h"
 #include "settings-cards.h"
 #include "system-look.h"
 #include "systray.h"
@@ -2616,7 +2617,7 @@ static void bright_restore(SystrayWidget *tray) {
         g_autofree gchar *script = g_strdup_printf(
             "xrandr --output %s --brightness 0.%02d; xrandr --output %s --brightness 0.%02d",
             out, saved < 99 ? saved + 1 : saved - 1, out, saved);
-        gchar *argv[] = { (gchar *)"/bin/sh", (gchar *)"-c", script, NULL };
+        gchar *argv[] = { (gchar *)SYS_SH, (gchar *)"-c", script, NULL };
         g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
     }
 }
@@ -5734,7 +5735,7 @@ static void qs_sync_toggles(QuickSettings *q) {
     XfconfChannel *pm = xfconf_channel_get("xfce4-power-manager");
     if (pm) q->caf_on = xfconf_channel_get_bool(pm, "/xfce4-power-manager/presentation-mode", q->caf_on);
     qs_tile_set(q->caf_tile, q->caf_on);
-    qs_tile_set(q->air_tile, qs_airplane_on());
+    if (q->air_tile) qs_tile_set(q->air_tile, qs_airplane_on());
 }
 
 /* Tiles flow on: a missing one (Bluetooth, Power Mode) leaves no gap. The GNOME look has 2 columns, the
@@ -5793,6 +5794,7 @@ static void qs_sync(QuickSettings *q) {
     SystrayWidget *t = q->tray;
     q->updating = TRUE;
     /* network tile */
+    if (q->net_tile) {
     gchar *kind = NULL, *name = qs_net_active(&kind);
     g_free(q->net_kind); q->net_kind = kind;
     gboolean has_wifi = qs_has_wifi_device();
@@ -5804,6 +5806,7 @@ static void qs_sync(QuickSettings *q) {
     gtk_label_set_text(GTK_LABEL(q->net_lbl), name ? name : (has_wifi && qs_wifi_enabled() ? _("Available") : _("Disconnected")));
     gtk_widget_set_tooltip_text(q->net_lbl, name);
     g_free(name);
+    }
     /* Bluetooth tile (always visible; shows "No adapter" when none is present) */
     gboolean has_bt = GTK_IS_SWITCH(t->bt_power_sw) && t->bt_adapter_path;
     qs_reflow(q);
@@ -6030,7 +6033,7 @@ static void qs_power_fill(QuickSettings *q, GtkWidget *box) {
         { _("Switch User…"), NULL,                          dm ? "switch" : NULL } };
     g_free(dm);
     for (guint i = 0; i < G_N_ELEMENTS(it); i++) {
-        if (!it[i].act) continue;
+        if (!it[i].act || !start_menu_power_can(it[i].act)) continue;
         if (!g_strcmp0(it[i].act, "logout")) {          /* the computer above, the session below */
             GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
             g_object_set(sep, "margin-top", 6, "margin-bottom", 6, "margin-start", 6, "margin-end", 6, NULL);
@@ -6141,7 +6144,8 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         /* macOS look: connectivity card on the left; Do Not Disturb and two small tiles on the right */
         GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
         gtk_box_set_homogeneous(GTK_BOX(top), TRUE);
-        GtkWidget *conn = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+        GtkWidget *conn = SHELL_ON_ANDROID ? NULL : gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+        if (conn) {
         gtk_style_context_add_class(gtk_widget_get_style_context(conn), "qs-mcard");
         gtk_box_pack_start(GTK_BOX(conn),
             qs_mac_row(q, "network-wireless-symbolic", _("Network"), _("Disconnected"),
@@ -6150,6 +6154,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         q->bt_cell = qs_mac_row(q, "bluetooth-active-symbolic", _("Bluetooth"), _("Off"),
                                 G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
         gtk_box_pack_start(GTK_BOX(conn), q->bt_cell, TRUE, TRUE, 0);
+        }
 
         GtkWidget *right = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
         q->dnd_tile = qs_mac_tile(q, "notifications-disabled-symbolic", _("Do Not Disturb"), G_CALLBACK(on_qs_dnd), TRUE);
@@ -6162,7 +6167,7 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         gtk_box_pack_start(GTK_BOX(right), q->dnd_tile, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(right), small, TRUE, TRUE, 0);
 
-        gtk_box_pack_start(GTK_BOX(top), conn, TRUE, TRUE, 0);
+        if (conn) gtk_box_pack_start(GTK_BOX(top), conn, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(top), right, TRUE, TRUE, 0);
         gtk_widget_show_all(top);
         gtk_box_pack_start(GTK_BOX(q->main), top, FALSE, FALSE, 0);
@@ -6174,11 +6179,13 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
         gtk_grid_set_column_homogeneous(GTK_GRID(gnome_grid), TRUE);
         GtkWidget *gcells[7];
         gint gn = 0;
+        if (!SHELL_ON_ANDROID) {
         gcells[gn++] = qs_pill(q, "network-wireless-symbolic", _("Network"), _("Disconnected"),
                                G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
         q->bt_cell = qs_pill(q, "bluetooth-active-symbolic", _("Bluetooth"), _("Off"),
                              G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
         gcells[gn++] = q->bt_cell;
+        }
         q->pm_cell = qs_pill(q, "power-profile-balanced-symbolic", _("Power Mode"), _("Balanced"),
                              G_CALLBACK(on_qs_power_more), G_CALLBACK(on_qs_power_more), NULL, NULL, &q->pm_lbl);
         gcells[gn++] = q->pm_cell;
@@ -6186,7 +6193,8 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
                                G_CALLBACK(on_qs_dark), NULL, &q->dark_tile, NULL, NULL);
         gcells[gn++] = qs_pill(q, "preferences-desktop-screensaver-symbolic", _("Caffeine"), NULL,
                                G_CALLBACK(on_qs_caffeine), NULL, &q->caf_tile, NULL, NULL);
-        gcells[gn++] = qs_pill(q, "airplane-mode-symbolic", _("Airplane Mode"), NULL,
+        if (!SHELL_ON_ANDROID)
+            gcells[gn++] = qs_pill(q, "airplane-mode-symbolic", _("Airplane Mode"), NULL,
                                G_CALLBACK(on_qs_airplane), NULL, &q->air_tile, NULL, NULL);
         gcells[gn++] = qs_pill(q, "notifications-disabled-symbolic", _("Do Not Disturb"), NULL,
                                G_CALLBACK(on_qs_dnd), NULL, &q->dnd_tile, NULL, NULL);
@@ -6201,10 +6209,12 @@ static QuickSettings *qs_create(SystrayWidget *t, GtkWidget *anchor) {
     gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
     GtkWidget *cells[6];
     gint n = 0;
+    if (!SHELL_ON_ANDROID) {
     cells[n++] = qs_tile(q, "network-wireless-symbolic", _("Network"), G_CALLBACK(on_qs_net), G_CALLBACK(on_qs_net_more), &q->net_tile, &q->net_icon, &q->net_lbl);
     q->bt_cell = qs_tile(q, "bluetooth-active-symbolic", _("Bluetooth"), G_CALLBACK(on_qs_bt), G_CALLBACK(on_qs_bt_more), &q->bt_tile, NULL, &q->bt_lbl);
     cells[n++] = q->bt_cell;
     cells[n++] = qs_tile(q, "airplane-mode-symbolic", _("Airplane mode"), G_CALLBACK(on_qs_airplane), NULL, &q->air_tile, NULL, NULL);
+    }
     cells[n++] = qs_tile(q, "notifications-disabled-symbolic", _("Do not disturb"), G_CALLBACK(on_qs_dnd), NULL, &q->dnd_tile, NULL, NULL);
     cells[n++] = qs_tile(q, "weather-clear-night-symbolic", _("Dark mode"), G_CALLBACK(on_qs_dark), NULL, &q->dark_tile, NULL, NULL);
     cells[n++] = qs_tile(q, "preferences-desktop-screensaver-symbolic", _("Caffeine"), G_CALLBACK(on_qs_caffeine), NULL, &q->caf_tile, NULL, NULL);

@@ -1,4 +1,5 @@
 #include "i18n.h"
+#include "platform.h"
 #include "global-menu.h"
 #include "shell-plugin.h"
 #include "app-identity.h"
@@ -22,7 +23,12 @@
  *    "org.gtk.Actions.Activate(...)" for native GMenuModel GTK3 apps.
  * ========================================================================= */
 
-#define APPMENU_CACHE_FILE "/tmp/ultimate-shell-appmenu.cache"
+#define APPMENU_CACHE_FILE appmenu_cache_path()
+static const gchar *appmenu_cache_path(void) {          /* not always /tmp */
+    static gchar *p = NULL;
+    if (!p) p = g_build_filename(g_get_tmp_dir(), "ultimate-shell-appmenu.cache", NULL);
+    return p;
+}
 
 typedef struct {
     gchar *bus_name;

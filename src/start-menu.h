@@ -33,5 +33,6 @@ void     start_menu_hold_for_menu(GtkWidget *menu);
 
 /* "suspend", "logout", "restart", "shutdown" or "switch", done at once: the caller has asked already */
 void     start_menu_power_action(const gchar *action);
+gboolean start_menu_power_can(const gchar *action);   /* FALSE: this system does not let us */
 
 #endif

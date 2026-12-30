@@ -1,4 +1,5 @@
 #include "i18n.h"
+#include "platform.h"
 #include "shell-plugin.h"
 void shell_save_layout_and_theme(UltimateShell *shell);
 #include "start-menu.h"
@@ -1409,10 +1410,12 @@ static gboolean on_app_widget_right_click(GtkWidget *widget, GdkEventButton *eve
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), desk_item);
         }
 
+        if (!SHELL_ON_ANDROID) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
         GtkWidget *root_item = gtk_menu_item_new_with_label(_("⚡ Run as Administrator (pkexec)"));
         g_signal_connect(root_item, "activate", G_CALLBACK(on_run_as_root_activated), app);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), root_item);
+        }
 
         /* The app's own quick actions */
         GtkWidget *jump_sep = gtk_separator_menu_item_new();
@@ -1995,6 +1998,11 @@ static void on_session_cmd(GtkButton *btn, const gchar *cmd) {
 /* =========================================================================
  * Item 9: Confirmation Dialog for Log Out, Restart, and Shut Down
  * ========================================================================= */
+/* Android turns its device off and to sleep by itself. */
+gboolean start_menu_power_can(const gchar *action) {
+    return !SHELL_ON_ANDROID || g_strcmp0(action, "logout") == 0 || g_strcmp0(action, "lock") == 0;
+}
+
 static const gchar *power_command(const gchar *action) {
     if (g_strcmp0(action, "restart") == 0)  return "xfce4-session-logout --reboot || systemctl reboot";
     if (g_strcmp0(action, "shutdown") == 0) return "xfce4-session-logout --halt || systemctl poweroff";
@@ -2042,7 +2050,7 @@ static void on_confirm_power_action(GtkButton *btn, const gchar *action_type) {
     gtk_widget_destroy(dlg);
 
     if (resp == GTK_RESPONSE_ACCEPT) {
-        gchar *argv[] = { "/bin/sh", "-c", (gchar *)cmd, NULL };
+        gchar *argv[] = { SYS_SH, "-c", (gchar *)cmd, NULL };
         g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
     }
 }
@@ -3815,6 +3823,7 @@ static void on_win10_power_clicked(GtkButton *b, StartMenuUI *ui) {
     const struct { const gchar *lbl, *act; } it[] = {
         { _("Lock"), "lock" }, { _("Sleep"), "suspend" }, { _("Sign out"), "logout" }, { _("Restart"), "restart" }, { _("Shut down"), "shutdown" } };
     for (guint i = 0; i < G_N_ELEMENTS(it); i++) {
+        if (!start_menu_power_can(it[i].act)) continue;
         GtkWidget *mi = gtk_menu_item_new_with_label(it[i].lbl);
         g_signal_connect(mi, "activate", G_CALLBACK(on_win10_power_item), (gpointer)it[i].act);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
@@ -3825,7 +3834,7 @@ static void on_win10_power_clicked(GtkButton *b, StartMenuUI *ui) {
 
 void start_menu_power_action(const gchar *action) {
     if (g_strcmp0(action, "switch") == 0) { on_win10_power_item(NULL, action); return; }
-    gchar *argv[] = { "/bin/sh", "-c", (gchar *)power_command(action), NULL };
+    gchar *argv[] = { SYS_SH, "-c", (gchar *)power_command(action), NULL };
     g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
 }
 
@@ -3842,7 +3851,7 @@ static void on_classic_power_more(GtkButton *b, StartMenuUI *ui) {
         { _("Restart"), "restart", TRUE }, { _("Sleep"), "suspend", TRUE } };
     g_free(dm);
     for (guint i = 0; i < G_N_ELEMENTS(it); i++) {
-        if (!it[i].show) continue;
+        if (!it[i].show || !start_menu_power_can(it[i].act)) continue;
         GtkWidget *mi = gtk_menu_item_new_with_label(it[i].lbl);
         g_signal_connect(mi, "activate", G_CALLBACK(on_win10_power_item), (gpointer)it[i].act);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
@@ -3854,10 +3863,11 @@ static void on_classic_power_more(GtkButton *b, StartMenuUI *ui) {
 static GtkWidget *classic_power_button(StartMenuUI *ui) {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_style_context_add_class(gtk_widget_get_style_context(box), "linked");
-    GtkWidget *sd = gtk_button_new_with_label(_("Shut down"));
-    g_signal_connect(sd, "clicked", G_CALLBACK(on_confirm_power_action), "shutdown");
+    const gboolean off = start_menu_power_can("shutdown");
+    GtkWidget *sd = gtk_button_new_with_label(off ? _("Shut down") : _("Log off"));
+    g_signal_connect(sd, "clicked", G_CALLBACK(on_confirm_power_action), off ? "shutdown" : "logout");
     GtkWidget *more = gtk_button_new_with_label("▸");
-    gtk_widget_set_tooltip_text(more, _("Switch user, Log off, Lock, Restart, Sleep"));
+    if (off) gtk_widget_set_tooltip_text(more, _("Switch user, Log off, Lock, Restart, Sleep"));
     g_signal_connect(more, "clicked", G_CALLBACK(on_classic_power_more), ui);
     gtk_box_pack_start(GTK_BOX(box), sd, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), more, FALSE, FALSE, 0);
@@ -5673,6 +5683,7 @@ static void popup_macos_apple_menu(StartMenuUI *ui) {
 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
 
+    if (start_menu_power_can("shutdown")) {
     GtkWidget *it_sleep = gtk_menu_item_new_with_label(_("Sleep"));
     g_signal_connect(it_sleep, "activate", G_CALLBACK(on_apple_menu_cmd_activate), "systemctl suspend");
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), it_sleep);
@@ -5686,6 +5697,7 @@ static void popup_macos_apple_menu(StartMenuUI *ui) {
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), it_shutdown);
 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    }
 
     GtkWidget *it_lock = gtk_menu_item_new_with_label(_("Lock Screen"));
     g_signal_connect(it_lock, "activate", G_CALLBACK(on_apple_menu_cmd_activate), "xflock4");
@@ -6001,7 +6013,7 @@ void start_menu_update_button_appearance(UltimateShell *shell) {
  * ========================================================================= */
 /* run through sh so "||" fallbacks and $DISPLAY work; panel stays the live parent (pkexec) */
 static void on_sbm_cmd(GtkMenuItem *mi, const gchar *cmd) {
-    gchar *argv[] = { "/bin/sh", "-c", (gchar *)cmd, NULL };
+    gchar *argv[] = { SYS_SH, "-c", (gchar *)cmd, NULL };
     GPid pid = 0;
     if (g_spawn_async(NULL, argv, NULL, G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, &pid, NULL))
         g_child_watch_add(pid, on_spawned_child_exited, NULL);
@@ -6070,7 +6082,7 @@ void start_menu_popup_quick_menu(GtkWidget *anchor, GdkEventButton *ev) {
     sbm_item(menu, "_Ultimate Shell Settings", G_CALLBACK(on_sbm_shell_settings), ui);
     sbm_sep(menu);
     sbm_item(menu, "T_erminal", G_CALLBACK(on_sbm_cmd), "exo-open --launch TerminalEmulator");
-    sbm_item(menu, "Terminal (_Admin)", G_CALLBACK(on_sbm_cmd),
+    if (!SHELL_ON_ANDROID) sbm_item(menu, "Terminal (_Admin)", G_CALLBACK(on_sbm_cmd),
              "pkexec env DISPLAY=\"$DISPLAY\" XAUTHORITY=\"$XAUTHORITY\" xfce4-terminal");
     sbm_sep(menu);
     sbm_item(menu, "File _Manager", G_CALLBACK(on_sbm_cmd), "exo-open --launch FileManager");
@@ -6084,9 +6096,11 @@ void start_menu_popup_quick_menu(GtkWidget *anchor, GdkEventButton *ev) {
     gtk_style_context_add_class(gtk_widget_get_style_context(sub), "ultimate-themed-menu");
     sbm_item(sub, "_Lock", G_CALLBACK(on_sbm_cmd), "xflock4");
     sbm_item(sub, "Log _Out", G_CALLBACK(on_sbm_power), "logout");
-    sbm_item(sub, "_Suspend", G_CALLBACK(on_sbm_cmd), "xfce4-session-logout --suspend || systemctl suspend");
-    sbm_item(sub, "_Restart", G_CALLBACK(on_sbm_power), "restart");
-    sbm_item(sub, "Shut _Down", G_CALLBACK(on_sbm_power), "shutdown");
+    if (start_menu_power_can("shutdown")) {
+        sbm_item(sub, "_Suspend", G_CALLBACK(on_sbm_cmd), "xfce4-session-logout --suspend || systemctl suspend");
+        sbm_item(sub, "_Restart", G_CALLBACK(on_sbm_power), "restart");
+        sbm_item(sub, "Shut _Down", G_CALLBACK(on_sbm_power), "shutdown");
+    }
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(pw), sub);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), pw);
     sbm_item(menu, "_Desktop", G_CALLBACK(on_sbm_show_desktop), NULL);

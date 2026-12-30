@@ -2,6 +2,7 @@
    Counters come from /proc/net/dev, summed over the real interfaces (loopback
    and the usual virtual bridges are skipped), sampled once a second. */
 #include "i18n.h"
+#include <unistd.h>
 #include "net-speed.h"
 #include <string.h>
 
@@ -228,7 +229,8 @@ GtkWidget *net_speed_new(UltimateShell *shell) {
 
 void net_speed_apply_settings(UltimateShell *shell) {
     if (!g_ns || !GTK_IS_WIDGET(g_ns->box)) return;
-    gtk_widget_set_visible(g_ns->box, shell && shell->net_speed_show);
+    gtk_widget_set_visible(g_ns->box, shell && shell->net_speed_show &&
+                           access("/proc/net/dev", R_OK) == 0);      /* Android keeps it to itself */
 }
 
 void net_speed_orient(gboolean vertical) {

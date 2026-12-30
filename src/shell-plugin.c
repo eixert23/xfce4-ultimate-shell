@@ -5,6 +5,7 @@
 #include <X11/Xatom.h>
 #include <libintl.h>
 #include "i18n.h"
+#include "platform.h"
 #include "settings-cards.h"
 #include "system-look.h"
 #include "shell-plugin.h"
@@ -978,8 +979,8 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->start_launcher_buttons = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_launcher_buttons", 0), 0, 2) : 0;
     shell->start_show_lock = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_lock", TRUE) : TRUE;
     shell->start_show_logout = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_logout", TRUE) : TRUE;
-    shell->start_show_restart = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_restart", TRUE) : TRUE;
-    shell->start_show_shutdown = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_shutdown", TRUE) : TRUE;
+    shell->start_show_restart = SHELL_ON_ANDROID ? FALSE : shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_restart", TRUE) : TRUE;
+    shell->start_show_shutdown = SHELL_ON_ANDROID ? FALSE : shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_shutdown", TRUE) : TRUE;
     shell->start_style_fs_rows = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_style_fs_rows", 4) : 4;
     shell->start_gnome_rows = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/start_gnome_rows", 3) : 3;
     shell->start_favorites = shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/start_favorites", "xfce4-terminal.desktop;thunar.desktop;firefox.desktop;xfce4-settings-manager.desktop") : g_strdup("xfce4-terminal.desktop;thunar.desktop;firefox.desktop;xfce4-settings-manager.desktop");
@@ -1104,12 +1105,12 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
                 ? xfconf_channel_get_string(shell->channel, shell_layout_keys[a][i], "") : g_strdup("");
         }
     shell->tray_request_symbolic = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_request_symbolic", FALSE) : FALSE;
-    shell->tray_enable_network = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", TRUE) : TRUE;
+    shell->tray_enable_network = SHELL_ON_ANDROID ? FALSE : shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_network", TRUE) : TRUE;
     shell->tray_enable_audio = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_audio", TRUE) : TRUE;
-    shell->tray_enable_battery = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_battery", TRUE) : TRUE;
+    shell->tray_enable_battery = SHELL_ON_ANDROID ? FALSE : shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_battery", TRUE) : TRUE;
     shell->tray_enable_clipboard = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_clipboard", TRUE) : TRUE;
     shell->tray_enable_removable = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_removable", TRUE) : TRUE;
-    shell->tray_enable_bluetooth = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_bluetooth", TRUE) : TRUE;
+    shell->tray_enable_bluetooth = SHELL_ON_ANDROID ? FALSE : shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_bluetooth", TRUE) : TRUE;
     shell->tray_enable_screenshot = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tray_enable_screenshot", TRUE) : TRUE;
     shell->tray_icon_size = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_icon_size", 18) : 18;
     shell->tray_icon_spacing = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/tray_icon_spacing", 4) : 4;
@@ -1911,8 +1912,8 @@ static void sync_xfce_panel_edge_and_size(UltimateShell *shell, gboolean is_mac)
    xsettings "Gtk/Modules" list. Add/remove ONLY our module so other modules the user has
    (e.g. canberra-gtk-module for sounds) are kept. */
 static gboolean appmenu_module_installed(void) {
-    const gchar *bases[] = { "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu",
-                             "/usr/lib/i386-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/local/lib", NULL };
+    const gchar *bases[] = { SYS_USR "/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu",
+                             "/usr/lib/i386-linux-gnu", "/usr/lib64", "/usr/local/lib", NULL };
     for (gint i = 0; bases[i]; i++) {
         gchar *p = g_build_filename(bases[i], "gtk-3.0", "modules", "libappmenu-gtk-module.so", NULL);
         gboolean ok = g_file_test(p, G_FILE_TEST_EXISTS);
@@ -1932,6 +1933,7 @@ gboolean shell_os_is_like(const gchar *id) {
     return yes;
 }
 const gchar *shell_appmenu_help(void) {
+    if (SHELL_ON_ANDROID) return _("Install it, then start the desktop again:\npkg install vala-panel-appmenu");
     if (shell_os_is_like("debian") || shell_os_is_like("ubuntu"))
         return _("Install it, then log out and back in:\nsudo apt install appmenu-gtk3-module appmenu-gtk2-module");
     if (shell_os_is_like("fedora"))
@@ -3708,7 +3710,7 @@ static gboolean try_run_native_exo_icon_chooser(GtkWindow *parent, const gchar *
             "libexo-2.so.0",
             "libexo-2.so",
             "/usr/lib/x86_64-linux-gnu/libexo-2.so.0",
-            "/usr/lib/libexo-2.so.0",
+            SYS_USR "/lib/libexo-2.so.0",
             NULL
         };
         for (int i = 0; libs[i] != NULL; i++) {
@@ -3826,7 +3828,7 @@ static void on_fast_chooser_filter_changed(GtkWidget *w, FastIconChooserUI *ui) 
         gtk_file_filter_set_name(filter, _("Icon & Image Files (*.svg, *.png, *.xpm, *.ico)"));
         gtk_file_filter_add_pixbuf_formats(filter);
         gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(fc), filter);
-        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), "/usr/share/pixmaps");
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), SYS_USR "/share/pixmaps");
         if (gtk_dialog_run(GTK_DIALOG(fc)) == GTK_RESPONSE_ACCEPT) {
             gchar *fname = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
             if (fname) {
@@ -4383,8 +4385,10 @@ static void start_cards_fill(UltimateShell *shell) {
         if (list || modern || cats || pad || agrid) {        /* Classic and Tiles have a fixed power button */
             sc_switch(c, _("Lock button"),      NULL, &shell->start_show_lock,     after_start_opt, shell);
             sc_switch(c, _("Log out button"),   NULL, &shell->start_show_logout,   after_start_opt, shell);
-            sc_switch(c, _("Restart button"),   NULL, &shell->start_show_restart,  after_start_opt, shell);
-            sc_switch(c, _("Shut down button"), NULL, &shell->start_show_shutdown, after_start_opt, shell);
+            if (!SHELL_ON_ANDROID) {
+                sc_switch(c, _("Restart button"),   NULL, &shell->start_show_restart,  after_start_opt, shell);
+                sc_switch(c, _("Shut down button"), NULL, &shell->start_show_shutdown, after_start_opt, shell);
+            }
         }
     }
 
@@ -6842,7 +6846,7 @@ static GList *ss_native_scan(void) {
     GPtrArray *dirs = g_ptr_array_new_with_free_func(g_free);
     for (gint i = 0; sys != NULL && sys[i] != NULL; i++)
         g_ptr_array_add(dirs, g_build_filename(sys[i], "xfce4", "panel", "plugins", NULL));
-    g_ptr_array_add(dirs, g_build_filename("/usr/share", "xfce4", "panel", "plugins", NULL));
+    g_ptr_array_add(dirs, g_build_filename(SYS_USR "/share", "xfce4", "panel", "plugins", NULL));
 
     for (guint d = 0; d < dirs->len; d++) {
         GDir *dir = g_dir_open(g_ptr_array_index(dirs, d), 0, NULL);
@@ -8855,10 +8859,13 @@ static void fill_tray(GtkWidget *page, UltimateShell *shell) {
     }
 
     c = sc_card(page, _("Built-in icons"));
-    sc_switch(c, _("Network"),   NULL, &shell->tray_enable_network, after_tray, shell);
+    if (!SHELL_ON_ANDROID)
+        sc_switch(c, _("Network"),   NULL, &shell->tray_enable_network, after_tray, shell);
     sc_switch(c, _("Sound"),     NULL, &shell->tray_enable_audio, after_tray, shell);
-    sc_switch(c, _("Bluetooth"), NULL, &shell->tray_enable_bluetooth, after_tray, shell);
-    sc_switch(c, _("Battery"),   NULL, &shell->tray_enable_battery, after_tray_refill, shell);
+    if (!SHELL_ON_ANDROID)
+        sc_switch(c, _("Bluetooth"), NULL, &shell->tray_enable_bluetooth, after_tray, shell);
+    if (!SHELL_ON_ANDROID)
+        sc_switch(c, _("Battery"),   NULL, &shell->tray_enable_battery, after_tray_refill, shell);
     if (shell->tray_enable_battery) {
         g_pick_bat_always = shell->channel ? xfconf_channel_get_bool(shell->channel, ULT_PROP_ROOT "/tray_battery_always_show", FALSE) : FALSE;
         sc_switch(c, _("Battery icon without a battery"), _("For desktop computers"), &g_pick_bat_always, after_bat_always, shell);
@@ -8919,7 +8926,8 @@ static GtkWidget *build_about_page(UltimateShell *shell) {
     gtk_combo_box_set_active_id(GTK_COMBO_BOX(lang), (shell->ui_language && shell->ui_language[0]) ? shell->ui_language : "system");
     g_signal_connect(lang, "changed", G_CALLBACK(on_ui_language_changed), shell);
     sc_ignore_wheel(lang);
-    sc_row(c, _("Language"), _("Of the shell only. The panel restarts to change it"), lang);
+    GtkWidget *lang_row = sc_row(c, _("Language"), _("Of the shell only. The panel restarts to change it"), lang);
+    gtk_widget_set_no_show_all(lang_row, SHELL_ON_ANDROID);         /* Termux has no translations at all */
 
     c = sc_card(page, _("All settings"));
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
@@ -9130,7 +9138,7 @@ static void on_plugin_removed(XfcePanelPlugin *plugin, UltimateShell *shell) {
     if (shell->mode == LAYOUT_MACOS) apply_appmenu_xsettings(xfconf_channel_get("xsettings"), FALSE);
     /* On a slow start the new panel can find the old one still leaving, and give up. The second call
        does nothing when a panel is running. */
-    gchar *argv[] = { "/bin/sh", "-c", "xfce4-panel --restart; sleep 4; exec xfce4-panel", NULL };
+    gchar *argv[] = { SYS_SH, "-c", "xfce4-panel --restart; sleep 4; exec xfce4-panel", NULL };
     g_spawn_async(NULL, argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, NULL, NULL);
 }
 

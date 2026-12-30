@@ -8,14 +8,16 @@ on:
 jobs:
   # One .deb per distro: the panel ABI and the libx11/libxtst/libwnck versions
   # differ, so a package built on one suite must not be installed on another.
+  # Each is built on a PC (amd64) and on an ARM machine (arm64).
   deb:
-    name: deb ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    container: ${{ matrix.image }}
+    name: deb ${{ matrix.suite.name }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    container: ${{ matrix.suite.image }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        arch: [amd64, arm64]
+        suite:
           - { name: ubuntu-24.04-noble, image: "ubuntu:24.04" }
           - { name: ubuntu-26.04, image: "ubuntu:26.04" }
           - { name: debian-12-bookworm, image: "debian:bookworm" }
@@ -38,18 +40,19 @@ jobs:
           dpkg-deb -f *.deb Package Version Architecture Depends
       - uses: actions/upload-artifact@v4
         with:
-          name: deb-${{ matrix.name }}
+          name: deb-${{ matrix.suite.name }}-${{ matrix.arch }}
           path: '*.deb'
           if-no-files-found: error
 
   # One .rpm per supported Fedora release, for the same reason.
   rpm:
-    name: rpm fedora-${{ matrix.release }}
-    runs-on: ubuntu-latest
+    name: rpm fedora-${{ matrix.release }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     container: fedora:${{ matrix.release }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [x86_64, aarch64]
         release: [44, 45]
     steps:
       - uses: actions/checkout@v4
@@ -67,14 +70,38 @@ jobs:
         run: dnf install -y ./*.rpm
       - uses: actions/upload-artifact@v4
         with:
-          name: rpm-fedora-${{ matrix.release }}
+          name: rpm-fedora-${{ matrix.release }}-${{ matrix.arch }}
           path: '*.rpm'
+          if-no-files-found: error
+
+  # Termux (Android), inside a real Termux. Experimental: a failure here does not stop a release.
+  termux:
+    name: termux aarch64
+    runs-on: ubuntu-24.04-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the package
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -e OUT_DIR=/out \
+            termux/termux-docker:aarch64 bash -euc '
+              sh /src/packaging/build-termux.sh
+              dpkg-deb -f /out/*.deb Package Version Architecture Depends
+              pkg install -y /out/*.deb
+              # every library and function it needs is really there
+              python -c "import ctypes, os; ctypes.CDLL(os.environ[\"PREFIX\"] + \"/lib/xfce4/panel/plugins/libultimateshell.so\", os.RTLD_NOW)"
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termux-aarch64
+          path: out/*.deb
           if-no-files-found: error
 
   # Tag v0.5.0 (or any v*) and every package from above is attached to the release.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [deb, rpm]
+    needs: [deb, rpm, termux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,9 +132,13 @@ jobs:
             | Debian testing (forky) | `~forky_` |
             | Fedora 44 | `.fc44.` |
             | Fedora 45 | `.fc45.` |
+            | Termux (Android, experimental) | `_termux_` |
+
+            Most PCs need `amd64` (.deb) or `x86_64` (.rpm). For 64-bit ARM take `arm64` or
+            `aarch64`; those are experimental.
 
             ```
-            sudo apt install ./xfce4-ultimate-shell_<version>_amd64.deb      # Debian, Ubuntu
-            sudo dnf install ./xfce4-ultimate-shell-<version>.x86_64.rpm     # Fedora
+            sudo apt install ./xfce4-ultimate-shell_<version>_<amd64 or arm64>.deb        # Debian, Ubuntu
+            sudo dnf install ./xfce4-ultimate-shell-<version>.<x86_64 or aarch64>.rpm     # Fedora
             xfce4-panel -r
             ```

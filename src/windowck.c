@@ -1,5 +1,6 @@
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "i18n.h"
+#include "platform.h"
 #include "shell-plugin.h"
 #include "windowck.h"
 #include <gdk/gdkx.h>
@@ -448,7 +449,7 @@ static GdkPixbuf *load_xfwm_asset_ex(const gchar *theme_name, const gchar *base_
     gchar *dirs[4] = {
         g_build_filename(g_get_home_dir(), ".themes", theme_name, "xfwm4", NULL),
         g_build_filename(g_get_user_data_dir(), "themes", theme_name, "xfwm4", NULL),
-        g_build_filename("/usr/share/themes", theme_name, "xfwm4", NULL),
+        g_build_filename(SYS_USR "/share/themes", theme_name, "xfwm4", NULL),
         NULL
     };
 

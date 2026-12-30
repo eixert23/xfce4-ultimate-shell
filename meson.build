@@ -9,6 +9,7 @@ localedir        = get_option('prefix') / get_option('localedir')
 
 add_project_arguments('-Wno-unused-parameter', language: 'c')
 add_project_arguments('-DGETTEXT_PACKAGE="@0@"'.format(gettext_package), language: 'c')
+add_project_arguments('-DULTIMATE_PREFIX="@0@"'.format(get_option('prefix')), language: 'c')
 add_project_arguments('-DULTIMATE_LOCALEDIR="@0@"'.format(localedir), language: 'c')
 gtk_dep       = dependency('gtk+-3.0')
 glib_dep      = dependency('glib-2.0')
@@ -19,6 +20,8 @@ util_dep      = dependency('libxfce4util-1.0')
 xfconf_dep    = dependency('libxfconf-0')
 wnck_dep      = dependency('libwnck-3.0')
 x11_dep       = dependency('x11')
+# Android loads a plugin only when it names every library it uses, the maths one too
+m_dep         = meson.get_compiler('c').find_library('m', required: false)
 dbusmenu_dep  = dependency('dbusmenu-gtk3-0.4')
 xtst_dep      = dependency('xtst')
 xcomposite_dep = dependency('xcomposite')
@@ -75,7 +78,7 @@ shared_module('ultimateshell',
   sources,
   dependencies: [gtk_dep, glib_dep, gio_unix_dep,
     panel_dep, ui_dep, util_dep, xfconf_dep,
-    wnck_dep, x11_dep, xtst_dep, xcomposite_dep, xdamage_dep, dbusmenu_dep, gmodule_dep
+    wnck_dep, x11_dep, xtst_dep, xcomposite_dep, xdamage_dep, dbusmenu_dep, gmodule_dep, m_dep
   ],
   # The panel unloads a plugin that is removed, while timers and event filters still point into it
   link_args: ['-Wl,-z,nodelete'],

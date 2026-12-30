@@ -1,4 +1,5 @@
 #include "i18n.h"
+#include "platform.h"
 #include "taskbar.h"
 #include "dock-window.h"
 #include "start-menu.h"
@@ -1342,7 +1343,7 @@ static gboolean on_group_btn_press(GtkWidget *btn, GdkEventButton *event, AppGro
             g_signal_connect(launch_item, "activate", G_CALLBACK(on_launch_pinned_clicked), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), launch_item);
         }
-        if (app && !own) {
+        if (app && !own && !SHELL_ON_ANDROID) {
             GtkWidget *adm = gtk_menu_item_new_with_label(_("Run as Administrator"));
             g_signal_connect(adm, "activate", G_CALLBACK(on_ctx_run_admin), grp);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), adm);
