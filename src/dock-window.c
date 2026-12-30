@@ -2014,8 +2014,12 @@ static gboolean dock_autohide_tick(gpointer user_data) {
             else                                        dr.width = geom.x + geom.width - dr.x;
             dr.x -= 6; dr.y -= 6; dr.width += 12; dr.height += 12;
 
+            /* Workspace View is one of our own windows, but it covers the dock like an app does */
+            GdkRectangle view;
+            window_overlaps_dock = workspace_view_open_rect(&view) && gdk_rectangle_intersect(&view, &dr, NULL);
+
             WnckWorkspace *active_ws = wnck_screen_get_active_workspace(shell->tracker->screen);
-            for (GList *l = wnck_screen_get_windows(shell->tracker->screen); l != NULL; l = l->next) {
+            for (GList *l = wnck_screen_get_windows(shell->tracker->screen); l != NULL && !window_overlaps_dock; l = l->next) {
                 WnckWindow *w = WNCK_WINDOW(l->data);
                 if (!w || wnck_window_is_minimized(w)) continue;
                 if (active_ws && !wnck_window_is_on_workspace(w, active_ws)) continue;

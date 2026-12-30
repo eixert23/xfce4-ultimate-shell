@@ -77,6 +77,7 @@ It replaces the whole panel, so start with an empty one.
 ## Uninstall
 
 1. In the settings, open **Items ▸ Windowck Buttons** and turn off *Same side in every window*.
+   Did you turn on *Theme colours in GNOME apps* (General ▸ System look)? Turn that off too.
 2. Right-click the panel ▸ **Remove**.
 3. Run `sudo apt remove xfce4-ultimate-shell` (Fedora: `sudo dnf remove xfce4-ultimate-shell`).
 
@@ -84,6 +85,7 @@ It replaces the whole panel, so start with an empty one.
 
 - Nothing leaves your computer. *Search the web* opens your browser only when you click it.
 - It changes a few XFCE settings. [See which, and how to undo them](docs/HELP.md#what-it-changes-on-your-system).
+- GNOME apps stay light in dark mode on XFCE 4.18? [Here is the fix](docs/HELP.md#problems-and-fixes).
 - Problem? See [Help](docs/HELP.md).
 
 ## Contributing

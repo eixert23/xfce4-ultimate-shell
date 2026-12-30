@@ -652,6 +652,7 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_ubu_mode", shell->dock_ubu_mode);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_use_panel_widgets", shell->dock_use_panel_widgets);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tb_middle_click_close", shell->tb_middle_click_close);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gtk4_colours", shell->gtk4_colours);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tb_all_workspaces", shell->tb_all_workspaces);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", shell->show_desktop_enabled);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/show_desktop_width", shell->show_desktop_width);
@@ -904,6 +905,7 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->dock_ubu_mode = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_ubu_mode", 0) : 0;
     shell->dock_use_panel_widgets = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_use_panel_widgets", FALSE) : FALSE;
     shell->tb_middle_click_close = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_middle_click_close", FALSE) : FALSE;
+    shell->gtk4_colours      = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gtk4_colours", FALSE) : FALSE;
     shell->tb_all_workspaces = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_all_workspaces", TRUE) : TRUE;
     shell->show_desktop_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", TRUE) : TRUE;
     shell->show_desktop_width = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/show_desktop_width", 10) : 10, 2, 40);
@@ -5600,7 +5602,7 @@ static gboolean layout_key_is_shared(const gchar *base) {
         "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
         "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab",
         "tb_orig_", "winck_saved_", "winbtn_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
-        "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", "start_appgrid_cols_v7", NULL
+        "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", "start_appgrid_cols_v7", "gtk4_", NULL
     };
     static const gchar *const TRAY_LOOK[] = {            /* the tray's look is the layout's, the rest is habit */
         "tray_quick_settings", "tray_qs_style", "tray_icon_size", "tray_icon_spacing", "tray_request_symbolic", NULL
@@ -8184,7 +8186,8 @@ static void settings_ensure_css(void) {
 
 /* ---- per-page reset prefixes (keys under /plugins/ultimateshell) ---- */
 static const gchar *const RESET_GENERAL[] = { "ui_font", "ui_radius", "ui_border_", "ui_hover_color",
-                                              "ui_popup_shadow", "ui_btn_radius", "anim_", "start_opacity", "card_opacity", "popup_blur", "blur_prev_", NULL };
+                                              "ui_popup_shadow", "ui_btn_radius", "anim_", "start_opacity", "card_opacity", "popup_blur", "blur_prev_",
+                                              "gtk4_colours", NULL };
 static const gchar *const RESET_PANELGRP[] = { "panel_opacity", "bar_blur", "bar_prev_", "ui_panel_", "wm_fill_maximized", NULL };
 static const gchar *const RESET_PANELWIN[SHELL_ARR_COUNT][8] = {
     { "panel_length", "win_panel_", NULL },
@@ -8459,6 +8462,12 @@ static void fill_look(GtkWidget *page, UltimateShell *shell) {
 
     c = sc_card(page, _("System look"));
     fill_system_look(c);
+    const gboolean own_css = system_look_gtk4_css_is_users();
+    GtkWidget *g4 = sc_switch(c, _("Theme colours in GNOME apps"),
+                              own_css ? _("You have your own gtk-4.0/gtk.css, so it is left alone")
+                                      : _("These apps only know light and dark. Reopen them to see the change."),
+                              &shell->gtk4_colours, after_save, shell);
+    if (own_css) gtk_widget_set_sensitive(g4, FALSE);
     const gboolean own_font = shell->ui_font && shell->ui_font[0];
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *fb = gtk_font_button_new_with_font(own_font ? shell->ui_font : "Sans 10");

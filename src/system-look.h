@@ -24,6 +24,9 @@ void     system_look_set_all(const gchar *const names[SYS_KINDS]);
 gboolean system_look_installed(SysThemeKind kind, const gchar *name);
 GList   *system_look_list(SysThemeKind kind);    /* names, free with g_list_free_full(…, g_free) */
 
+/* GTK4 apps: ~/.config/gtk-4.0/gtk.css was written by the user, not by us */
+gboolean system_look_gtk4_css_is_users(void);
+
 /* A setting of older versions that no longer means anything. */
 gboolean system_look_key_retired(const gchar *base);
 

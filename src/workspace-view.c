@@ -2657,6 +2657,15 @@ static void on_wsview_screen_1(WnckScreen *s, WsView *v) {
     wsview_schedule_refresh(v, 120);
 }
 
+gboolean workspace_view_open_rect(GdkRectangle *out) {
+    GtkWidget *o = g_wsview ? g_wsview->overlay : NULL;
+    if (!o || !gtk_widget_get_mapped(o)) return FALSE;
+    gdk_window_get_origin(gtk_widget_get_window(o), &out->x, &out->y);
+    out->width = gtk_widget_get_allocated_width(o);
+    out->height = gtk_widget_get_allocated_height(o);
+    return TRUE;
+}
+
 void workspace_view_toggle_from_key(UltimateShell *shell) {
     WsView *v = g_wsview;
     if (!v || !shell || v->shell != shell || !v->btn) return;

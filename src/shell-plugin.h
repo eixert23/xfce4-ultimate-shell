@@ -167,6 +167,7 @@ typedef struct {
     gchar                 *ind_urgent_color;    /* attention, "" = orange */
     gboolean               show_thumbnails;
     gboolean              tb_middle_click_close;
+    gboolean               gtk4_colours;        /* the theme's colours in libadwaita apps too */
     gboolean               tb_all_workspaces;   /* FALSE: only the windows of the current workspace */
     gboolean               show_desktop_enabled;
     gint                   show_desktop_width;  /* its height on an upright panel */

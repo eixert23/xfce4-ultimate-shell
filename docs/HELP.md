@@ -36,6 +36,9 @@ Save before you switch, or you lose your changes. You are asked first.
 - Switch with *Dark mode* in Quick Settings.
 - Button grey? You need a second theme. Install one, for example `gnome-themes-extra`.
 - Some apps change only after you open them again.
+- Newer GNOME apps, like Document Scanner, follow light and dark too. To give them your theme's
+  colours as well, turn on *Theme colours in GNOME apps* in **General ▸ System look**. Then open
+  them again. On Debian 13, Ubuntu 24.04 and older, do that after each light/dark change too.
 
 ## Separate tray icons
 
@@ -77,6 +80,17 @@ xfce4-panel -r
 **`Permission denied` when building**
 Run `sudo chown -R $USER: build`, then build again.
 
+**GNOME apps stay light in dark mode.**
+They need the packages `xdg-desktop-portal` and `xdg-desktop-portal-gtk`. XFCE 4.20 needs nothing
+else. On XFCE 4.18 (Ubuntu and Xubuntu 24.04), also run this once, then log out and in:
+
+```sh
+mkdir -p ~/.config/xdg-desktop-portal
+printf '[preferred]\ndefault=gtk\n' > ~/.config/xdg-desktop-portal/xfce-portals.conf
+```
+
+Already have that file? Keep it, and add `default=gtk` yourself.
+
 **The Super key opens another menu.**
 Turn on *Open with the Super key* in the Start Menu settings. The shell then uses the key instead of
 your system's menu, and gives it back when you turn the option off.
@@ -99,6 +113,8 @@ Only when a feature needs it. You can undo everything.
 | Adds `widget.gtk.global-menu.enabled` to Firefox's `user.js` (macOS, or GNOME with *Global Menu*) | Firefox menus in the top bar | Switch to Windows, untick *Global Menu* in GNOME, or delete the line |
 | Sets the window buttons: xfwm4 `button_layout` and `Gtk/DecorationLayout` | Same button style everywhere | Items ▸ Windowck Buttons ▸ turn off *Same side in every window* |
 | Sets the GTK, icon and title bar themes | Light and dark mode, saved shells and themes | Appearance and Window Manager |
+| Sets `color-scheme` in `org.gnome.desktop.interface` and `org.x.apps.portal` | Light and dark in GNOME apps | `gsettings reset org.gnome.desktop.interface color-scheme` |
+| Writes `~/.config/gtk-4.0/gtk.css`, only when you ask. Your own file is never changed | *Theme colours in GNOME apps* | Same switch |
 | Can turn compositing on or off | *Compositing* in General ▸ Effects | Same switch |
 | Restarts IBus once | A modern IBus tray icon | System Tray ▸ turn off *Modern icon for IBus* |
 | Changes the number of workspaces, only when you ask | Workspaces page | Same page |
@@ -114,6 +130,7 @@ You can export and import them on the About page.
 1. In the settings:
    - **Items ▸ Windowck Buttons**: turn off *Same side in every window*
    - **System Tray**: turn off *Modern icon for IBus*
+   - **General ▸ System look**: turn off *Theme colours in GNOME apps*
 2. Right-click the panel ▸ **Remove**.
 3. Run the line for your system:
 

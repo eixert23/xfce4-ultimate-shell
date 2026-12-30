@@ -9,6 +9,8 @@ GtkWidget *workspace_view_button_new(UltimateShell *shell);
 void       workspace_view_apply_settings(UltimateShell *shell);
 void       workspace_view_toggle_from_key(UltimateShell *shell);
 void       workspace_view_shutdown(void);
+/* Is the overview up, and where? The dock gets out of its way. */
+gboolean   workspace_view_open_rect(GdkRectangle *out);
 
 /* This workspace's wallpaper, blurred and dimmed, w x h (behind Launchpad and App Grid). NULL when
    there is no picture to be had. Not the caller's to unref; valid until _blur_drop(). */
