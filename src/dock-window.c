@@ -1058,7 +1058,8 @@ static void dock_apply_end_headroom(UltimateShell *shell) {
        magnification off - every Ubuntu mode - it is just dead space, and
        because it rides on whichever item is first and last it appears to
        wander when the arrangement changes. */
-    gint room = shell->dock_full_width
+    gint room = (shell->dock_full_width && shell->dock_style == 1) ? CLAMP(shell->dock_ends, 0, 24)
+              : shell->dock_full_width
                     ? MAX(14, CLAMP(shell->dock_pad_h, 0, 40))
                     : get_plank_side_headroom(shell);
     if (!shell->dock_full_width) {

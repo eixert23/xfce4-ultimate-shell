@@ -29,7 +29,7 @@ Make XFCE look and work like **macOS**, **Windows** or **GNOME**. Switch any tim
 - Light and dark mode
 - Blur
 - Your XFCE plugins still work
-- Six languages
+- Seven languages
 
 [See all features](docs/FEATURES.md)
 
@@ -46,6 +46,8 @@ Download the file for your system from
 | Debian 13 | `trixie` |
 | Debian testing | `forky` |
 | Fedora 44 / 45 | `fc44` / `fc45` |
+
+Most PCs need `amd64` or `x86_64`. For 64-bit ARM, take `arm64` or `aarch64` (experimental).
 
 ```sh
 sudo apt install ./xfce4-ultimate-shell_*.deb     # Debian, Ubuntu
@@ -89,13 +91,16 @@ Found a bug? Tell me your XFCE version, your system, and add a screenshot.
 I started this project and wrote the first code. Since then it has been developed with AI
 assistants (Gemini and Claude). I design and test everything myself.
 
+## Contributors
+
+- [@n3storm](https://github.com/n3storm): started the translations
+
 ## Credits
 
 - [vala-panel-appmenu](https://gitlab.com/vala-panel-project/vala-panel-appmenu) by
   Konstantin Pugin, which made the global menu possible on XFCE
 - Canonical, for the menu protocols
 - [blueman](https://github.com/blueman-project/blueman), for two Bluetooth ideas
-- [@n3storm](https://github.com/n3storm), who started the translations
 
 [Full credits](docs/HELP.md#full-credits)
 

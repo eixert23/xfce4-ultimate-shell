@@ -1882,6 +1882,18 @@ msgstr "关闭窗口"
 msgid "Middle click"
 msgstr "中键点击"
 
+#: src/shell-plugin.c
+msgid "Space at the ends"
+msgstr "两端间距"
+
+#: src/shell-plugin.c
+msgid "Show windows from all workspaces"
+msgstr "显示所有工作区的窗口"
+
+#: src/shell-plugin.c
+msgid "Off: only the apps open on the current one"
+msgstr "关闭时：仅显示当前工作区中打开的应用"
+
 #: src/shell-plugin.c:8538
 msgid "Makes the buttons taller"
 msgstr "使按钮更高"

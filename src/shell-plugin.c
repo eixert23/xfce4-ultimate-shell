@@ -145,7 +145,7 @@ void shell_apply_theme(UltimateShell *shell) {
             "  background-color: alpha(@theme_bg_color, %s); background-image: none; color: @theme_fg_color;"
             "}"
             "#ultimate-root-box {"
-            "  background-color: transparent; background-image: none; color: @theme_fg_color; padding: 0 6px;"
+            "  background-color: transparent; background-image: none; color: @theme_fg_color; padding: 0;"
             "}"
             "#ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn {"
             "  background: transparent; background-image: none; color: @theme_fg_color; border: none; border-radius: 4px; padding: 0 8px; font-weight: 600;"
@@ -209,7 +209,7 @@ void shell_apply_theme(UltimateShell *shell) {
             ".start-category-btn { min-height: 28px; padding: 5px 10px; margin: 0px; border-radius: 7px; border: 1px solid transparent; transition: all 130ms ease; } .start-category-btn:hover { background-color: alpha(@theme_selected_bg_color, 0.22); background-image: none; border-color: alpha(@theme_selected_bg_color, 0.45); border-radius: 7px; }"
             ".overflow-tray-btn { min-width: 34px; min-height: 34px; padding: 4px; margin: 0px; border-radius: 6px; border: 1px solid transparent; transition: all 120ms ease; }"
             ".overflow-tray-btn:hover { background-color: @ult_hover; border-color: transparent; border-radius: 6px; }"
-            "#ultimate-show-desktop-btn { min-width: 10px; padding: 0px; margin: 0px 0px 0px 4px; border-radius: 0px; border: none; border-left: 1px solid alpha(@theme_fg_color, 0.25); background-color: alpha(@theme_fg_color, 0.04); transition: all 140ms ease; }"
+            "#ultimate-show-desktop-btn { min-width: 0; padding: 0px; margin: 0px; border-radius: 0px; border: none; border-left: 1px solid alpha(@theme_fg_color, 0.25); background-color: alpha(@theme_fg_color, 0.04); transition: all 140ms ease; }"
             "#ultimate-show-desktop-btn:hover { background-color: alpha(@theme_selected_bg_color, 0.35); border-left: 1px solid @theme_selected_bg_color; border-radius: 0px; }"
             "button.win11-all-apps-pill { background-color: alpha(@theme_fg_color, 0.08); border-radius: 6px; padding: 4px 12px; border: 1px solid @ult_border; }"
             "button.win11-all-apps-pill:hover { background-color: alpha(@theme_selected_bg_color, 0.30); border-color: @theme_selected_bg_color; }"
@@ -316,7 +316,7 @@ void shell_apply_theme(UltimateShell *shell) {
         "   background-color: transparent;"
         "   text-shadow: none;"
         " }",
-        MAX(6, dock_ph),
+        (shell->dock_style == 1 && shell->dock_full_width && !dock_vert) ? 0 : MAX(6, dock_ph),      /* see dock_ends */
         dock_item_pad,
         wck_pad / 2,
         (shell->start_style_cat_weight[CLAMP((gint)shell->start_style, 0, START_STYLE_COUNT - 1)] >= 700) ? 700 :
@@ -434,6 +434,7 @@ static void dock_settings_load(UltimateShell *shell) {
     shell->dock_pad_v          = dock_get_int(shell, "dock_pad_v", 4);
     shell->dock_zoom_scale     = dock_get_int(shell, "dock_zoom_scale", 148);
     shell->dock_edge_dist      = dock_get_int(shell, "dock_edge_dist", 6);
+    shell->dock_ends           = CLAMP(dock_get_int(shell, "dock_ends", 0), 0, 24);
 
     shell->dock_show_tooltips  = dock_get_bool(shell, "dock_show_tooltips", FALSE);
     shell->dock_magnify        = dock_get_bool(shell, "dock_magnify", TRUE);
@@ -509,6 +510,7 @@ static void dock_settings_save(UltimateShell *shell) {
     xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_pad_v"), shell->dock_pad_v);
     xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_zoom_scale"), shell->dock_zoom_scale);
     xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_edge_dist"), shell->dock_edge_dist);
+    xfconf_channel_set_int (shell->channel, dock_key(shell, "dock_ends"), shell->dock_ends);
     xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_show_tooltips"), shell->dock_show_tooltips);
     xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_magnify"), shell->dock_magnify);
     xfconf_channel_set_bool(shell->channel, dock_key(shell, "dock_full_width"), shell->dock_full_width);
@@ -596,6 +598,8 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
             xfconf_channel_set_int(shell->channel, k, shell->win_panel_edge_dist[a]);
             g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_radius" : "panel_radius");
             xfconf_channel_set_int(shell->channel, k, shell->win_panel_radius[a]);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_ends" : "panel_ends");
+            xfconf_channel_set_int(shell->channel, k, shell->panel_ends[a]);
         }
     }
     xfconf_channel_set_string(shell->channel, "/plugins/ultimateshell/ui_font", shell->ui_font ? shell->ui_font : "");
@@ -647,7 +651,9 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/dock_ubu_mode", shell->dock_ubu_mode);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/dock_use_panel_widgets", shell->dock_use_panel_widgets);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tb_middle_click_close", shell->tb_middle_click_close);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/tb_all_workspaces", shell->tb_all_workspaces);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", shell->show_desktop_enabled);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/show_desktop_width", shell->show_desktop_width);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", shell->show_notif_icon);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", shell->winck_enabled);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/winck_pos", shell->winck_pos);
@@ -832,6 +838,8 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
             shell->win_panel_edge_dist[a] = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, k, 0) : 0, 0, 64);
             g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_radius" : "panel_radius");
             shell->win_panel_radius[a] = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, k, 0) : 0, 0, 24);
+            g_snprintf(k, sizeof k, "/plugins/ultimateshell/%s%s", pfx[a], a == 0 ? "win_panel_ends" : "panel_ends");
+            shell->panel_ends[a] = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, k, 0) : 0, 0, 24);
         }
     }
 #define UI_S(k) (shell->channel ? xfconf_channel_get_string(shell->channel, "/plugins/ultimateshell/" k, "") : g_strdup(""))
@@ -895,7 +903,9 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->dock_ubu_mode = shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/dock_ubu_mode", 0) : 0;
     shell->dock_use_panel_widgets = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/dock_use_panel_widgets", FALSE) : FALSE;
     shell->tb_middle_click_close = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_middle_click_close", FALSE) : FALSE;
+    shell->tb_all_workspaces = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/tb_all_workspaces", TRUE) : TRUE;
     shell->show_desktop_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_desktop_enabled", TRUE) : TRUE;
+    shell->show_desktop_width = CLAMP(shell->channel ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/show_desktop_width", 10) : 10, 2, 40);
     shell->show_notif_icon = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/show_notif_icon", TRUE) : TRUE;
     shell->winck_enabled = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/winck_enabled", FALSE) : FALSE;
     shell->winck_pos = winck_load(shell, shell->channel && xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_style", FALSE));
@@ -2497,13 +2507,14 @@ GtkWidget *shell_dock_panel_widget(UltimateShell *shell, const gchar *id) {
 void shell_dock_items_align(UltimateShell *shell) {
     static const gchar *const IDS[] = { "ws-indicator", "net-speed", "systray", "clock", "notifications", "show-desktop" };
     const gint wide = dock_window_shelf_extent(shell) - shell_dock_edge_gap(shell);
+    const gint thin = CLAMP(shell->show_desktop_width, 2, 40);
     for (guint i = 0; i < G_N_ELEMENTS(IDS); i++) {
         GtkWidget *w = shell_slot_widget(shell, shell_slot_by_id(IDS[i]));
         if (!GTK_IS_WIDGET(w)) continue;
         const gboolean desk = g_strcmp0(IDS[i], "show-desktop") == 0, up = shell_item_vertical(shell, IDS[i]);
         const gboolean docked = up && shell_dock_claims(shell, IDS[i]);
         if (!shell_dock_claims(shell, IDS[i])) gtk_widget_set_child_visible(w, TRUE);      /* the dock may have hidden it */
-        gtk_widget_set_size_request(w, docked ? wide : desk && !up ? 10 : -1, desk && up ? 10 : -1);
+        gtk_widget_set_size_request(w, docked ? wide : desk && !up ? thin : -1, desk && up ? thin : -1);
         if (docked) gtk_widget_set_halign(w, shell->dock_pos == DOCK_POS_LEFT ? GTK_ALIGN_START : GTK_ALIGN_END);
         else if (g_strcmp0(IDS[i], "net-speed") != 0 || !up) gtk_widget_set_halign(w, GTK_ALIGN_FILL);
     }
@@ -4921,6 +4932,10 @@ void shell_apply_appearance_css(UltimateShell *shell) {
                     : ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel, #ultimate-root-box",
                 win_rad);
         }
+        /* rounded corners cut into what is at the very ends */
+        const gint ends = MAX(CLAMP(shell->panel_ends[pa], 0, 24), MIN(win_rad, 6));
+        g_string_append_printf(css, shell_panel_vertical(shell) ? "#ultimate-root-box { padding: %dpx 0; }"
+                                                                : "#ultimate-root-box { padding: 0 %dpx; }", ends);
     }
 
     if (shell->ui_font && shell->ui_font[0]) {
@@ -4939,7 +4954,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
         g_string_append_printf(css, "%s { border-radius: %dpx; }", BTNS, shell->ui_btn_radius);
     const gboolean upright = shell_panel_vertical(shell);
     const gboolean dock_up = shell_dock_hosts_panel_widgets(shell) && shell->dock_pos != DOCK_POS_BOTTOM;
-    if (upright) g_string_append(css, "#ultimate-root-box { padding: 6px 0; } #ultimate-root-box #ultimate-start-btn { padding: 8px 0; }");
+    if (upright) g_string_append(css, "#ultimate-root-box #ultimate-start-btn { padding: 8px 0; }");
     if (dock_up) g_string_append(css, "#ultimate-dock-box { padding: 0; }");      /* its items have the whole width */
     if (upright || dock_up) {                        /* the items that stand, in the panel or in the dock */
         const gchar *in = upright ? "#ultimate-root-box" : "#ultimate-dock-box";
@@ -4947,7 +4962,7 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             "%s #ultimate-clock-btn { padding: 4px 0; }"
             "%s .ultimate-module-btn:not(.taskbar-item-btn) { padding: 5px 0; }"
             "%s #ultimate-show-desktop-btn, %s #ultimate-show-desktop-btn:hover"
-            " { min-width: 0; min-height: 10px; margin: 4px 0 0 0; border-left: none; border-top: 1px solid alpha(@theme_fg_color, 0.25); }",
+            " { min-width: 0; min-height: 0; margin: 0; border-left: none; border-top: 1px solid alpha(@theme_fg_color, 0.25); }",
             in, in, in, in);
     }
     if (shell_panel_inset(shell) > 0) {
@@ -6058,13 +6073,14 @@ static void after_dock_space(gpointer p) {
     shell_apply_theme(p);
     save_settings_to_xfconf(p);
 }
+static void after_dock_length(gpointer p) { after_dock_space(p); dock_pages_rebuild_later(p); }
 static void dock_strip_take_split(UltimateShell *shell);
 static void dock_shape_changed(UltimateShell *shell);
 static void after_dock_pos(gpointer p) {
     dock_strip_take_split(p);
     taskbar_update_icon_sizes(p);
     if (shell_dock_hosts_panel_widgets(p)) dock_shape_changed(p);      /* its panel items turn with it */
-    else after_dock_refill(p);
+    else after_dock_length(p);
 }
 static void dock_border_rows_sync(UltimateShell *shell) {     /* not a refill: the slider is still held */
     const gboolean on = shell->dock_border_w > 0;
@@ -6150,6 +6166,7 @@ static void on_dock_reset_clicked(GtkButton *btn, UltimateShell *shell) {
     shell->dock_full_width     = ubu;
     shell->dock_magnify        = !ubu;
     shell->dock_edge_dist      = ubu ? 0 : 6;
+    shell->dock_ends           = 0;
     shell->dock_hide_delay_sec = 10;
     shell->dock_icon_size      = 32;
     shell->dock_opacity        = shell->bar_blur ? BLUR_BAR_OPACITY : 100;
@@ -6229,7 +6246,9 @@ static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
     }
     if (!ubu || shell->dock_ubu_mode == 2)
         sc_switch(c, _("Full length"), _("From one side of the screen to the other"),
-                  &shell->dock_full_width, after_dock_refill, shell);
+                  &shell->dock_full_width, after_dock_length, shell);
+    if (ubu && !floats)
+        sc_slider(c, _("Space at the ends"), NULL, 0, 24, 1, "px", &shell->dock_ends, after_dock_space, shell);
     if (floats)
         sc_slider(c, _("Gap to the edge"), NULL, 0, 64, 1, "px", &shell->dock_edge_dist, after_dock, shell);
 
@@ -6268,6 +6287,7 @@ static void dock_fill_page(GtkWidget *page, UltimateShell *shell) {
 }
 
 static void middle_click_row(GtkWidget *c, UltimateShell *shell);
+static void all_workspaces_row(GtkWidget *c, UltimateShell *shell);
 static void dock_fill_icons(GtkWidget *page, UltimateShell *shell) {
     const gboolean ubu = shell->dock_style == 1;
     GtkWidget *c = sc_card(page, _("Icons"));
@@ -6286,6 +6306,8 @@ static void dock_fill_icons(GtkWidget *page, UltimateShell *shell) {
     if (ubu)
         sc_switch(c, _("Window previews"), NULL, &shell->show_thumbnails, after_dock_save, shell);
     middle_click_row(c, shell);
+
+    all_workspaces_row(sc_card(page, _("Workspaces")), shell);
 }
 
 static void dock_pages_rebuild(UltimateShell *shell) {
@@ -6460,6 +6482,7 @@ static const gchar *ssui_page_for_slot_m(UltimateShell *shell, const gchar *id) 
     if (g_strcmp0(id, "taskbar")       == 0) return "taskbar";
     if (g_strcmp0(id, "ws-indicator")  == 0) return "workspaces";
     if (g_strcmp0(id, "ws-view")       == 0) return "wsview";
+    if (g_strcmp0(id, "show-desktop")  == 0) return "showdesk";
     if (g_strcmp0(id, "winck")         == 0) return "winck";
     if (g_strcmp0(id, "global-menu")   == 0) return "globalmenu";
     if (g_str_has_prefix(id, SHELL_NATIVE_PREFIX)) return "native";
@@ -8171,10 +8194,11 @@ static const gchar *const RESET_WINCK[SHELL_ARR_COUNT][5] = {
     { "winck_btn_", "winck_pos", "titlebar_btn_side", "winbtn_gnome", NULL },
 };
 static const gchar *const RESET_GMENU[]   = { "gm_", "desktop_label", NULL };
-static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close", "tb_show_inactive_ind", "show_thumbnails", "ind_", NULL };
+static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close", "tb_all_workspaces", "tb_show_inactive_ind", "show_thumbnails", "ind_", NULL };
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_", NULL };
 static const gchar *const RESET_TRAY[]    = { "tray_", NULL };
 static const gchar *const RESET_SOUND[]   = { "audio_", NULL };
+static const gchar *const RESET_SHOWDESK[] = { "show_desktop_width", NULL };
 static const gchar *const RESET_NOTIF[]   = { "show_notif_icon", "notif_", NULL };
 static const gchar *const RESET_WS[]      = { "ws_style", "ws_size", "ws_scroll", "ws_wrap", "ws_hide_single", NULL };
 static const gchar *const RESET_WSVIEW[]  = { "ws_view_hover", "ws_view_delay_ms", "ws_view_live", "ws_view_super_tab", NULL };
@@ -8229,7 +8253,7 @@ static gboolean settings_shrink_later(gpointer stack) {
  * make sense, the page is filled again. Sliders never do that: they would vanish under the hand.
  * ========================================================================= */
 typedef enum { CP_LOOK, CP_EFFECTS, CP_PANELGRP, CP_PANELWIN, CP_TASKBAR, CP_APPLE, CP_WINCK, CP_GMENU, CP_WSVIEW,
-               CP_WS, CP_CLOCK, CP_NETSPEED, CP_TRAY, CP_NOTIF, CP_COUNT } CardsPageId;
+               CP_WS, CP_CLOCK, CP_NETSPEED, CP_TRAY, CP_NOTIF, CP_SHOWDESK, CP_COUNT } CardsPageId;
 typedef void (*CardsFill)(GtkWidget *page, UltimateShell *shell);
 static struct { GtkWidget *box; CardsFill fill; } g_cards[CP_COUNT];      /* box is NULL while closed */
 static guint g_cards_dirty = 0, g_cards_idle = 0;
@@ -8513,6 +8537,7 @@ static void after_panel_pos(gpointer p) {
     if (shell->root_box) gtk_widget_queue_draw(shell->root_box);
     cards_refill(CP_PANELWIN, shell);                    /* Height or Width */
     cards_refill(CP_TASKBAR, shell);
+    cards_refill(CP_SHOWDESK, shell);
     ssui_refresh_lists(shell);                           /* Left or Top */
 }
 /* "Dock when a window is maximized": only a panel that floats or is shorter has something to dock */
@@ -8557,6 +8582,7 @@ static void fill_panelwin(GtkWidget *page, UltimateShell *shell) {
         sc_slider(c, vert ? _("Space on both sides") : _("Space above and below"), _("Between the panel's edges and its items"), 0, 8, 1, "px",
                   &shell->win_panel_gap, after_panel_gap, shell);
     sc_slider(c, _("Length"), _("The panel stays centred"), 10, 100, 1, "%", &shell->panel_length[pa], after_panel_length, shell);
+    sc_slider(c, _("Space at the ends"), NULL, 0, 24, 1, "px", &shell->panel_ends[pa], after_theme_save, shell);
     sc_switch(c, _("Grow when full"), _("Longer when its items need more room"), &shell->win_panel_expand[pa], after_panel_size, shell);
 
     c = sc_card(page, _("Floating panel"));
@@ -8581,6 +8607,11 @@ static void middle_click_row(GtkWidget *c, UltimateShell *shell) {
     const gchar *n[] = { _("Open another window"), _("Close the window"), NULL };
     sc_choice(c, _("Middle click"), NULL, n, NULL, &shell->tb_middle_click_close, after_save, shell);
 }
+static void after_all_workspaces(gpointer p) { taskbar_workspaces_changed(); save_settings_to_xfconf(p); }
+static void all_workspaces_row(GtkWidget *c, UltimateShell *shell) {
+    sc_switch(c, _("Show windows from all workspaces"), _("Off: only the apps open on the current one"),
+              &shell->tb_all_workspaces, after_all_workspaces, shell);
+}
 static void fill_taskbar(GtkWidget *page, UltimateShell *shell) {
     GtkWidget *c;
     c = sc_card(page, _("Icons"));
@@ -8592,6 +8623,8 @@ static void fill_taskbar(GtkWidget *page, UltimateShell *shell) {
     c = sc_card(page, _("Mouse"));
     sc_switch(c, _("Window previews"), _("Live pictures under the pointer"), &shell->show_thumbnails, after_save, shell);
     middle_click_row(c, shell);
+
+    all_workspaces_row(sc_card(page, _("Workspaces")), shell);
 
     GdkRGBA act, ina, urg;
     shell_taskbar_mark_colors(shell, &act, &ina, &urg);
@@ -8779,6 +8812,13 @@ static void fill_netspeed(GtkWidget *page, UltimateShell *shell) {
     sc_switch(c, _("Show network speed"), _("Download and upload, on the panel"), &shell->net_speed_show, after_net_speed, shell);
 }
 
+/* ---- Show Desktop ---- */
+static void after_showdesk(gpointer p) { shell_dock_items_align(p); save_settings_to_xfconf(p); }
+static void fill_showdesk(GtkWidget *page, UltimateShell *shell) {
+    sc_slider(sc_card(page, NULL), shell_item_vertical(shell, "show-desktop") ? _("Height") : _("Width"), NULL,
+              2, 40, 1, "px", &shell->show_desktop_width, after_showdesk, shell);
+}
+
 /* ---- System tray ---- */
 static gboolean g_pick_bat_always;
 static gint     g_pick_qs_style;
@@ -8874,7 +8914,7 @@ static GtkWidget *build_about_page(UltimateShell *shell) {
     /* Names stay in their own language, as everywhere else. */
     GtkWidget *lang = gtk_combo_box_text_new();
     const struct { const gchar *id, *name; } l[] = { { "system", _("Same as the system") }, { "en", "English" }, { "es", "Español" },
-        { "fr", "Français" }, { "hi", "हिन्दी" }, { "ar", "العربية" }, { "zh_CN", "中文 (简体)" } };
+        { "fr", "Français" }, { "pt_BR", "Português (Brasil)" }, { "hi", "हिन्दी" }, { "ar", "العربية" }, { "zh_CN", "中文 (简体)" } };
     for (guint i = 0; i < G_N_ELEMENTS(l); i++) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(lang), l[i].id, l[i].name);
     gtk_combo_box_set_active_id(GTK_COMBO_BOX(lang), (shell->ui_language && shell->ui_language[0]) ? shell->ui_language : "system");
     g_signal_connect(lang, "changed", G_CALLBACK(on_ui_language_changed), shell);
@@ -8992,6 +9032,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     settings_add_page(GTK_STACK(stack), cards_page(CP_NETSPEED, fill_netspeed, shell), "netspeed", _("Network Speed"), PAGE_ANY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_tray,    "tray",    _("System Tray"),      PAGE_ANY,      shell, RESET_TRAY);
     settings_add_page(GTK_STACK(stack), systray_build_audio_settings(shell), "sound",   _("Sound"),            PAGE_ANY,      shell, RESET_SOUND);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_SHOWDESK, fill_showdesk, shell), "showdesk", _("Show Desktop"), PAGE_ANY, shell, RESET_SHOWDESK);
     settings_add_page(GTK_STACK(stack), cards_page(CP_NOTIF, fill_notif, shell), "notif",   _("Notifications"),    PAGE_ANY,      shell, RESET_NOTIF);
     settings_add_page(GTK_STACK(stack), build_about_page(shell), "about",   _("About"),            PAGE_ANY,      shell, NULL);
 
@@ -9550,7 +9591,7 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     shell->show_desktop_btn = gtk_button_new();
     gtk_widget_set_name(shell->show_desktop_btn, "ultimate-show-desktop-btn");
     gtk_button_set_relief(GTK_BUTTON(shell->show_desktop_btn), GTK_RELIEF_NONE);
-    gtk_widget_set_size_request(shell->show_desktop_btn, 10, -1);
+    gtk_widget_set_size_request(shell->show_desktop_btn, CLAMP(shell->show_desktop_width, 2, 40), -1);
     gtk_widget_set_valign(shell->show_desktop_btn, GTK_ALIGN_FILL);
     gtk_widget_set_tooltip_text(shell->show_desktop_btn, _("Show Desktop"));
     g_signal_connect(shell->show_desktop_btn, "clicked", G_CALLBACK(on_show_desktop_clicked), shell);

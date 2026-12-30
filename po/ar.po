@@ -1915,6 +1915,18 @@ msgstr "إغلاق النافذة"
 msgid "Middle click"
 msgstr "النقر الأوسط"
 
+#: src/shell-plugin.c
+msgid "Space at the ends"
+msgstr "المسافة عند الطرفين"
+
+#: src/shell-plugin.c
+msgid "Show windows from all workspaces"
+msgstr "إظهار نوافذ كل مساحات العمل"
+
+#: src/shell-plugin.c
+msgid "Off: only the apps open on the current one"
+msgstr "عند الإيقاف: التطبيقات المفتوحة في المساحة الحالية فقط"
+
 #: src/shell-plugin.c:8538
 msgid "Makes the buttons taller"
 msgstr "يجعل الأزرار أطول"

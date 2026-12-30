@@ -24,6 +24,7 @@ typedef struct {
 
 GtkWidget *taskbar_widget_new(UltimateShell *shell);
 void taskbar_update_icon_sizes(UltimateShell *shell);
+void taskbar_workspaces_changed(void);                /* after "Show windows from all workspaces" */
 void taskbar_pin_app_info(GAppInfo *app);
 GAppInfo *taskbar_find_app_info(const gchar *key);   /* .desktop for a window class (new ref) or NULL */
 gint taskbar_collect_dock_render_items(DockRenderItem *out_items, gint max_items);

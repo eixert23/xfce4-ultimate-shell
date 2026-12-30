@@ -29,6 +29,7 @@ typedef struct {
     gboolean        preview_hovered;
     gboolean        needs_attention;
     GList          *windows;
+    GList          *away;           /* its windows on other workspaces, while those are not shown */
     GtkWidget      *button;
     GtkWidget      *image;
     GdkPixbuf      *pb_master;
@@ -63,6 +64,7 @@ struct _TaskbarWidget {
 static TaskbarWidget *g_taskbar = NULL;
 
 static void refresh_group_visuals(AppGroupItem *grp);
+static void group_sync_shown(AppGroupItem *grp);
 static void ensure_taskbar_anim_timer(TaskbarWidget *tb);
 
 static gint get_current_target_icon_size(TaskbarWidget *tb) {
@@ -77,6 +79,31 @@ static gboolean is_trackable_window(WnckWindow *window) {
     if (wnck_window_is_skip_tasklist(window)) return FALSE;
     WnckWindowType type = wnck_window_get_window_type(window);
     return (type == WNCK_WINDOW_NORMAL || type == WNCK_WINDOW_DIALOG);
+}
+
+/* With "Show windows from all workspaces" off, only those of the current one are. A window that
+   has not said yet where it is counts as here; one that is on every workspace always is. */
+static gboolean window_is_here(TaskbarWidget *tb, WnckWindow *window) {
+    if (!tb->shell || tb->shell->tb_all_workspaces) return TRUE;
+    WnckWorkspace *cur = wnck_screen_get_active_workspace(tb->tracker->screen);
+    return !cur || !wnck_window_get_workspace(window) || wnck_window_is_on_workspace(window, cur);
+}
+
+/* An app that is only open on other workspaces keeps its button, hidden, and with it its place. */
+static gboolean group_is_shown(AppGroupItem *grp) {
+    return grp && (grp->is_pinned || grp->windows != NULL);
+}
+static gboolean group_is_unused(AppGroupItem *grp) {
+    return !grp->is_pinned && grp->windows == NULL && grp->away == NULL;
+}
+static GList *shown_buttons(TaskbarWidget *tb) {
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(tb->box));
+    for (GList *l = kids; l != NULL; ) {
+        GList *next = l->next;
+        if (!group_is_shown(g_object_get_data(G_OBJECT(l->data), "app-group-item"))) kids = g_list_delete_link(kids, l);
+        l = next;
+    }
+    return kids;
 }
 
 /* Window/application identity lives in app-identity.c. It is what tells a web
@@ -961,7 +988,7 @@ static gint g_dock_apps_first = 0, g_dock_apps_fit = 0;    /* fit 0: all of them
 
 static void dock_apps_show_range(void) {
     if (!g_taskbar || !GTK_IS_CONTAINER(g_taskbar->box)) return;
-    GList *kids = gtk_container_get_children(GTK_CONTAINER(g_taskbar->box));
+    GList *kids = shown_buttons(g_taskbar);
     const gint n = (gint)g_list_length(kids);
     if (g_dock_apps_fit <= 0 || g_dock_apps_fit >= n) g_dock_apps_first = 0;
     else g_dock_apps_first = CLAMP(g_dock_apps_first, 0, n - g_dock_apps_fit);
@@ -984,7 +1011,7 @@ void taskbar_limit_apps(UltimateShell *shell, gint room) {
     if (!g_taskbar || !GTK_IS_CONTAINER(g_taskbar->box)) return;
     gint fit = 0, n = 0;
     if (room != G_MAXINT) {
-        GList *kids = gtk_container_get_children(GTK_CONTAINER(g_taskbar->box));
+        GList *kids = shown_buttons(g_taskbar);
         gint pitch = 0;
         for (GList *l = kids; l != NULL && pitch == 0; l = l->next) {
             if (!gtk_widget_get_visible(l->data)) continue;
@@ -1018,7 +1045,7 @@ gboolean taskbar_dock_scroll_apps(gint dir) {
 /* The app that was switched to comes into view. */
 static void dock_apps_reveal_active(TaskbarWidget *tb, WnckWindow *active) {
     if (g_dock_apps_fit <= 0 || !active) return;
-    GList *kids = gtk_container_get_children(GTK_CONTAINER(tb->box));
+    GList *kids = shown_buttons(tb);
     gint i = 0;
     for (GList *l = kids; l != NULL; l = l->next, i++) {
         AppGroupItem *grp = g_object_get_data(G_OBJECT(l->data), "app-group-item");
@@ -1135,6 +1162,26 @@ static void on_group_btn_clicked(GtkButton *btn, AppGroupItem *grp) {
     shell_popup_menu_at_button(GTK_MENU(menu), GTK_WIDGET(btn), NULL);
 }
 
+static void group_close_preview(AppGroupItem *grp) {
+    if (grp->preview_timeout_id > 0) { g_source_remove(grp->preview_timeout_id); grp->preview_timeout_id = 0; }
+    if (grp->preview_show_id > 0) { g_source_remove(grp->preview_show_id); grp->preview_show_id = 0; }
+    if (grp->preview_popover) { gtk_widget_destroy(grp->preview_popover); grp->preview_popover = NULL; }
+    grp->preview_hovered = FALSE;
+}
+
+/* Show or hide the button of an app whose windows came or went with the workspace. */
+static void group_sync_shown(AppGroupItem *grp) {
+    const gboolean on = group_is_shown(grp);
+    if (gtk_widget_get_no_show_all(grp->button) == !on) return;      /* as it was; a full dock may hide it too */
+    if (!on) {
+        group_close_preview(grp);
+        grp->is_hovered = grp->is_pressed = FALSE;
+    }
+    gtk_widget_set_no_show_all(grp->button, !on);                   /* the panel shows all of its items at times */
+    gtk_widget_set_visible(grp->button, on);
+    dock_apps_show_range();
+}
+
 static void destroy_group_item(AppGroupItem *grp) {
     TaskbarWidget *tb = grp->tb;
     if (grp->preview_timeout_id > 0) g_source_remove(grp->preview_timeout_id);
@@ -1144,6 +1191,7 @@ static void destroy_group_item(AppGroupItem *grp) {
     g_hash_table_remove(tb->groups, grp->group_id);
     if (grp->pb_master) g_object_unref(grp->pb_master);
     if (grp->pinned_app) g_object_unref(grp->pinned_app);
+    g_list_free(grp->away);
     g_free(grp->display_title);
     g_free(grp->desktop_id);
     g_free(grp->group_id);
@@ -1156,8 +1204,8 @@ static void on_toggle_pin_activate(GtkMenuItem *item, AppGroupItem *grp) {
         grp->pinned_app = find_app_info_for_key(grp->desktop_id ? grp->desktop_id : grp->group_id);
     }
     save_pinned_apps_to_xfconf(grp->tb);
-    if (!grp->is_pinned && grp->windows == NULL) destroy_group_item(grp);
-    else refresh_group_visuals(grp);
+    if (group_is_unused(grp)) destroy_group_item(grp);
+    else { group_sync_shown(grp); refresh_group_visuals(grp); }
 }
 
 /* ---- right-click menu helpers ---- */
@@ -1598,7 +1646,7 @@ static void on_tb_icon_theme_changed(GtkIconTheme *theme, gpointer data) {
 static AppGroupItem *ensure_group_item(TaskbarWidget *tb, const gchar *norm_key, GAppInfo *optional_app, gboolean pinned) {
     AppGroupItem *grp = g_hash_table_lookup(tb->groups, norm_key);
     if (grp) {
-        if (pinned) grp->is_pinned = TRUE;
+        if (pinned) { grp->is_pinned = TRUE; group_sync_shown(grp); }
         if (optional_app && !grp->pinned_app) grp->pinned_app = g_object_ref(optional_app);
         refresh_group_visuals(grp);
         return grp;
@@ -1664,6 +1712,7 @@ void taskbar_pin_app_info(GAppInfo *app) {
     AppGroupItem *existing = find_matching_group_for_window(g_taskbar, norm);
     if (existing) {
         existing->is_pinned = TRUE;
+        group_sync_shown(existing);
         if (!existing->pinned_app) existing->pinned_app = g_object_ref(app);
         if (!existing->desktop_id && g_app_info_get_id(app)) {
             existing->desktop_id = g_strdup(g_app_info_get_id(app));
@@ -1707,6 +1756,8 @@ gint taskbar_collect_dock_render_items(DockRenderItem *out_items, gint max_items
         out_items[count].more            = (count == 0 && g_dock_apps_first > 0);
         count++;
     }
+    g_list_free(children);
+    children = shown_buttons(g_taskbar);
     if (count > 0 && g_dock_apps_fit > 0 && g_dock_apps_first + g_dock_apps_fit < (gint)g_list_length(children))
         out_items[count - 1].more = TRUE;
     g_list_free(children);
@@ -1757,16 +1808,20 @@ static void regroup_window_if_needed(TaskbarWidget *tb, WnckWindow *window, AppG
     g_free(key);
     if (target == grp) return;
 
+    const gboolean here = g_list_find(grp->away, window) == NULL;
     grp->windows = g_list_remove(grp->windows, window);
+    grp->away    = g_list_remove(grp->away, window);
     g_hash_table_insert(tb->win_to_grp, window, target);
-    target->windows = g_list_append(target->windows, window);
+    if (here) target->windows = g_list_append(target->windows, window);
+    else      target->away    = g_list_append(target->away, window);
+    group_sync_shown(target);
     if (g_list_length(target->windows) == 1 && !target->pinned_app && target->pb_master) {
         g_object_unref(target->pb_master);
         target->pb_master = NULL;
     }
     refresh_group_visuals(target);
-    if (grp->windows == NULL && !grp->is_pinned) destroy_group_item(grp);   /* grp is gone now */
-    else refresh_group_visuals(grp);
+    if (group_is_unused(grp)) destroy_group_item(grp);   /* grp is gone now */
+    else { group_sync_shown(grp); refresh_group_visuals(grp); }
 }
 
 static void on_tracked_window_changed(WnckWindow *window, TaskbarWidget *tb) {
@@ -1787,6 +1842,38 @@ static void on_tracked_window_state_changed(WnckWindow *window, WnckWindowState 
     }
 }
 
+/* Put each window where it belongs after a change of workspace, or of the setting. */
+static void sort_window(TaskbarWidget *tb, WnckWindow *window) {
+    AppGroupItem *grp = g_hash_table_lookup(tb->win_to_grp, window);
+    if (!grp) return;
+    const gboolean here = window_is_here(tb, window);
+    if (here == (g_list_find(grp->windows, window) != NULL)) return;
+    if (here) {
+        grp->away    = g_list_remove(grp->away, window);
+        grp->windows = g_list_append(grp->windows, window);
+    } else {
+        grp->windows = g_list_remove(grp->windows, window);
+        grp->away    = g_list_append(grp->away, window);
+    }
+    group_close_preview(grp);                            /* it shows the windows that were here */
+    /* drawn with the generic icon until its first window came into view */
+    if (here && g_list_length(grp->windows) == 1 && !grp->pinned_app && grp->pb_master) {
+        g_object_unref(grp->pb_master);
+        grp->pb_master = NULL;
+    }
+    group_sync_shown(grp);
+    refresh_group_visuals(grp);
+}
+static void sort_all_windows(TaskbarWidget *tb) {
+    for (GList *l = wnck_screen_get_windows(tb->tracker->screen); l != NULL; l = l->next)
+        sort_window(tb, WNCK_WINDOW(l->data));
+}
+void taskbar_workspaces_changed(void) {
+    if (g_taskbar) sort_all_windows(g_taskbar);
+}
+static void on_tracked_window_workspace(WnckWindow *window, TaskbarWidget *tb) { sort_window(tb, window); }
+static void on_active_workspace_changed(WnckScreen *screen, WnckWorkspace *prev, TaskbarWidget *tb) { sort_all_windows(tb); }
+
 static void add_window_to_taskbar(TaskbarWidget *tb, WnckWindow *window) {
     if (!is_trackable_window(window)) return;
     if (g_hash_table_contains(tb->win_to_grp, window)) return;
@@ -1796,7 +1883,9 @@ static void add_window_to_taskbar(TaskbarWidget *tb, WnckWindow *window) {
         grp = ensure_group_item(tb, norm_key, NULL, FALSE);
     }
     g_free(norm_key);
-    grp->windows = g_list_append(grp->windows, window);
+    if (window_is_here(tb, window)) grp->windows = g_list_append(grp->windows, window);
+    else                            grp->away    = g_list_append(grp->away, window);
+    group_sync_shown(grp);
     /* A pinned web app restored from a plain key has no .desktop entry and was
        drawn with the generic icon; when its window appears, take the window's
        icon instead. */
@@ -1816,6 +1905,7 @@ static void add_window_to_taskbar(TaskbarWidget *tb, WnckWindow *window) {
     g_signal_connect(window, "name-changed", G_CALLBACK(on_tracked_window_changed), tb);
     g_signal_connect(window, "icon-changed", G_CALLBACK(on_tracked_window_changed), tb);
     g_signal_connect(window, "state-changed", G_CALLBACK(on_tracked_window_state_changed), tb);
+    g_signal_connect(window, "workspace-changed", G_CALLBACK(on_tracked_window_workspace), tb);
     refresh_group_visuals(grp);
 }
 
@@ -1829,8 +1919,9 @@ static void on_window_closed(WnckScreen *screen, WnckWindow *window, TaskbarWidg
     if (!grp) return;
     g_hash_table_remove(tb->win_to_grp, window);
     grp->windows = g_list_remove(grp->windows, window);
-    if (grp->windows == NULL && !grp->is_pinned) destroy_group_item(grp);
-    else refresh_group_visuals(grp);
+    grp->away    = g_list_remove(grp->away, window);
+    if (group_is_unused(grp)) destroy_group_item(grp);
+    else { group_sync_shown(grp); refresh_group_visuals(grp); }
 }
 
 static void on_active_window_changed(WnckScreen *screen, WnckWindow *prev, TaskbarWidget *tb) {
@@ -1884,6 +1975,7 @@ GtkWidget *taskbar_widget_new(UltimateShell *shell) {
     g_signal_connect(tb->tracker->screen, "window-opened", G_CALLBACK(on_window_opened), tb);
     g_signal_connect(tb->tracker->screen, "window-closed", G_CALLBACK(on_window_closed), tb);
     g_signal_connect(tb->tracker->screen, "active-window-changed", G_CALLBACK(on_active_window_changed), tb);
+    g_signal_connect(tb->tracker->screen, "active-workspace-changed", G_CALLBACK(on_active_workspace_changed), tb);
 
     launcher_entry_init(on_launcher_entry_changed, NULL);
     static gboolean theme_hooked = FALSE;

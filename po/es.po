@@ -1955,6 +1955,18 @@ msgstr "Cerrar la ventana"
 msgid "Middle click"
 msgstr "Clic central"
 
+#: src/shell-plugin.c
+msgid "Space at the ends"
+msgstr "Espacio en los extremos"
+
+#: src/shell-plugin.c
+msgid "Show windows from all workspaces"
+msgstr "Mostrar las ventanas de todas las áreas de trabajo"
+
+#: src/shell-plugin.c
+msgid "Off: only the apps open on the current one"
+msgstr "Desactivado: solo las aplicaciones abiertas en la actual"
+
 #: src/shell-plugin.c:8538
 msgid "Makes the buttons taller"
 msgstr "Hace los botones más altos"

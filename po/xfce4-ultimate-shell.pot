@@ -1875,6 +1875,18 @@ msgstr ""
 msgid "Middle click"
 msgstr ""
 
+#: src/shell-plugin.c
+msgid "Space at the ends"
+msgstr ""
+
+#: src/shell-plugin.c
+msgid "Show windows from all workspaces"
+msgstr ""
+
+#: src/shell-plugin.c
+msgid "Off: only the apps open on the current one"
+msgstr ""
+
 #: src/shell-plugin.c:8538
 msgid "Makes the buttons taller"
 msgstr ""

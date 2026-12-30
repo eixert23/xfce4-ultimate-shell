@@ -5251,6 +5251,33 @@ static gchar *sysinfo_os_release(const gchar *key) {
     return val;
 }
 
+/* 64-bit ARM gives numbers in place of a name: the maker, and the part for each core. */
+static gchar *sysinfo_arm_cpu(gchar **lines) {
+    static const struct { guint part; const gchar *name; } CORES[] = {
+        { 0xd03, "Cortex-A53" }, { 0xd04, "Cortex-A35" }, { 0xd05, "Cortex-A55" }, { 0xd07, "Cortex-A57" },
+        { 0xd08, "Cortex-A72" }, { 0xd09, "Cortex-A73" }, { 0xd0a, "Cortex-A75" }, { 0xd0b, "Cortex-A76" },
+        { 0xd0c, "Neoverse-N1" }, { 0xd0d, "Cortex-A77" }, { 0xd40, "Neoverse-V1" }, { 0xd41, "Cortex-A78" },
+        { 0xd44, "Cortex-X1" }, { 0xd46, "Cortex-A510" }, { 0xd47, "Cortex-A710" }, { 0xd48, "Cortex-X2" },
+        { 0xd49, "Neoverse-N2" }, { 0xd4d, "Cortex-A715" }, { 0xd4e, "Cortex-X3" }, { 0xd4f, "Neoverse-V2" },
+    };
+    GString *s = g_string_new(NULL);
+    guint maker = 0;
+    for (gint i = 0; lines[i]; i++) {
+        const gchar *c = strchr(lines[i], ':');
+        if (!c) continue;
+        if (g_str_has_prefix(lines[i], "CPU implementer")) maker = (guint)g_ascii_strtoull(c + 1, NULL, 0);
+        if (!g_str_has_prefix(lines[i], "CPU part")) continue;
+        const guint part = (guint)g_ascii_strtoull(c + 1, NULL, 0);
+        const gchar *name = maker == 0x61 ? "Apple" : maker == 0x51 ? "Qualcomm" : NULL;
+        for (guint k = 0; maker == 0x41 && k < G_N_ELEMENTS(CORES); k++) if (CORES[k].part == part) name = CORES[k].name;
+        if (!name) name = "ARM";
+        gchar **have = g_strsplit(s->str, " + ", -1);                /* fast and slow cores: each once */
+        if (!g_strv_contains((const gchar *const *)have, name)) g_string_append_printf(s, "%s%s", s->len ? " + " : "", name);
+        g_strfreev(have);
+    }
+    return g_string_free(s, s->len == 0);
+}
+
 static gchar *sysinfo_cpu_model(void) {
     gchar *buf = NULL;
     gchar *model = NULL;
@@ -5264,6 +5291,7 @@ static gchar *sysinfo_cpu_model(void) {
             }
             if (g_str_has_prefix(lines[i], "processor")) cores++;
         }
+        if (!model) model = sysinfo_arm_cpu(lines);
         g_strfreev(lines);
         g_free(buf);
     }
@@ -5411,6 +5439,7 @@ static void show_about_this_computer(void) {
     gchar *disk  = sysinfo_disk();
     gchar *up    = sysinfo_uptime();
     gchar *model = sysinfo_read_first_line("/sys/class/dmi/id/product_name");
+    if (!model) model = sysinfo_read_first_line("/proc/device-tree/model");      /* ARM boards */
     gchar *desk  = g_strdup(g_getenv("XDG_CURRENT_DESKTOP") ? g_getenv("XDG_CURRENT_DESKTOP") : "XFCE");
 
     gint r = 0;

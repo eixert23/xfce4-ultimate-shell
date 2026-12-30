@@ -167,7 +167,9 @@ typedef struct {
     gchar                 *ind_urgent_color;    /* attention, "" = orange */
     gboolean               show_thumbnails;
     gboolean              tb_middle_click_close;
+    gboolean               tb_all_workspaces;   /* FALSE: only the windows of the current workspace */
     gboolean               show_desktop_enabled;
+    gint                   show_desktop_width;  /* its height on an upright panel */
     gboolean               show_notif_icon;
 
     /* Start Button & Per-Style Menu Customization Options */
@@ -305,6 +307,7 @@ typedef struct {
     gint                   mac_apple_icon_size;
     gint                   dock_border_opacity;
     gint                   dock_edge_dist;
+    gint                   dock_ends;           /* full-length Ubuntu dock: space at both ends */
     gint                  dock_hide_delay_sec;
     gint                   winck_btn_pad;
     gint                  winck_btn_size;
@@ -327,6 +330,7 @@ typedef struct {
     guint                  win_panel_defloat_idle; /* coalesced idle source for Wnck defloat updates */
     gint                   win_panel_edge_dist[SHELL_ARR_COUNT];/* panel edge margin (0–64 px) */
     gint                   win_panel_radius[SHELL_ARR_COUNT];   /* panel corner radius (0–24 px) */
+    gint                   panel_ends[SHELL_ARR_COUNT];         /* space before the first and after the last item */
     gchar                 *specific_theme_name;
 
     GtkCssProvider        *dynamic_css;

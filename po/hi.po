@@ -1927,6 +1927,18 @@ msgstr "विंडो बंद करें"
 msgid "Middle click"
 msgstr "मध्य क्लिक"
 
+#: src/shell-plugin.c
+msgid "Space at the ends"
+msgstr "सिरों पर जगह"
+
+#: src/shell-plugin.c
+msgid "Show windows from all workspaces"
+msgstr "सभी वर्कस्पेस की विंडो दिखाएँ"
+
+#: src/shell-plugin.c
+msgid "Off: only the apps open on the current one"
+msgstr "बंद: केवल मौजूदा वर्कस्पेस पर खुले ऐप"
+
 #: src/shell-plugin.c:8538
 msgid "Makes the buttons taller"
 msgstr "बटनों को ऊँचा करता है"
