@@ -4291,10 +4291,10 @@ static void gnome_draw_map(cairo_t *cr, UltimateShell *shell, WnckWorkspace *ws,
         if (wnck_window_is_skip_tasklist(win) || wnck_window_is_minimized(win) ||
             wnck_window_get_window_type(win) != WNCK_WINDOW_NORMAL || !wnck_window_is_on_workspace(win, ws)) continue;
         gint x, y, ww, wh;
-        wnck_window_get_geometry(win, &x, &y, &ww, &wh);
+        gnome_overview_geometry(win, &x, &y, &ww, &wh);
         x -= wnck_workspace_get_viewport_x(ws); y -= wnck_workspace_get_viewport_y(ws);
         gdouble rx = x * sx, ry = y * sy, rw = MAX(6, ww * sx), rh = MAX(6, wh * sy);
-        if (gnome_overview_draw_picture(cr, win, rx, ry, rw, rh, scale)) continue;
+        if (gnome_overview_draw_picture(cr, win, rx, ry, rw, rh, scale, 1.0)) continue;
         cairo_rectangle(cr, rx + 0.5, ry + 0.5, rw - 1, rh - 1);
         cairo_set_source_rgba(cr, p.bg.red, p.bg.green, p.bg.blue, 0.95);
         cairo_fill_preserve(cr);
@@ -6036,14 +6036,23 @@ static void held_menu_watch(GtkWidget *w, gpointer menu) {
     if (sub) gtk_container_foreach(GTK_CONTAINER(sub), held_menu_watch, menu);
     else if (GTK_IS_MENU_ITEM(w)) g_signal_connect_object(w, "activate", G_CALLBACK(on_held_menu_item), menu, 0);
 }
+/* A menu of the panel or the dock takes the focus away. What is open behind it stays for that:
+   App Grid, Launchpad and Workspace View, either style. */
+static gpointer g_held_menu;                       /* the latest; only compared */
 static gboolean held_menu_over(gpointer data) {
     GtkWidget *menu = data;
-    const gboolean chosen = g_object_get_data(G_OBJECT(menu), "launcher-chosen") != NULL;
+    const gboolean chosen = g_object_get_data(G_OBJECT(menu), "launcher-chosen") != NULL, latest = menu == g_held_menu;
+    GtkWidget *view = g_object_steal_data(G_OBJECT(menu), "held-view");
     g_object_unref(menu);
-    if (!g_start_ui || !GTK_IS_WIDGET(g_start_ui->popup_win)) return G_SOURCE_REMOVE;
-    if (!chosen) return clear_context_menu_guard_idle(g_start_ui->popup_win);       /* focus back to the launcher */
-    g_object_set_data(G_OBJECT(g_start_ui->popup_win), "context-menu-open", GINT_TO_POINTER(0));
-    if (shell_popup_is_open(g_start_ui->popup_win)) start_popup_close(g_start_ui);
+    if (latest) g_held_menu = NULL;
+    if (latest && view && gtk_widget_get_visible(view)) {          /* else the next menu is up already */
+        const gboolean launcher = g_start_ui && view == g_start_ui->popup_win;
+        if (!chosen && launcher) clear_context_menu_guard_idle(view);               /* focus back to the launcher */
+        else if (!chosen) gtk_window_present(GTK_WINDOW(view));
+        g_object_set_data(G_OBJECT(view), "context-menu-open", GINT_TO_POINTER(0));
+        if (chosen && shell_popup_is_open(view)) { if (launcher) start_popup_close(g_start_ui); else workspace_view_leave(); }
+    }
+    if (view) g_object_unref(view);
     return G_SOURCE_REMOVE;
 }
 static void on_held_menu_deactivate(GtkMenuShell *ms, gpointer d) {
@@ -6051,8 +6060,11 @@ static void on_held_menu_deactivate(GtkMenuShell *ms, gpointer d) {
     g_timeout_add(120, held_menu_over, g_object_ref(ms));                          /* after "activate" of the item */
 }
 void start_menu_hold_for_menu(GtkWidget *menu) {
-    if (!g_start_ui || !start_menu_launcher_open(g_start_ui->shell)) return;
-    g_object_set_data(G_OBJECT(g_start_ui->popup_win), "context-menu-open", GINT_TO_POINTER(1));
+    GtkWidget *view = g_start_ui && start_menu_launcher_open(g_start_ui->shell) ? g_start_ui->popup_win : workspace_view_popup();
+    if (!view) return;
+    g_held_menu = menu;
+    g_object_set_data_full(G_OBJECT(menu), "held-view", g_object_ref(view), g_object_unref);
+    g_object_set_data(G_OBJECT(view), "context-menu-open", GINT_TO_POINTER(1));
     gtk_container_foreach(GTK_CONTAINER(menu), held_menu_watch, menu);
     g_signal_connect(menu, "deactivate", G_CALLBACK(on_held_menu_deactivate), NULL);
 }

@@ -92,6 +92,8 @@ typedef struct {
     gboolean        tab_grabbed;
     guint           tab_retry_id;
     gint            tab_retries;
+    gint64          grab_us;          /* a key somebody grabbed just took the focus away ... */
+    gboolean        grab_open;        /* ... and the Workspace View was open then */
     gboolean        filter_added;
     gulong          keys_changed_id;
     gboolean        legacy_binding;   /* we installed the old xfconf command */
@@ -226,10 +228,10 @@ static gboolean sk_tab_wanted(UltimateShell *shell) {
     return shell->mode == LAYOUT_MACOS && shell->gnome_style ? shell->gnome_ws_view_super_tab : shell->ws_view_super_tab;
 }
 
-static gboolean sk_fire_workspace_view(gpointer data) {
-    (void)data;
-    if (g_sk && g_sk->shell && sk_tab_wanted(g_sk->shell))
-        workspace_view_toggle_from_key(g_sk->shell);
+static gboolean sk_fire_workspace_view(gpointer closes) {
+    if (!g_sk || !g_sk->shell || !sk_tab_wanted(g_sk->shell)) return G_SOURCE_REMOVE;
+    if (closes) workspace_view_leave();
+    else        workspace_view_toggle_from_key(g_sk->shell);
     return G_SOURCE_REMOVE;
 }
 
@@ -351,11 +353,19 @@ static GdkFilterReturn sk_tab_filter(GdkXEvent *xev, GdkEvent *gev, gpointer dat
     SuperKey *sk = data;
     (void)gev;
     XEvent *e = (XEvent *)xev;
+    /* Our own grab takes the focus from the view just before the key gets here, and that closes
+       it. Seen here first: then this key was the one to close it, not to open it again. */
+    if (e->type == FocusOut && e->xfocus.mode == NotifyGrab && sk->tab_grabbed) {
+        if (workspace_view_is_up()) { sk->grab_us = g_get_monotonic_time(); sk->grab_open = TRUE; }
+        return GDK_FILTER_CONTINUE;
+    }
     if (e->type != KeyPress || !sk->tab_grabbed) return GDK_FILTER_CONTINUE;
     if (e->xkey.keycode != sk->kc_tab) return GDK_FILTER_CONTINUE;
     if (!(e->xkey.state & Mod4Mask)) return GDK_FILTER_CONTINUE;
     if (e->xkey.state & (ControlMask | Mod1Mask)) return GDK_FILTER_CONTINUE;
-    g_idle_add(sk_fire_workspace_view, NULL);
+    const gboolean closes = sk->grab_open && g_get_monotonic_time() - sk->grab_us < 1000000;
+    sk->grab_open = FALSE;
+    g_idle_add(sk_fire_workspace_view, GINT_TO_POINTER(closes));
     return GDK_FILTER_REMOVE;
 }
 

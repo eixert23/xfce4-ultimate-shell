@@ -11,6 +11,8 @@ void       workspace_view_toggle_from_key(UltimateShell *shell);
 void       workspace_view_shutdown(void);
 
 /* ---- for the GNOME style (gnome-overview.c) ---- */
+gboolean   workspace_view_is_up(void);                      /* either style */
+GtkWidget *workspace_view_popup(void);                      /* its window, NULL when it is not up */
 gboolean   workspace_view_gnome_open(void);                 /* up, and not on its way out */
 gboolean   workspace_view_super(UltimateShell *shell);      /* the Super key. FALSE: not ours to handle */
 gboolean   workspace_view_is_gnome_layout(UltimateShell *shell);

@@ -15,11 +15,15 @@
 - Runs in Termux on Android (experimental)
 
 **Better**
+- Workspace View in the Windows style: windows fly to their cards and the strip slides up, like in Windows 11
 - App Grid slides up, and the workspaces shrink into their small maps, which now show pictures of the windows
 - No space at the panel ends by default, so the last pixel of the screen works too
 
 **Fixed**
 - The dock stayed on top of Workspace View when set to hide *When covered*
+- Super+Tab opened Workspace View, but did not close it
+- Workspace View and App Grid closed when you right-clicked a dock or taskbar icon
+- Dragging a window to another workspace in Workspace View did nothing
 - `&amp;` in the title of the removable drives popup
 
 **Good to know**

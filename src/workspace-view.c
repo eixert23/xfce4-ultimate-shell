@@ -35,6 +35,7 @@ typedef struct {
     guint          remember_id;
     GtkWidget     *overlay_bg;
     GtkWidget     *overlay_content;
+    GtkWidget     *top_row, *grid_scroll, *strip_row;
     GtkWidget     *title_lbl;
     GtkWidget     *sub_lbl;
     GtkWidget     *grid_flow;
@@ -65,6 +66,9 @@ static GtkWidget *wsview_focus_widget(WsView *v);
 static void on_wsview_obj_changed(gpointer obj, gpointer data);
 
 /* Selecting a window leaves the overview: hide it and let the button rest. */
+static void fly_pick(WnckWindow *w);
+static void fly_paint(WsView *v, cairo_t *cr);
+static gboolean on_fly_thumb_draw(GtkWidget *w, cairo_t *cr, gpointer d);
 static void wsview_close_from_selection(void) {
     WsView *v = g_wsview;
     if (!v) return;
@@ -763,15 +767,19 @@ static GdkPixbuf *wsview_capture(WnckWindow *w, gint max_w, gint max_h) {
     XWindowAttributes attr;
     if (XGetWindowAttributes(dpy, xid, &attr) && attr.map_state == IsViewable &&
         attr.width > 8 && attr.height > 8) {
-        gdouble scale = MIN((gdouble)max_w / attr.width, (gdouble)max_h / attr.height);
+        gint l, r, t, b;                                 /* the shadow of the apps that draw their own frame */
+        gnome_overview_shadow_of(dpy, xid, &l, &r, &t, &b);
+        gint ww = attr.width - l - r, wh = attr.height - t - b;
+        if (ww < 9 || wh < 9) { ww = attr.width; wh = attr.height; l = t = 0; }
+        gdouble scale = MIN((gdouble)max_w / ww, (gdouble)max_h / wh);
         if (scale > 1.0) scale = 1.0;
-        gint tw = MAX(1, (gint)(attr.width * scale)), th = MAX(1, (gint)(attr.height * scale));
+        gint tw = MAX(1, (gint)(ww * scale)), th = MAX(1, (gint)(wh * scale));
 
         cairo_surface_t *src = cairo_xlib_surface_create(dpy, xid, attr.visual, attr.width, attr.height);
         cairo_surface_t *small = cairo_surface_create_similar(src, CAIRO_CONTENT_COLOR, tw, th);
         cairo_t *cr = cairo_create(small);
         cairo_scale(cr, scale, scale);
-        cairo_set_source_surface(cr, src, 0, 0);
+        cairo_set_source_surface(cr, src, -l, -t);
         cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
         cairo_paint(cr);
         cairo_destroy(cr);
@@ -1536,6 +1544,7 @@ static gboolean on_overlay_bg_draw(GtkWidget *w, cairo_t *cr, WsView *v) {
         cairo_set_source_rgba(cr, p.bg.red, p.bg.green, p.bg.blue, 1.0);
         cairo_paint(cr);
     }
+    fly_paint(v, cr);
     return FALSE;
 }
 
@@ -1561,6 +1570,7 @@ static void wsview_clear_box(GtkWidget *box) {
 /* ---- window card menu ---- */
 static gboolean wsview_menu_clear_guard(gpointer data) {
     GtkWidget *win = data;
+    if (GTK_IS_MENU(gtk_grab_get_current())) return G_SOURCE_REMOVE;      /* the next one is up: it clears up after itself */
     if (GTK_IS_WIDGET(win) && gtk_widget_get_visible(win)) {
         gtk_window_present(GTK_WINDOW(win));
         g_object_set_data(G_OBJECT(win), "context-menu-open", GINT_TO_POINTER(0));
@@ -1678,6 +1688,7 @@ static void on_window_card_clicked(GtkButton *btn, gpointer d) {
     (void)d;
     WnckWindow *w = g_object_get_data(G_OBJECT(btn), "wnck-window");
     if (!WNCK_IS_WINDOW(w)) return;
+    fly_pick(w);
     wnck_window_activate(w, gtk_get_current_event_time());
     wsview_close_from_selection();
 }
@@ -1689,6 +1700,11 @@ static void on_win_drag_begin(GtkWidget *w, GdkDragContext *ctx, WnckWindow *win
     g_drag_win = (win && WNCK_IS_WINDOW(win)) ? g_object_ref(win) : NULL;
     if (g_wsview && g_wsview->overlay)
         g_object_set_data(G_OBJECT(g_wsview->overlay), "context-menu-open", GINT_TO_POINTER(1));
+}
+/* The window itself is g_drag_win. But GTK drops nothing where there is no data. */
+static void on_win_drag_data(GtkWidget *w, GdkDragContext *ctx, GtkSelectionData *data, guint info, guint time, gpointer d) {
+    (void)w; (void)ctx; (void)info; (void)time; (void)d;
+    gtk_selection_data_set(data, gtk_selection_data_get_target(data), 8, (const guchar *)"w", 1);
 }
 static void on_win_drag_end(GtkWidget *w, GdkDragContext *ctx, gpointer d) {
     (void)w; (void)ctx; (void)d;
@@ -1933,6 +1949,7 @@ static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
     }
     if (img) {
         g_object_set_data(G_OBJECT(btn), "thumb-image", img);
+        g_signal_connect(img, "draw", G_CALLBACK(on_fly_thumb_draw), NULL);
         g_object_set_data(G_OBJECT(btn), "thumb-w", GINT_TO_POINTER(tw));
         g_object_set_data(G_OBJECT(btn), "thumb-h", GINT_TO_POINTER(th));
     }
@@ -1948,6 +1965,7 @@ static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
 
     gtk_drag_source_set(btn, GDK_BUTTON1_MASK, g_ws_drag_targets, 1, GDK_ACTION_MOVE);
     g_signal_connect(btn, "drag-begin", G_CALLBACK(on_win_drag_begin), w);
+    g_signal_connect(btn, "drag-data-get", G_CALLBACK(on_win_drag_data), NULL);
     g_signal_connect(btn, "drag-end", G_CALLBACK(on_win_drag_end), NULL);
     GdkPixbuf *di = wnck_window_get_mini_icon(w);
     if (di) gtk_drag_source_set_icon_pixbuf(btn, di);
@@ -2439,6 +2457,7 @@ static gboolean on_wsview_key_press(GtkWidget *win, GdkEventKey *ev, WsView *v) 
                    widget, so do it here rather than leaving Enter dead. */
                 WnckWindow *w = wsview_focused_window(v);
                 if (!w) return FALSE;
+                fly_pick(w);
                 wnck_window_activate(w, ev->time);
                 wsview_close_from_selection();
                 return TRUE;
@@ -2447,6 +2466,222 @@ static gboolean on_wsview_key_press(GtkWidget *win, GdkEventKey *ev, WsView *v) 
         default:
             return FALSE;
     }
+}
+
+/* ------------------------------------------------------------------ */
+/* the way in and out of the Windows style                             */
+/* ------------------------------------------------------------------ */
+/* As in Windows 11: the windows fly from their places to their cards while the strip comes up
+   from below; cards and titles are in place from the start and fade in. And back again. What
+   stands still is painted once, and those pictures are what is shown until it is over. */
+#define WSFLY_MS 300
+typedef struct {
+    WnckWindow  *w;
+    GdkRectangle whole;                     /* with its title bar, where it is on the desktop */
+    GdkRectangle inner;                     /* without: that is what the card shows */
+    GdkRectangle card;                      /* the picture in the card */
+} FlyWin;
+static struct {
+    gboolean         on, closing, ready;
+    guint            tick;
+    gint64           t0;                    /* 0: waiting for the first frame */
+    gdouble          at, from, to;          /* 0: the desktop, 1: the view */
+    gdouble          seen, seen_from;       /* the cards */
+    GPtrArray       *wins;                  /* FlyWin, bottom first */
+    cairo_surface_t *pic[3];                /* title row, cards, strip */
+    gint             x[3], y[3];
+    gboolean         painting;
+    gulong           top;                   /* this one was picked: over the others */
+} g_fly;
+
+static void fly_win_free(gpointer d) {
+    FlyWin *f = d;
+    gnome_overview_shrink(f->w);
+    g_object_unref(f->w);
+    g_free(f);
+}
+static void fly_end(WsView *v) {
+    if (g_fly.tick && v && GTK_IS_WIDGET(v->overlay_bg)) gtk_widget_remove_tick_callback(v->overlay_bg, g_fly.tick);
+    for (gint i = 0; i < 3; i++) g_clear_pointer(&g_fly.pic[i], cairo_surface_destroy);
+    g_clear_pointer(&g_fly.wins, g_ptr_array_unref);
+    memset(&g_fly, 0, sizeof g_fly);
+    if (v && GTK_IS_WIDGET(v->overlay)) gtk_widget_queue_draw(v->overlay);
+}
+
+/* This one is going to be in front. */
+static void fly_pick(WnckWindow *w) { if (!g_fly.on) g_fly.top = wnck_window_get_xid(w); }
+
+/* Full size pictures of the windows here, while they can be had. */
+static void fly_shoot(WsView *v) {
+    WnckWorkspace *ws = v->screen ? wnck_screen_get_active_workspace(v->screen) : NULL;
+    g_clear_pointer(&g_fly.wins, g_ptr_array_unref);
+    g_fly.wins = g_ptr_array_new_with_free_func(fly_win_free);
+    if (!ws) return;
+    for (GList *l = wnck_screen_get_windows_stacked(v->screen); l; l = l->next) {
+        WnckWindow *w = l->data;
+        if (!wsview_win_on(w, ws) || wnck_window_is_minimized(w) || !gnome_overview_shoot(w)) continue;
+        FlyWin *f = g_new0(FlyWin, 1);
+        f->w = g_object_ref(w);
+        if (g_fly.top && wnck_window_get_xid(w) == g_fly.top) { g_ptr_array_add(g_fly.wins, f); continue; }
+        /* the picked one stays last */
+        const guint n = g_fly.wins->len;
+        const gboolean under = n && g_fly.top && wnck_window_get_xid(((FlyWin *)g_fly.wins->pdata[n - 1])->w) == g_fly.top;
+        g_ptr_array_insert(g_fly.wins, under ? (gint)n - 1 : -1, f);
+    }
+}
+
+/* Where everything is, now that the view has its layout. */
+static void fly_prepare(WsView *v) {
+    GtkWidget *bg = v->overlay_bg, *part[3] = { v->top_row, v->grid_scroll, v->strip_row };
+    const gint k = MAX(1, gtk_widget_get_scale_factor(bg));            /* wnck counts device pixels */
+    const gint ox = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(v->overlay), "fs-x"));
+    const gint oy = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(v->overlay), "fs-y"));
+    GdkRectangle grid = { 0, 0, gtk_widget_get_allocated_width(v->grid_scroll), gtk_widget_get_allocated_height(v->grid_scroll) };
+    gtk_widget_translate_coordinates(v->grid_scroll, bg, 0, 0, &grid.x, &grid.y);
+
+    GHashTable *cards = g_hash_table_new(NULL, NULL);
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
+    for (GList *l = kids; l; l = l->next) {
+        GtkWidget *card = wsview_card_of(l->data);
+        gpointer w = g_object_get_data(G_OBJECT(card), "wnck-window"), img = g_object_get_data(G_OBJECT(card), "thumb-image");
+        if (!w || !img) continue;
+        g_object_set_data(G_OBJECT(img), "flying", NULL);
+        g_hash_table_insert(cards, w, img);
+    }
+    g_list_free(kids);
+    for (guint i = 0; i < g_fly.wins->len; ) {
+        FlyWin *f = g_fly.wins->pdata[i];
+        GtkWidget *img = g_hash_table_lookup(cards, f->w);
+        GdkPixbuf *pb = img ? gtk_image_get_pixbuf(GTK_IMAGE(img)) : NULL;
+        gboolean ok = FALSE;
+        if (pb) {
+            f->card.width = gdk_pixbuf_get_width(pb);
+            f->card.height = gdk_pixbuf_get_height(pb);
+            ok = gtk_widget_translate_coordinates(img, bg, (gtk_widget_get_allocated_width(img) - f->card.width) / 2,
+                                                  (gtk_widget_get_allocated_height(img) - f->card.height) / 2, &f->card.x, &f->card.y) &&
+                 f->card.y >= grid.y && f->card.y + f->card.height <= grid.y + grid.height;       /* not scrolled out of sight */
+        }
+        if (!ok) { g_ptr_array_remove_index(g_fly.wins, i); continue; }
+        gint x, y, w, h;
+        gnome_overview_geometry(f->w, &x, &y, &w, &h);
+        f->whole = (GdkRectangle){ x / k - ox, y / k - oy, MAX(8, w / k), MAX(8, h / k) };
+        wnck_window_get_client_window_geometry(f->w, &x, &y, &w, &h);
+        const GdkRectangle client = { x / k - ox, y / k - oy, MAX(8, w / k), MAX(8, h / k) };
+        if (!gdk_rectangle_intersect(&client, &f->whole, &f->inner)) f->inner = f->whole;
+        g_object_set_data(G_OBJECT(img), "flying", GINT_TO_POINTER(1));
+        i++;
+    }
+    g_hash_table_destroy(cards);
+
+    g_fly.painting = TRUE;
+    for (gint i = 0; i < 3; i++) {
+        g_clear_pointer(&g_fly.pic[i], cairo_surface_destroy);
+        const gint w = gtk_widget_get_allocated_width(part[i]), h = gtk_widget_get_allocated_height(part[i]);
+        if (w < 2 || h < 2 || !gtk_widget_translate_coordinates(part[i], bg, 0, 0, &g_fly.x[i], &g_fly.y[i])) continue;
+        g_fly.pic[i] = gdk_window_create_similar_surface(gtk_widget_get_window(v->overlay), CAIRO_CONTENT_COLOR_ALPHA, w, h);
+        cairo_t *cr = cairo_create(g_fly.pic[i]);
+        gtk_widget_draw(part[i], cr);
+        cairo_destroy(cr);
+    }
+    g_fly.painting = FALSE;
+    g_fly.ready = TRUE;
+    g_fly.t0 = g_get_monotonic_time();
+}
+
+static void fly_paint(WsView *v, cairo_t *cr) {
+    if (!g_fly.on) return;
+    if (!g_fly.ready) fly_prepare(v);
+    const gdouble e = g_fly.at;
+    const gint H = gtk_widget_get_allocated_height(v->overlay_bg), scale = gtk_widget_get_scale_factor(v->overlay_bg);
+    for (gint i = 0; i < 2; i++) {
+        if (!g_fly.pic[i] || g_fly.seen <= 0.0) continue;
+        cairo_set_source_surface(cr, g_fly.pic[i], g_fly.x[i], g_fly.y[i]);
+        cairo_paint_with_alpha(cr, g_fly.seen);
+    }
+    if (g_fly.pic[2]) {
+        cairo_set_source_surface(cr, g_fly.pic[2], g_fly.x[2], round(g_fly.y[2] + (1.0 - e) * (H - g_fly.y[2])));
+        cairo_paint(cr);
+    }
+    for (guint i = 0; i < g_fly.wins->len; i++) {
+        const FlyWin *f = g_fly.wins->pdata[i];
+#define BETWEEN(m) (f->inner.m + (f->card.m - f->inner.m) * e)
+        const gdouble x = BETWEEN(x), y = BETWEEN(y), w = BETWEEN(width), h = BETWEEN(height);
+#undef BETWEEN
+        const gdouble kx = w / f->inner.width, ky = h / f->inner.height;
+        const gdouble fx = x - (f->inner.x - f->whole.x) * kx, fy = y - (f->inner.y - f->whole.y) * ky;
+        const gdouble fw = f->whole.width * kx, fh = f->whole.height * ky, rest = 1.0 - e;
+        for (gint s = 3; s > 0 && rest > 0.02; s--) {                  /* a soft edge, which the card has not */
+            wsview_rounded(cr, fx - s, fy - s + 1, fw + 2 * s, fh + 2 * s, 4 + s);
+            cairo_set_source_rgba(cr, 0, 0, 0, 0.09 * rest);
+            cairo_fill(cr);
+        }
+        if (rest > 0.0) {                                              /* the title bar stays behind */
+            cairo_save(cr);
+            cairo_rectangle(cr, fx, fy, fw, fh);
+            cairo_rectangle(cr, x, y, w, h);
+            cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+            cairo_clip(cr);
+            gnome_overview_draw_picture(cr, f->w, fx, fy, fw, fh, scale, MIN(1.0, 1.5 * rest));
+            cairo_restore(cr);
+        }
+        cairo_save(cr);
+        cairo_rectangle(cr, x, y, w, h);
+        cairo_clip(cr);
+        gnome_overview_draw_picture(cr, f->w, fx, fy, fw, fh, scale, 1.0);
+        cairo_restore(cr);
+    }
+}
+
+/* Until it is over the view itself is not drawn, nor, in its picture, what is flying. */
+static gboolean on_fly_content_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
+    (void)w; (void)cr; (void)d;
+    return g_fly.on;
+}
+static gboolean on_fly_thumb_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
+    (void)cr; (void)d;
+    return g_fly.painting && g_object_get_data(G_OBJECT(w), "flying") != NULL;
+}
+
+static gboolean fly_tick(GtkWidget *w, GdkFrameClock *clock, gpointer d) {
+    (void)clock;
+    WsView *v = d;
+    gtk_widget_queue_draw(w);
+    if (!g_fly.t0) return G_SOURCE_CONTINUE;
+    const gint ms = MAX(1, shell_anim_ms(WSFLY_MS));
+    const gdouble p = CLAMP((g_get_monotonic_time() - g_fly.t0) / (ms * 1000.0), 0.0, 1.0);
+    g_fly.at = g_fly.from + (g_fly.to - g_fly.from) * (1.0 - pow(1.0 - p, 3.0));
+    g_fly.seen = g_fly.closing ? g_fly.seen_from * CLAMP(1.0 - p / 0.3, 0.0, 1.0)
+                               : g_fly.seen_from + (1.0 - g_fly.seen_from) * p;
+    if (p < 1.0) return G_SOURCE_CONTINUE;
+    const gboolean closing = g_fly.closing;
+    g_fly.tick = 0;
+    if (closing) shell_popup_hide_now(v->overlay);                     /* on_fly_unmap() clears up */
+    else fly_end(v);
+    return G_SOURCE_REMOVE;
+}
+static void fly_go(WsView *v, gboolean closing) {
+    const gboolean turn = g_fly.on;                                    /* halfway: back from where it is */
+    if (!turn) {
+        fly_shoot(v);
+        g_fly.at = g_fly.seen = closing ? 1.0 : 0.0;
+        g_fly.on = TRUE;
+    }
+    g_fly.closing = closing;
+    g_fly.from = g_fly.at;
+    g_fly.seen_from = g_fly.seen;
+    g_fly.to = closing ? 0.0 : 1.0;
+    g_fly.t0 = g_fly.ready ? g_get_monotonic_time() : 0;
+    if (!g_fly.tick) g_fly.tick = gtk_widget_add_tick_callback(v->overlay_bg, fly_tick, v, NULL);
+    gtk_widget_queue_draw(v->overlay);
+}
+static void on_fly_unmap(GtkWidget *w, WsView *v) { (void)w; fly_end(v); }
+
+/* shell_popup_hide() asks, and shell_popup_cancel_close(). TRUE: it will hide itself. */
+static gboolean fly_own(GtkWidget *win, gboolean closing) {
+    WsView *v = g_wsview;
+    if (!v || v->overlay != win || v->gnome || shell_anim_ms(WSFLY_MS) <= 0 || !gtk_widget_get_mapped(win)) return FALSE;
+    fly_go(v, closing);
+    return TRUE;
 }
 
 static void wsview_content_build(WsView *v) {
@@ -2541,6 +2776,12 @@ static void wsview_content_build(WsView *v) {
 
     gtk_overlay_add_overlay(GTK_OVERLAY(root), content);
     v->overlay_content = content;
+    v->top_row = top;
+    v->grid_scroll = grid_sc;
+    v->strip_row = strip_row;
+    g_signal_connect(content, "draw", G_CALLBACK(on_fly_content_draw), NULL);
+    g_signal_connect(v->overlay_bg, "unmap", G_CALLBACK(on_fly_unmap), v);
+    g_object_set_data(G_OBJECT(v->overlay), "own-anim", (gpointer)fly_own);
     gtk_container_add(GTK_CONTAINER(v->overlay), root);
 }
 
@@ -2606,6 +2847,7 @@ static void wsview_match_style(WsView *v) {
         if (v->refresh_id) { g_source_remove(v->refresh_id); v->refresh_id = 0; }
         wsview_overlay_destroy(v);
         v->overlay_bg = v->overlay_content = v->title_lbl = v->sub_lbl = NULL;
+        v->top_row = v->grid_scroll = v->strip_row = NULL;
         v->grid_flow = v->strip_box = v->strip_scroll = v->strip_add = v->strip_active = NULL;
     }
 }
@@ -2674,6 +2916,7 @@ static void wsview_overlay_open(WsView *v) {
     WnckWindow *act = v->screen ? wnck_screen_get_active_window(v->screen) : NULL;
     v->open_focus_xid = WNCK_IS_WINDOW(act) ? wnck_window_get_xid(act) : 0;
     v->force_grid = TRUE;
+    if (!gtk_widget_get_mapped(v->overlay) && shell_anim_ms(WSFLY_MS) > 0) fly_go(v, FALSE);      /* while nothing of ours is over them */
     wsview_rebuild(v);
     gtk_widget_show_all(v->overlay);
     shell_reposition_popup_window(GTK_TOGGLE_BUTTON(v->btn), v->overlay);
@@ -2709,6 +2952,8 @@ static void on_view_btn_toggled(GtkToggleButton *btn, WsView *v) {
 /* ------------------------------------------------------------------ */
 /* the GNOME style                                                     */
 /* ------------------------------------------------------------------ */
+gboolean workspace_view_is_up(void) { return g_wsview && g_wsview->overlay && shell_popup_is_open(g_wsview->overlay); }
+GtkWidget *workspace_view_popup(void) { return workspace_view_is_up() ? g_wsview->overlay : NULL; }
 gboolean workspace_view_gnome_open(void) {
     return g_wsview && g_wsview->gnome && g_wsview->overlay && shell_popup_is_open(g_wsview->overlay);
 }

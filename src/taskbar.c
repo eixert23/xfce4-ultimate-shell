@@ -1,6 +1,7 @@
 #include "i18n.h"
 #include "platform.h"
 #include "taskbar.h"
+#include "workspace-view.h"
 #include "dock-window.h"
 #include "start-menu.h"
 #include "launcher-entry.h"
@@ -820,6 +821,7 @@ static gint64 g_preview_last_visible_us = 0;   /* to switch instantly between ic
 static void show_preview_now(AppGroupItem *grp) {
     GtkWidget *btn = grp->button;
     if (!grp->tb->shell || !grp->tb->shell->show_thumbnails || grp->windows == NULL || !btn) return;
+    if (workspace_view_is_up() || start_menu_launcher_open(grp->tb->shell)) return;       /* it would take the focus, and close them */
     if (grp->tb->shell->mode == LAYOUT_MACOS && grp->tb->shell->dock_style != 1) return;   /* a macOS Dock shows only the name; the Ubuntu dock previews */
 
     if (grp->preview_timeout_id > 0) {

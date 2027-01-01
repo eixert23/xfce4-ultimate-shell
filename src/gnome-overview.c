@@ -107,6 +107,37 @@ static Window ov_frame_of(Display *dpy, Window xid) {
     return xid;
 }
 
+/* A client-side decorated window is larger than it looks: its shadow. Inside an error trap. */
+void gnome_overview_shadow_of(Display *dpy, Window xid, gint *l, gint *r, gint *t, gint *b) {
+    Atom type = None;
+    gint fmt = 0;
+    gulong n = 0, left = 0;
+    guchar *data = NULL;
+    *l = *r = *t = *b = 0;
+    if (XGetWindowProperty(dpy, xid, XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False), 0, 4, False,
+                           AnyPropertyType, &type, &fmt, &n, &left, &data) == Success && data && n == 4 && fmt == 32) {
+        const long *e = (const long *)data;
+        *l = (gint)e[0]; *r = (gint)e[1]; *t = (gint)e[2]; *b = (gint)e[3];
+    }
+    if (data) XFree(data);
+}
+
+/* Where a window is, without that shadow. Some versions of libwnck count it in. */
+void gnome_overview_geometry(WnckWindow *w, gint *x, gint *y, gint *ww, gint *wh) {
+    wnck_window_get_geometry(w, x, y, ww, wh);
+    GdkDisplay *disp = gdk_display_get_default();
+    if (!GDK_IS_X11_DISPLAY(disp)) return;
+    Display *dpy = GDK_DISPLAY_XDISPLAY(disp);
+    const Window xid = (Window)wnck_window_get_xid(w);
+    XWindowAttributes a;
+    gint l = 0, r = 0, t = 0, b = 0;
+    gdk_x11_display_error_trap_push(disp);
+    if (XGetWindowAttributes(dpy, xid, &a)) gnome_overview_shadow_of(dpy, xid, &l, &r, &t, &b);
+    gdk_x11_display_error_trap_pop_ignored(disp);
+    if (l + r + t + b == 0 || *ww < a.width || *wh < a.height || a.width - l - r < 9 || a.height - t - b < 9) return;
+    *x += l; *y += t; *ww -= l + r; *wh -= t + b;
+}
+
 /* A new picture of a window that is on screen. max_w: 0 for its real size. Returns FALSE, and
    keeps the one there was, when the window has nothing to show (minimized, other workspace). */
 static gboolean ov_take_picture(WnckWindow *w, gint max_w) {
@@ -120,20 +151,8 @@ static gboolean ov_take_picture(WnckWindow *w, gint max_w) {
     const Window frame = ov_frame_of(dpy, xid);
     XWindowAttributes a;
     if (XGetWindowAttributes(dpy, frame, &a) && a.map_state == IsViewable && a.width > 8 && a.height > 8) {
-        /* a client-side decorated window is larger than it looks: its shadow */
         gint l = 0, r = 0, t = 0, b = 0;
-        if (frame == xid || a.depth == 32) {
-            Atom type = None;
-            gint fmt = 0;
-            gulong n = 0, left = 0;
-            guchar *data = NULL;
-            if (XGetWindowProperty(dpy, xid, XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False), 0, 4, False,
-                                   AnyPropertyType, &type, &fmt, &n, &left, &data) == Success && data && n == 4 && fmt == 32) {
-                const long *e = (const long *)data;
-                l = (gint)e[0]; r = (gint)e[1]; t = (gint)e[2]; b = (gint)e[3];
-            }
-            if (data) XFree(data);
-        }
+        if (frame == xid || a.depth == 32) gnome_overview_shadow_of(dpy, xid, &l, &r, &t, &b);
         const gint ww = a.width - l - r, wh = a.height - t - b;
         /* with a compositor, the whole window, also where others lie on top of it */
         Pixmap pm = None;
@@ -186,6 +205,21 @@ void gnome_overview_remember_all(WnckScreen *screen, gboolean fresh) {
         if (fresh || !g_object_get_data(G_OBJECT(l->data), "overview-pic")) gnome_overview_remember(l->data);
 }
 
+gboolean gnome_overview_shoot(WnckWindow *w) {
+    return gdk_screen_is_composited(gdk_screen_get_default()) && ov_take_picture(w, 0);
+}
+/* only small pictures stay */
+static void ov_shrink(WnckWindow *w) {
+    OvPic *p = g_object_get_data(G_OBJECT(w), "overview-pic");
+    if (!p || p->w <= OV_KEEP_W) return;
+    OvPic *small = g_new0(OvPic, 1);
+    small->w = OV_KEEP_W;
+    small->h = MAX(1, p->h * OV_KEEP_W / p->w);
+    small->pic = ov_scaled(p->pic, p->w, p->h, small->w, small->h);
+    g_object_set_data_full(G_OBJECT(w), "overview-pic", small, ov_pic_free);
+}
+void gnome_overview_shrink(WnckWindow *w) { if (WNCK_IS_WINDOW(w)) ov_shrink(w); }
+
 /* Drawn into r. Small ones come from a picture that was halved first, or they would flicker. */
 static void ov_paint_picture(cairo_t *cr, OvPic *p, const OvRect *r, gint scale, gdouble alpha) {
     cairo_surface_t *s = p->pic;
@@ -210,11 +244,11 @@ static void ov_paint_picture(cairo_t *cr, OvPic *p, const OvRect *r, gint scale,
     cairo_restore(cr);
 }
 
-gboolean gnome_overview_draw_picture(cairo_t *cr, WnckWindow *w, gdouble x, gdouble y, gdouble width, gdouble height, gint scale) {
+gboolean gnome_overview_draw_picture(cairo_t *cr, WnckWindow *w, gdouble x, gdouble y, gdouble width, gdouble height, gint scale, gdouble alpha) {
     OvPic *p = g_object_get_data(G_OBJECT(w), "overview-pic");
     if (!p) return FALSE;
     const OvRect r = { x, y, width, height };
-    ov_paint_picture(cr, p, &r, scale, 1.0);
+    ov_paint_picture(cr, p, &r, scale, alpha);
     return TRUE;
 }
 
@@ -434,7 +468,7 @@ static void ov_collect(Overview *o) {
         WnckWindow *w = l->data;
         if (!ov_shows(w)) continue;
         gint x, y, ww, wh;
-        wnck_window_get_geometry(w, &x, &y, &ww, &wh);
+        gnome_overview_geometry(w, &x, &y, &ww, &wh);
         if (g_object_get_data(G_OBJECT(w), "overview-hooked") != o->root) {
             g_signal_connect_object(w, "workspace-changed", G_CALLBACK(on_ov_window_moved), o->root, 0);
             g_signal_connect_object(w, "state-changed", G_CALLBACK(on_ov_window_state), o->root, 0);
@@ -682,7 +716,13 @@ static gboolean on_ov_draw(GtkWidget *w, cairo_t *cr, Overview *o) {
         if (i != now) ov_draw_card(o, cr, i, drop.kind == HIT_NEIGHBOUR && drop.ws == i);
     ov_draw_card(o, cr, now, FALSE);
 
+    /* On top of the others: the one under the pointer. The one it just left still fades, in its place. */
     OvWin *front = NULL;
+    for (guint i = 0; i < o->wins->len && !o->closing; i++) {
+        OvWin *v = g_ptr_array_index(o->wins, i);
+        if (v == held || v->ws != now || v->hover <= 0.01) continue;
+        if (!front || v == o->hot.win || (front != o->hot.win && v->hover > front->hover)) front = v;
+    }
     for (gint layer = 0; layer < 2; layer++)               /* the windows, then what is on them */
         for (guint i = 0; i < o->wins->len; i++) {
             OvWin *v = g_ptr_array_index(o->wins, i);
@@ -690,9 +730,9 @@ static gboolean on_ov_draw(GtkWidget *w, cairo_t *cr, Overview *o) {
             if (wnck_window_is_minimized(v->w) && o->open <= 0.0) continue;
             const OvRect c = ov_card(o, v->ws);
             if (c.x > W || c.x + c.w < 0) continue;
-            if (v->hover > 0.01 && v->ws == now && !(o->closing)) { front = v; continue; }
+            if (v == front) continue;
             const OvRect r = ov_win_rect(o, v);
-            const gdouble a = wnck_window_is_minimized(v->w) ? 0.55 * o->open : 1.0;
+            const gdouble a = wnck_window_is_minimized(v->w) ? lerp(0.55, 1.0, v->hover) * o->open : 1.0;
             if (layer) ov_draw_extras(o, cr, v, &r, a);
             else {
                 cairo_save(cr);
@@ -703,8 +743,9 @@ static gboolean on_ov_draw(GtkWidget *w, cairo_t *cr, Overview *o) {
         }
     if (front) {
         const OvRect r = ov_win_rect(o, front);
-        ov_draw_window(o, cr, front, &r, 1.0);
-        ov_draw_extras(o, cr, front, &r, 1.0);
+        const gdouble a = wnck_window_is_minimized(front->w) ? lerp(0.55, 1.0, front->hover) * o->open : 1.0;
+        ov_draw_window(o, cr, front, &r, a);
+        ov_draw_extras(o, cr, front, &r, a);
     }
 
     if (held) {
@@ -1074,13 +1115,7 @@ static void on_ov_unmap(GtkWidget *w, Overview *o) {
     for (guint i = 0; i < o->wins->len; i++) {
         OvWin *v = g_ptr_array_index(o->wins, i);
         g_object_set_data(G_OBJECT(v->w), "overview-fresh", NULL);
-        OvPic *p = g_object_get_data(G_OBJECT(v->w), "overview-pic");
-        if (!p || p->w <= OV_KEEP_W) continue;
-        OvPic *small = g_new0(OvPic, 1);
-        small->w = OV_KEEP_W;
-        small->h = MAX(1, p->h * OV_KEEP_W / p->w);
-        small->pic = ov_scaled(p->pic, p->w, p->h, small->w, small->h);
-        g_object_set_data_full(G_OBJECT(v->w), "overview-pic", small, ov_pic_free);
+        ov_shrink(v->w);
     }
     g_ptr_array_set_size(o->wins, 0);
     g_clear_pointer(&o->back, cairo_surface_destroy);
