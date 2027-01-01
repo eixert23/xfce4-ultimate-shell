@@ -5,6 +5,7 @@
 #include "workspace-indicator.h"
 #include "start-menu.h"
 #include "dock-window.h"
+#include "workspace-view.h"
 #include <math.h>
 #include <libwnck/libwnck.h>
 
@@ -229,6 +230,7 @@ static gboolean on_ws_press(GtkWidget *w, GdkEventButton *ev, WsInd *i) {
     if (ev->type != GDK_BUTTON_PRESS) return FALSE;
     if (ev->button == 3) { ws_popup_menu(i, ev); return TRUE; }
     if (ev->button == 1) {
+        if (workspace_view_activities(i->shell)) return TRUE;      /* GNOME layout: the overview */
         gint wx = 0, wy = 0;
         gtk_widget_translate_coordinates(w, i->area, (gint)ev->x, (gint)ev->y, &wx, &wy);
         gint k = ws_hit(i, shell_item_vertical(i->shell, "ws-indicator") ? wy : wx);
@@ -268,7 +270,7 @@ static gboolean on_ws_tooltip(GtkWidget *w, gint x, gint y, gboolean kb, GtkTool
     gint ax = x, ay = y;
     gtk_widget_translate_coordinates(w, i->area, x, y, &ax, &ay);
     gint k = ws_hit(i, shell_item_vertical(i->shell, "ws-indicator") ? ay : ax);
-    if (k < 0) k = ws_active(i);
+    if (k < 0 || workspace_view_is_gnome_layout(i->shell)) k = ws_active(i);    /* a dot is no button there */
     WnckWorkspace *ws = wnck_screen_get_workspace(i->screen, k);
     if (!ws) return FALSE;
     gtk_tooltip_set_text(tip, wnck_workspace_get_name(ws));

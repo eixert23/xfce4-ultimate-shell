@@ -385,7 +385,8 @@ typedef struct {
     gboolean   ws_view_hover;
     gint       ws_view_delay_ms;
     gboolean   ws_view_live;
-    gboolean   ws_view_super_tab;
+    gint       ws_view_style, gnome_ws_view_style;   /* 0 Windows, 1 GNOME; the GNOME layout has its own */
+    gboolean   ws_view_super_tab, gnome_ws_view_super_tab;   /* the GNOME layout has its own: off */
     gint       win_layout;
     gboolean   tray_ibus_modern;
     gint       anim_mode;     /* 0 off, 1 fade, 2 slide */
@@ -452,6 +453,7 @@ gboolean        shell_item_vertical(UltimateShell *shell, const gchar *id);
 void            shell_dock_items_align(UltimateShell *shell);      /* the panel items in a dock on its side */
 gint            shell_item_text_width(UltimateShell *shell, const gchar *id);
 gint            shell_panel_text_width(UltimateShell *shell);      /* room for text in an upright panel */
+void     shell_popup_hide_now(GtkWidget *win);      /* without an animation */
 gboolean shell_popup_is_open(GtkWidget *win);       /* visible and not fading out */
 gboolean shell_place_popup_at_button(GtkWidget *btn, gint pw, gint ph, gboolean centered, gint *x, gint *y);
 void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *ev);

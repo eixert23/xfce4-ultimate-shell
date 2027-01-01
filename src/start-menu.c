@@ -5,6 +5,7 @@ void shell_save_layout_and_theme(UltimateShell *shell);
 #include "start-menu.h"
 #include "systray.h"
 #include "workspace-view.h"
+#include "gnome-overview.h"
 #include "taskbar.h"
 #include "dock-window.h"
 #include <gio/gio.h>
@@ -120,7 +121,7 @@ static void win10_append_resize_menu(GtkWidget *menu, GAppInfo *app);
 static void win10_show_letter_picker(StartMenuUI *ui);
 static void on_start_popup_show(GtkWidget *win, StartMenuUI *ui);
 static void gnome_make_tile_draggable(GtkWidget *eb, GAppInfo *app);
-static void gnome_overview_refresh(StartMenuUI *ui);
+static void gnome_maps_refresh(StartMenuUI *ui);
 static void gnome_hold_open(StartMenuUI *ui, guint ms);
 static void gnome_update_peeks(StartMenuUI *ui);
 static GtkWidget *gnome_make_peek(StartMenuUI *ui, gint dir);
@@ -2901,6 +2902,102 @@ static void fs_sheet_apply_extents(StartMenuUI *ui) {
 }
 static void on_fs_sheet_realize(GtkWidget *w, StartMenuUI *ui) { (void)w; fs_sheet_apply_extents(ui); }
 
+/* ---- App Grid slides up from the foot of the screen, and down again when it closes ----
+   Its icons and dots are painted once, and that picture is what moves. Coming from the GNOME
+   overview, the workspace shrinks into its small map at the same time. */
+static struct {
+    StartMenuUI     *ui;
+    guint            tick;
+    gint64           t0;                   /* 0: waiting for the pictures */
+    gint             ms;
+    gdouble          at, from, to;         /* 0: below the screen, 1: in its place */
+    gboolean         over;                 /* the overview is behind it */
+    gboolean         still;                /* searching: only the overview leaves */
+    gboolean         painting;
+    GtkWidget       *part[2];
+    cairo_surface_t *pic[2];
+    gint             x[2], y[2];
+} g_slide;
+
+static void slide_drop_pictures(void) {
+    for (gint i = 0; i < 2; i++) g_clear_pointer(&g_slide.pic[i], cairo_surface_destroy);
+}
+static void slide_stop(void) {
+    if (g_slide.tick && g_slide.ui && GTK_IS_WIDGET(g_slide.ui->popup_win))
+        gtk_widget_remove_tick_callback(g_slide.ui->popup_win, g_slide.tick);
+    g_slide.tick = 0;
+    slide_drop_pictures();
+    if (g_slide.ui && GTK_IS_WIDGET(g_slide.ui->popup_win)) gtk_widget_queue_draw(g_slide.ui->popup_win);
+}
+static gboolean slide_tick(GtkWidget *win, GdkFrameClock *clock, gpointer d) {
+    (void)clock; (void)d;
+    gtk_widget_queue_draw(win);
+    if (!g_slide.t0) return G_SOURCE_CONTINUE;
+    const gdouble p = CLAMP((g_get_monotonic_time() - g_slide.t0) / (g_slide.ms * 1000.0), 0.0, 1.0);
+    const gdouble e = g_slide.to > g_slide.from ? 1.0 - pow(1.0 - p, 3.0) : p * p;
+    g_slide.at = g_slide.from + (g_slide.to - g_slide.from) * e;
+    if (p < 1.0 || g_slide.to < 1.0) return G_SOURCE_CONTINUE;   /* down: until the window has gone */
+    g_slide.tick = 0;
+    slide_drop_pictures();
+    return G_SOURCE_REMOVE;
+}
+static void slide_go(StartMenuUI *ui, gdouble from, gdouble to, gint ms) {
+    slide_stop();
+    g_slide.ui = ui;
+    g_slide.from = g_slide.at = from;
+    g_slide.to = to;
+    g_slide.ms = MAX(1, ms);
+    g_slide.t0 = 0;
+    g_slide.still = FALSE;
+    g_slide.tick = gtk_widget_add_tick_callback(ui->popup_win, slide_tick, NULL, NULL);
+    gtk_widget_queue_draw(ui->popup_win);
+}
+static gboolean on_slide_part_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
+    (void)cr;
+    const gint i = GPOINTER_TO_INT(d);
+    if (!g_slide.tick || g_slide.painting || g_slide.part[i] != w) return FALSE;
+    if (g_slide.still)                                    /* the results come a moment after the letters */
+        return i == 0 && GTK_IS_STACK(w) && g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(w)), "deck") == 0;
+    if (!g_slide.pic[i]) {
+        GtkWidget *win = g_slide.ui->popup_win;
+        const gint pw = gtk_widget_get_allocated_width(w), ph = gtk_widget_get_allocated_height(w);
+        if (pw < 1 || ph < 1 || !gtk_widget_translate_coordinates(w, win, 0, 0, &g_slide.x[i], &g_slide.y[i])) return FALSE;
+        g_slide.pic[i] = gdk_window_create_similar_surface(gtk_widget_get_window(win), CAIRO_CONTENT_COLOR_ALPHA, pw, ph);
+        cairo_t *pc = cairo_create(g_slide.pic[i]);
+        g_slide.painting = TRUE;
+        gtk_widget_draw(w, pc);
+        g_slide.painting = FALSE;
+        cairo_destroy(pc);
+        if (!g_slide.t0) g_slide.t0 = g_get_monotonic_time();
+    }
+    return TRUE;                                                  /* slide_paint() does it */
+}
+static void slide_paint(GtkWidget *win, cairo_t *cr) {
+    if (!g_slide.tick || !g_slide.ui || g_slide.ui->popup_win != win) return;
+    if (g_slide.over && g_slide.to > 0.0) workspace_view_paint_leaving(cr, g_slide.at, g_slide.still);
+    if (g_slide.still) return;
+    const gint h = gtk_widget_get_allocated_height(win);
+    for (gint i = 0; i < 2; i++) {
+        if (!g_slide.pic[i]) continue;
+        cairo_set_source_surface(cr, g_slide.pic[i], g_slide.x[i], round(g_slide.y[i] + (1.0 - g_slide.at) * (h - g_slide.y[0])));
+        cairo_paint_with_alpha(cr, CLAMP(g_slide.at * 2.0, 0.0, 1.0));
+    }
+}
+static void slide_watch(gint i, GtkWidget *w) {
+    g_slide.part[i] = w;
+    g_signal_connect(w, "draw", G_CALLBACK(on_slide_part_draw), GINT_TO_POINTER(i));
+}
+/* shell_popup_hide(), and when it is opened again before it has gone */
+static void slide_closing(GtkWidget *win, gboolean closing) {
+    StartMenuUI *ui = g_start_ui;
+    if (!ui || ui->popup_win != win || !ui->shell || ui->shell->start_style != START_STYLE_GNOME) return;
+    const gint ms = shell_anim_ms(closing ? 240 : START_MENU_SLIDE_MS);
+    if (ms <= 0) return;
+    const gdouble at = g_slide.tick ? g_slide.at : closing ? 1.0 : 0.0;
+    g_slide.over = FALSE;
+    slide_go(ui, at, closing ? 0.0 : 1.0, ms);
+}
+
 /* The wallpaper, blurred; GNOME's dark gray when there is no wallpaper to be had. */
 static gboolean on_fs_sheet_draw(GtkWidget *w, cairo_t *cr, StartMenuUI *ui) {
     if (!ui || !sm_style_fullscreen(ui->shell)) return FALSE;
@@ -2913,10 +3010,16 @@ static gboolean on_fs_sheet_draw(GtkWidget *w, cairo_t *cr, StartMenuUI *ui) {
     else      cairo_set_source_rgb(cr, 0.133, 0.133, 0.149);
     cairo_paint(cr);
     cairo_restore(cr);
+    slide_paint(w, cr);
     return FALSE;
 }
 static void gnome_starting_end(void);
-static void on_fs_sheet_unmap(GtkWidget *w, gpointer d) { (void)w; (void)d; workspace_view_blur_drop(); gnome_starting_end(); }
+static void on_fs_sheet_unmap(GtkWidget *w, gpointer d) {
+    (void)w; (void)d;
+    slide_stop();
+    workspace_view_blur_drop();
+    gnome_starting_end();
+}
 
 static void compute_fullscreen_menu_workarea(StartMenuUI *ui, GdkRectangle *out_rect) {
     GdkDisplay *display = gdk_display_get_default();
@@ -4151,15 +4254,13 @@ static gboolean gnome_hold_release(gpointer d) {
     return G_SOURCE_REMOVE;
 }
 
-/* a small map of the workspace: its windows as frames with their icons */
-static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
-    WnckWorkspace *ws = g_object_get_data(G_OBJECT(da), "wnck-ws");
-    WnckScreen *scr = (ui->shell && ui->shell->tracker) ? ui->shell->tracker->screen : NULL;
-    if (!WNCK_IS_WORKSPACE(ws) || !scr) return FALSE;
-    gint w = gtk_widget_get_allocated_width(da), h = gtk_widget_get_allocated_height(da);
-    ShellPalette p; shell_palette_get(ui->shell, &p);
+/* a small map of the workspace: pictures of its windows, or frames with their icons */
+static void gnome_draw_map(cairo_t *cr, UltimateShell *shell, WnckWorkspace *ws, cairo_surface_t *wall,
+                           gint w, gint h, gint scale, gboolean hover) {
+    WnckScreen *scr = (shell && shell->tracker) ? shell->tracker->screen : NULL;
+    if (!WNCK_IS_WORKSPACE(ws) || !scr) return;
+    ShellPalette p; shell_palette_get(shell, &p);
     gboolean active = (ws == wnck_screen_get_active_workspace(scr));
-    gboolean hover = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(da), "drop-hover"));
 
     gdouble r = CLAMP(h * 0.11, 6.0, 12.0);     /* GNOME's 30 px wallpaper radius, scaled to the map */
     cairo_save(cr);
@@ -4169,7 +4270,6 @@ static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
     cairo_arc(cr, r + 1, h - r - 1, r, G_PI / 2, G_PI);
     cairo_arc(cr, r + 1, r + 1, r, G_PI, 3 * G_PI / 2);
     cairo_close_path(cr);
-    cairo_surface_t *wall = g_object_get_data(G_OBJECT(da), "ws-wall");   /* looked up once per opening */
     cairo_clip(cr);                  /* rounded map; clears the path for the window frames */
     if (wall) {
         cairo_save(cr);
@@ -4194,6 +4294,7 @@ static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
         wnck_window_get_geometry(win, &x, &y, &ww, &wh);
         x -= wnck_workspace_get_viewport_x(ws); y -= wnck_workspace_get_viewport_y(ws);
         gdouble rx = x * sx, ry = y * sy, rw = MAX(6, ww * sx), rh = MAX(6, wh * sy);
+        if (gnome_overview_draw_picture(cr, win, rx, ry, rw, rh, scale)) continue;
         cairo_rectangle(cr, rx + 0.5, ry + 0.5, rw - 1, rh - 1);
         cairo_set_source_rgba(cr, p.bg.red, p.bg.green, p.bg.blue, 0.95);
         cairo_fill_preserve(cr);
@@ -4219,7 +4320,69 @@ static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
     else cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.25);
     cairo_set_line_width(cr, (active || hover) ? 2.5 : 1.0);
     cairo_stroke(cr);
+}
+static gboolean on_gnome_ws_draw(GtkWidget *da, cairo_t *cr, StartMenuUI *ui) {
+    if (start_menu_gnome_sliding() && workspace_view_gnome_open()) return FALSE;      /* the workspace is still on its way here */
+    gnome_draw_map(cr, ui->shell, g_object_get_data(G_OBJECT(da), "wnck-ws"),
+                   g_object_get_data(G_OBJECT(da), "ws-wall"),             /* looked up once per opening */
+                   gtk_widget_get_allocated_width(da), gtk_widget_get_allocated_height(da), gtk_widget_get_scale_factor(da),
+                   GPOINTER_TO_INT(g_object_get_data(G_OBJECT(da), "drop-hover")));
     return FALSE;
+}
+
+/* ---- the same look in the GNOME overview (gnome-overview.c) ---- */
+/* The overview is on its way into App Grid, and has to stay for that. */
+gboolean start_menu_gnome_sliding(void) { return g_slide.tick && g_slide.over && g_slide.to > 0.0 && !g_slide.still; }
+static GdkRectangle g_map_last[32];                  /* a map that was just made again has no place for a moment */
+gboolean start_menu_gnome_map_rect(gint ws, GdkRectangle *out) {
+    StartMenuUI *ui = g_start_ui;
+    if (!ui || !ui->popup_win || !GTK_IS_CONTAINER(ui->gnome_overview)) return FALSE;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(ui->gnome_overview));
+    gboolean ok = FALSE;
+    for (GList *l = kids; l && !ok; l = l->next) {
+        WnckWorkspace *w = g_object_get_data(G_OBJECT(l->data), "wnck-ws");
+        if (!WNCK_IS_WORKSPACE(w) || wnck_workspace_get_number(w) != ws) continue;
+        out->width = gtk_widget_get_allocated_width(l->data);
+        out->height = gtk_widget_get_allocated_height(l->data);
+        ok = out->width > 1 && out->height > 1 &&
+             gtk_widget_translate_coordinates(l->data, ui->popup_win, 0, 0, &out->x, &out->y);
+    }
+    g_list_free(kids);
+    if (ws < 0 || ws >= (gint)G_N_ELEMENTS(g_map_last)) return ok;
+    if (ok) g_map_last[ws] = *out;
+    else if (g_map_last[ws].width > 1) { *out = g_map_last[ws]; ok = TRUE; }
+    return ok;
+}
+void start_menu_draw_gnome_map(cairo_t *cr, UltimateShell *shell, GtkWidget *on, WnckWorkspace *ws, gint w, gint h, gboolean hover) {
+    if (!WNCK_IS_WORKSPACE(ws) || !shell->tracker) return;
+    const gint sw = MAX(1, wnck_screen_get_width(shell->tracker->screen)), sh = MAX(1, wnck_screen_get_height(shell->tracker->screen));
+    /* one size for all of them, twice the largest: crisp while a map grows */
+    cairo_surface_t *wall = workspace_view_map_wallpaper(wnck_workspace_get_number(ws), 2 * GNOME_WS_ACTIVE_H * sw / sh,
+                                                         2 * GNOME_WS_ACTIVE_H, gtk_widget_get_scale_factor(on));
+    gnome_draw_map(cr, shell, ws, wall, w, h, gtk_widget_get_scale_factor(on), hover);
+    if (wall) cairo_surface_destroy(wall);
+}
+static void gnome_entry_hint(GtkWidget *entry) {
+    /* the hint text goes by a named colour, which only a provider on the entry itself can change */
+    GtkCssProvider *hint = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(hint, "@define-color placeholder_text_color rgba(255, 255, 255, 0.65);", -1, NULL);
+    gtk_style_context_add_provider(gtk_widget_get_style_context(entry), GTK_STYLE_PROVIDER(hint),
+                                   GTK_STYLE_PROVIDER_PRIORITY_USER + 131);
+    g_object_unref(hint);
+}
+GtkWidget *start_menu_gnome_search_entry(void) {
+    GtkWidget *e = gtk_search_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(e), _("Type to search"));
+    gtk_widget_set_size_request(e, 420, 34);
+    gnome_entry_hint(e);
+    return e;
+}
+void start_menu_set_search(const gchar *text) {
+    if (!g_start_ui || !GTK_IS_ENTRY(g_start_ui->search_entry)) return;
+    if (g_slide.tick) { g_slide.still = TRUE; if (!g_slide.t0) g_slide.t0 = g_get_monotonic_time(); }
+    gtk_entry_set_text(GTK_ENTRY(g_start_ui->search_entry), text);
+    gtk_entry_grab_focus_without_selecting(GTK_ENTRY(g_start_ui->search_entry));
+    gtk_editable_set_position(GTK_EDITABLE(g_start_ui->search_entry), -1);
 }
 
 static gboolean on_gnome_ws_press(GtkWidget *da, GdkEventButton *ev, StartMenuUI *ui) {
@@ -4322,7 +4485,7 @@ static gboolean gnome_refresh_idle(gpointer d) {
     g_gnome_refresh_id = 0;
     StartMenuUI *ui = d;
     if (ui->popup_win && gtk_widget_get_visible(ui->popup_win) && ui->shell &&
-        ui->shell->start_style == START_STYLE_GNOME) gnome_overview_refresh(ui);
+        ui->shell->start_style == START_STYLE_GNOME) gnome_maps_refresh(ui);
     return G_SOURCE_REMOVE;
 }
 static void gnome_queue_refresh(StartMenuUI *ui, guint ms) {
@@ -4387,7 +4550,8 @@ static void gnome_ws_resize_start(StartMenuUI *ui, gint sw, gint sh) {
 }
 
 /* Rebuilt every time the grid opens: one small map per workspace */
-static void gnome_overview_refresh(StartMenuUI *ui) {
+static gboolean g_gnome_opening = FALSE;             /* the maps have their sizes at once then */
+static void gnome_maps_refresh(StartMenuUI *ui) {
     if (!GTK_IS_BOX(ui->gnome_overview)) return;
     GList *kids = gtk_container_get_children(GTK_CONTAINER(ui->gnome_overview));
     for (GList *l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
@@ -4407,7 +4571,8 @@ static void gnome_overview_refresh(StartMenuUI *ui) {
     gint sw = wnck_screen_get_width(scr), sh = wnck_screen_get_height(scr);
     WnckWorkspace *cur = wnck_screen_get_active_workspace(scr);
     static WnckWorkspace *prev_active = NULL;
-    gboolean animate = (prev_active && prev_active != cur && shell_anim_ms(200) > 0);
+    gboolean animate = (!g_gnome_opening && prev_active && prev_active != cur && shell_anim_ms(200) > 0);
+    gnome_overview_remember_all(scr, g_gnome_opening && !workspace_view_gnome_open());
     for (GList *l = wnck_screen_get_workspaces(scr); l; l = l->next) {
         WnckWorkspace *ws = l->data;
         gint th = (ws == cur) ? GNOME_WS_ACTIVE_H : GNOME_WS_H;
@@ -4440,14 +4605,27 @@ static void gnome_overview_refresh(StartMenuUI *ui) {
 }
 
 static void on_start_popup_show(GtkWidget *win, StartMenuUI *ui) {
-    if (ui && ui->shell && ui->shell->start_style == START_STYLE_GNOME) gnome_overview_refresh(ui);
-    if (ui && sm_style_fullscreen(ui->shell)) gnome_play_intro(ui);    /* Launchpad + GNOME: icons grow in */
+    if (ui && ui->shell && ui->shell->start_style == START_STYLE_GNOME) {
+        memset(g_map_last, 0, sizeof g_map_last);
+        g_gnome_opening = TRUE;
+        gnome_maps_refresh(ui);
+        g_gnome_opening = FALSE;
+    }
+    if (!ui || !sm_style_fullscreen(ui->shell)) return;
+    const gboolean gnome = ui->shell->start_style == START_STYLE_GNOME, over = gnome && workspace_view_gnome_open();
+    if (!gnome) gnome_play_intro(ui);                                  /* Launchpad: icons grow in */
+    else if (shell_anim_ms(START_MENU_SLIDE_MS) > 0) {
+        g_slide.over = over;
+        slide_go(ui, 0.0, 1.0, shell_anim_ms(START_MENU_SLIDE_MS));
+    }
 }
 
 static gboolean g_launcher_bar_built = TRUE;     /* the open launcher has the user and power buttons */
 void start_menu_rebuild_style(UltimateShell *shell) {
     if (!g_start_ui) return;
     StartMenuUI *ui = g_start_ui;
+    slide_stop();
+    g_slide.part[0] = g_slide.part[1] = NULL;
 
     {
         /* the popup's child is either the content itself or the edge-handle grid around it */
@@ -4517,7 +4695,8 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gtk_window_set_keep_above(GTK_WINDOW(ui->popup_win), !sheet); /* the panel and dock stay on top of it */
         if (!sheet) fs_sheet_apply_extents(ui);
     }
-    g_object_set_data(G_OBJECT(ui->popup_win), "close-class", sm_style_fullscreen(shell) ? (gpointer)"fs-grid-outro" : NULL);
+    g_object_set_data(G_OBJECT(ui->popup_win), "close-class", sm_style_fullscreen(shell) && !is_gnome ? (gpointer)"fs-grid-outro" : NULL);
+    g_object_set_data(G_OBJECT(ui->popup_win), "close-ms", is_gnome ? GINT_TO_POINTER(240) : NULL);
     if (is_gnome) gtk_window_stick(GTK_WINDOW(ui->popup_win));      /* stays up while switching workspaces */
     else gtk_window_unstick(GTK_WINDOW(ui->popup_win));
 
@@ -4540,13 +4719,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         gboolean search_top = is_gnome ? TRUE : should_place_search_top(shell, TRUE);
         if (is_gnome) gtk_entry_set_placeholder_text(GTK_ENTRY(ui->search_entry), _("Type to search"));
 
-        {   /* the hint text goes by a named colour, which only a provider on the entry itself can change */
-            GtkCssProvider *hint = gtk_css_provider_new();
-            gtk_css_provider_load_from_data(hint, "@define-color placeholder_text_color rgba(255, 255, 255, 0.65);", -1, NULL);
-            gtk_style_context_add_provider(gtk_widget_get_style_context(ui->search_entry), GTK_STYLE_PROVIDER(hint),
-                                           GTK_STYLE_PROVIDER_PRIORITY_USER + 131);
-            g_object_unref(hint);
-        }
+        gnome_entry_hint(ui->search_entry);
 
         GtkWidget *search_center_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_widget_set_size_request(ui->search_entry, 420, 34);
@@ -4684,7 +4857,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
             gtk_widget_add_events(ui->gnome_overview_scroll, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
             g_signal_connect(ui->gnome_overview_scroll, "scroll-event", G_CALLBACK(on_gnome_strip_scroll), ui);
             gtk_box_pack_start(GTK_BOX(ui->root_container), ui->gnome_overview_scroll, FALSE, FALSE, 6);
-            gnome_overview_refresh(ui);
+            gnome_maps_refresh(ui);
         }
         /* GNOME, and Launchpad with categories hidden: kept (the page logic uses its
            buttons) but never shown */
@@ -4703,6 +4876,7 @@ void start_menu_rebuild_style(UltimateShell *shell) {
         if (user_power)
             gtk_box_pack_start(GTK_BOX(ui->root_container), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 2);
         gtk_box_pack_start(GTK_BOX(ui->root_container), bottom_bar, FALSE, FALSE, 0);
+        if (is_gnome) { slide_watch(0, ui->fs_mode_stack); slide_watch(1, bottom_bar); }
 
         fs_sync_active_category_pill(ui);
 
@@ -5848,6 +6022,7 @@ void start_menu_launcher_bar_sync(UltimateShell *shell) {
     if (!g_start_ui || !start_menu_is_launcher(shell)) return;
     if (start_menu_launcher_bar_shown(shell) != g_launcher_bar_built) start_menu_rebuild_style(shell);
 }
+GtkWidget *start_menu_popup(void) { return g_start_ui ? g_start_ui->popup_win : NULL; }
 gboolean start_menu_launcher_open(UltimateShell *shell) {
     return start_menu_is_launcher(shell) && g_start_ui && g_start_ui->popup_win && shell_popup_is_open(g_start_ui->popup_win);
 }
@@ -5892,6 +6067,7 @@ void start_menu_toggle_from_key(UltimateShell *shell) {
        rather than gtk_widget_get_visible(): the old test saw a closing menu as open, skipped
        the guard below, and toggled it straight back on. */
     gboolean open = shell_popup_is_open(g_start_ui->popup_win);
+    if (!open && workspace_view_super(shell)) return;       /* GNOME: the overview first, App Grid the next time */
     if (!open) {
         gint64 *last = g_object_get_data(G_OBJECT(g_start_ui->popup_win), "last-focus-hide-us");
         if (last && g_get_monotonic_time() - *last < 1200000) {
@@ -5914,6 +6090,12 @@ void start_menu_toggle_from_key(UltimateShell *shell) {
 
 void start_menu_open_from_dock(UltimateShell *shell, GtkWidget *anchor_btn) {
     if (!g_start_ui || !g_start_ui->popup_win) return;
+    if (!shell_popup_is_open(g_start_ui->popup_win)) {
+        /* over the GNOME overview it has the same background: no fading in, only the slide */
+        const gboolean over = shell->start_style == START_STYLE_GNOME && workspace_view_gnome_open();
+        g_object_set_data(G_OBJECT(g_start_ui->popup_win), "appear-at-once", over ? GINT_TO_POINTER(1) : NULL);
+        workspace_view_make_way();
+    }
     if (!g_object_get_data(G_OBJECT(g_start_ui->popup_win), "dock-alloc-connected")) {
         g_signal_connect_after(g_start_ui->popup_win, "size-allocate",
                                G_CALLBACK(on_dock_popup_size_allocate), NULL);
@@ -6136,6 +6318,7 @@ GtkWidget *start_menu_button_new(UltimateShell *shell) {
     /* the full-screen sheets: what they are painted with, and a click on it closes them */
     g_signal_connect(ui->popup_win, "realize", G_CALLBACK(on_fs_sheet_realize), ui);
     g_signal_connect(ui->popup_win, "draw", G_CALLBACK(on_fs_sheet_draw), ui);
+    g_object_set_data(G_OBJECT(ui->popup_win), "closing-hook", (gpointer)slide_closing);
     g_signal_connect(ui->popup_win, "unmap", G_CALLBACK(on_fs_sheet_unmap), NULL);
     g_signal_connect(ui->popup_win, "button-press-event", G_CALLBACK(on_fs_background_button_press), ui);
 

@@ -23,6 +23,15 @@ void     start_menu_clear_usage_history(void);
 /* App Grid or Launchpad: is it the chosen menu, and is it open (not on its way out)? */
 gboolean start_menu_is_launcher(UltimateShell *shell);
 gboolean start_menu_launcher_open(UltimateShell *shell);
+GtkWidget *start_menu_popup(void);
+/* Parts of App Grid that the GNOME overview has too */
+#define    START_MENU_SLIDE_MS 300                          /* App Grid sliding up */
+gboolean start_menu_gnome_sliding(void);
+gboolean start_menu_gnome_map_rect(gint ws, GdkRectangle *out);      /* in the App Grid window. FALSE: not there */
+void       start_menu_draw_gnome_map(cairo_t *cr, UltimateShell *shell, GtkWidget *on, WnckWorkspace *ws,
+                                     gint w, gint h, gboolean hover);
+GtkWidget *start_menu_gnome_search_entry(void);
+void       start_menu_set_search(const gchar *text);       /* in the open menu */
 void start_menu_wallpaper_changed(void);   /* another wallpaper or workspace: repaint an open launcher */
 /* the user and power buttons at the bottom of a launcher: shown? / rebuild it when the answer changed */
 gboolean start_menu_launcher_bar_shown(UltimateShell *shell);

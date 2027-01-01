@@ -1996,7 +1996,7 @@ static gboolean dock_autohide_tick(gpointer user_data) {
     const gboolean grid_only = hide_mode == DOCK_HIDE_GRID;
     /* Launchpad and App Grid bring the dock along, however it hides (as on a Mac and in GNOME).
        Over them there is only the wallpaper behind the dock, never a window. */
-    const gboolean grid_open = start_menu_launcher_open(shell);
+    const gboolean grid_open = start_menu_launcher_open(shell) || workspace_view_gnome_open();
     gboolean window_overlaps_dock = FALSE;
 
     /* Intelligent hide = "window dodge": hide when ANY real window on this workspace

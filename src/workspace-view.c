@@ -7,6 +7,7 @@
 #include "popup-blur.h"
 #include "start-menu.h"
 #include "dock-window.h"
+#include "gnome-overview.h"
 #include <glib/gstdio.h>
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -30,6 +31,8 @@ typedef struct {
 
     /* full overview */
     GtkWidget     *overlay;
+    GtkWidget     *gnome;         /* what is in the overlay when it is GNOME style, else NULL */
+    guint          remember_id;
     GtkWidget     *overlay_bg;
     GtkWidget     *overlay_content;
     GtkWidget     *title_lbl;
@@ -1440,7 +1443,8 @@ cairo_surface_t *workspace_view_map_wallpaper(gint ws_num, gint w, gint h, gint 
     return s;
 }
 
-static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectangle *out) {
+/* dock_too: leave room for a dock that hides as well */
+static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, gboolean dock_too, GdkRectangle *out) {
     GdkDisplay *display = gdk_display_get_default();
     GdkMonitor *monitor = NULL;
     gint wx = 0, wy = 0;
@@ -1489,7 +1493,7 @@ static void wsview_compute_rect(UltimateShell *shell, GtkWidget *btn, GdkRectang
 
     if (shell && shell->mode == LAYOUT_MACOS &&
         GTK_IS_WIDGET(shell->dock_window) && gtk_widget_get_visible(shell->dock_window) &&
-        shell->dock_autohide == DOCK_HIDE_NEVER) {
+        (dock_too || shell->dock_autohide == DOCK_HIDE_NEVER)) {
         gint base_icon = shell_dock_icon_px(shell);
         gint pad_v = CLAMP(shell->dock_pad_v, 0, 24);
         gint edge = shell_dock_edge_gap(shell);
@@ -1540,6 +1544,7 @@ static gboolean on_overlay_bg_draw(GtkWidget *w, cairo_t *cr, WsView *v) {
 static void wsview_queue_wall_redraw(void) {
     WsView *v = g_wsview;
     if (!v) return;
+    if (v->gnome) gnome_overview_repaint(v->gnome);
     if (GTK_IS_WIDGET(v->overlay_bg)) gtk_widget_queue_draw(v->overlay_bg);
     GtkWidget *boxes[] = { v->strip_box, v->strip_add, v->flyout };
     for (guint i = 0; i < G_N_ELEMENTS(boxes); i++)
@@ -1794,6 +1799,45 @@ static void on_ctx_desktop_settings(GtkMenuItem *mi, gpointer d) {
     g_spawn_command_line_async("xfdesktop-settings", NULL);
 }
 
+static void wsview_workspace_menu(WsView *v, WnckWorkspace *ws, GdkEventButton *ev) {
+    gint n = wnck_screen_get_workspace_count(v->screen);
+    GtkWidget *menu = gtk_menu_new();
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
+
+    GtkWidget *sw = gtk_menu_item_new_with_label(_("Switch to This Workspace"));
+    wsview_item_set_ws(sw, ws);
+    g_signal_connect(sw, "activate", G_CALLBACK(on_ctx_switch_ws), v);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), sw);
+
+    GtkWidget *rn = gtk_menu_item_new_with_label(_("Rename Workspace…"));
+    wsview_item_set_ws(rn, ws);
+    g_signal_connect(rn, "activate", G_CALLBACK(on_ctx_rename_ws), v);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), rn);
+
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+
+    GtkWidget *neww = gtk_menu_item_new_with_label(_("New Workspace"));
+    g_signal_connect(neww, "activate", G_CALLBACK(on_ctx_new_ws), v);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), neww);
+
+    if (n > 1) {
+        GtkWidget *rm = gtk_menu_item_new_with_label(_("Remove Last Workspace"));
+        g_signal_connect(rm, "activate", G_CALLBACK(on_ctx_remove_last_ws), v);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), rm);
+    }
+
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    GtkWidget *bg = gtk_menu_item_new_with_label(_("Desktop Background Settings…"));
+    g_signal_connect(bg, "activate", G_CALLBACK(on_ctx_desktop_settings), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), bg);
+
+    gtk_widget_show_all(menu);
+    wsview_menu_guard(v);
+    g_signal_connect(menu, "selection-done", G_CALLBACK(on_wsview_menu_done), v);
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)ev);
+}
+
 static gboolean on_strip_card_press(GtkWidget *card, GdkEventButton *ev, WsView *v) {
     WnckWorkspace *ws = g_object_get_data(G_OBJECT(card), "wnck-ws");
     if (!WNCK_IS_WORKSPACE(ws)) return FALSE;
@@ -1806,42 +1850,7 @@ static gboolean on_strip_card_press(GtkWidget *card, GdkEventButton *ev, WsView 
         return TRUE;
     }
     if (ev->type == GDK_BUTTON_PRESS && ev->button == 3) {
-        gint n = wnck_screen_get_workspace_count(v->screen);
-        GtkWidget *menu = gtk_menu_new();
-        gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
-        gtk_style_context_add_class(gtk_widget_get_style_context(menu), "ultimate-themed-menu");
-
-        GtkWidget *sw = gtk_menu_item_new_with_label(_("Switch to This Workspace"));
-        wsview_item_set_ws(sw, ws);
-        g_signal_connect(sw, "activate", G_CALLBACK(on_ctx_switch_ws), v);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), sw);
-
-        GtkWidget *rn = gtk_menu_item_new_with_label(_("Rename Workspace…"));
-        wsview_item_set_ws(rn, ws);
-        g_signal_connect(rn, "activate", G_CALLBACK(on_ctx_rename_ws), v);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), rn);
-
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-
-        GtkWidget *neww = gtk_menu_item_new_with_label(_("New Workspace"));
-        g_signal_connect(neww, "activate", G_CALLBACK(on_ctx_new_ws), v);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), neww);
-
-        if (n > 1) {
-            GtkWidget *rm = gtk_menu_item_new_with_label(_("Remove Last Workspace"));
-            g_signal_connect(rm, "activate", G_CALLBACK(on_ctx_remove_last_ws), v);
-            gtk_menu_shell_append(GTK_MENU_SHELL(menu), rm);
-        }
-
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-        GtkWidget *bg = gtk_menu_item_new_with_label(_("Desktop Background Settings…"));
-        g_signal_connect(bg, "activate", G_CALLBACK(on_ctx_desktop_settings), NULL);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), bg);
-
-        gtk_widget_show_all(menu);
-        wsview_menu_guard(v);
-        g_signal_connect(menu, "selection-done", G_CALLBACK(on_wsview_menu_done), v);
-        gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)ev);
+        wsview_workspace_menu(v, ws, ev);
         return TRUE;
     }
     return FALSE;
@@ -2124,8 +2133,14 @@ static void wsview_rebuild_strip(WsView *v) {
     }
 }
 
+static gboolean wsview_wants_gnome(UltimateShell *shell) {
+    if (!shell) return FALSE;
+    return (shell->mode == LAYOUT_MACOS && shell->gnome_style ? shell->gnome_ws_view_style : shell->ws_view_style) == 1;
+}
+
 static void wsview_rebuild(WsView *v) {
     if (!v->overlay) return;
+    if (v->gnome) { gnome_overview_refresh(v->gnome); return; }
     if (v->screen) wnck_screen_force_update(v->screen);
     wsview_rebuild_grid(v);
     wsview_rebuild_strip(v);
@@ -2155,6 +2170,11 @@ static gboolean wsview_live_tick(gpointer data) {
     v->live_id = 0;
     if (!v->shell || !v->shell->ws_view_live ||
         !v->overlay || !gtk_widget_get_visible(v->overlay)) return G_SOURCE_REMOVE;
+    if (v->gnome) {
+        gnome_overview_live(v->gnome);
+        v->live_id = g_timeout_add(1000, wsview_live_tick, v);
+        return G_SOURCE_REMOVE;
+    }
 
     GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
     for (GList *l = kids; l; l = l->next) {
@@ -2359,6 +2379,7 @@ static WnckWindow *wsview_focused_window(WsView *v) {
    on, which leaves the flow box's arrow navigation and the popup's Escape alone. */
 static gboolean on_wsview_key_press(GtkWidget *win, GdkEventKey *ev, WsView *v) {
     (void)win;
+    if (v->gnome) return gnome_overview_key(v->gnome, ev);
     gboolean ctrl = (ev->state & GDK_CONTROL_MASK) != 0;
     gboolean in_strip = wsview_focus_in_strip(v);
 
@@ -2523,9 +2544,77 @@ static void wsview_content_build(WsView *v) {
     gtk_container_add(GTK_CONTAINER(v->overlay), root);
 }
 
+/* The panel and the dock lie on top of it, so it can be as large as the screen. A window manager
+   that keeps windows out from under them is told those parts are only its margin. */
+static void wsview_gnome_extents(WsView *v, const GtkBorder *p) {
+    GdkWindow *gw = gtk_widget_get_window(v->overlay);
+    if (gw) gdk_window_set_shadow_width(gw, MAX(64, p->left + 16), MAX(64, p->right + 16),
+                                        MAX(64, p->top + 16), MAX(64, p->bottom + 16));
+}
+static void wsview_gnome_open(WsView *v) {
+    if (!v->overlay) {
+        v->overlay = shell_create_popup_window(v->btn, 640, 480, FALSE);
+        gtk_widget_set_app_paintable(v->overlay, TRUE);
+        g_object_set_data(G_OBJECT(v->overlay), "is-fullscreen-start", GINT_TO_POINTER(1));
+        GtkStyleContext *c = gtk_widget_get_style_context(v->overlay);
+        const gchar *cls[] = { "fullscreen-launchpad", "gnome-app-grid", "fs-sheet", "fs-on-wall", "wsview-overlay" };
+        for (guint i = 0; i < G_N_ELEMENTS(cls); i++) gtk_style_context_add_class(c, cls[i]);
+        gtk_window_stick(GTK_WINDOW(v->overlay));
+        g_signal_connect(v->overlay, "key-press-event", G_CALLBACK(on_wsview_key_press), v);
+        v->gnome = gnome_overview_new(v->shell, v->screen, v->overlay);
+        gtk_container_add(GTK_CONTAINER(v->overlay), v->gnome);
+    }
+    if (shell_popup_is_open(v->overlay)) return;
+    GdkRectangle r;
+    wsview_compute_rect(v->shell, v->btn, TRUE, &r);
+    const GdkRectangle g = v->mon_geom;
+    const GtkBorder pad = { (gint16)MAX(0, r.x - g.x), (gint16)MAX(0, g.x + g.width - r.x - r.width),
+                            (gint16)MAX(0, r.y - g.y), (gint16)MAX(0, g.y + g.height - r.y - r.height) };
+    g_object_set_data(G_OBJECT(v->overlay), "fs-x", GINT_TO_POINTER(g.x));
+    g_object_set_data(G_OBJECT(v->overlay), "fs-y", GINT_TO_POINTER(g.y));
+    g_object_set_data(G_OBJECT(v->overlay), "fs-w", GINT_TO_POINTER(g.width));
+    g_object_set_data(G_OBJECT(v->overlay), "fs-h", GINT_TO_POINTER(g.height));
+    if (v->screen) wnck_screen_force_update(v->screen);
+    if (gtk_widget_get_visible(v->overlay)) {               /* still on its way out: turn round */
+        shell_popup_cancel_close(v->overlay);
+    } else {
+        gtk_widget_realize(v->overlay);
+        wsview_gnome_extents(v, &pad);
+        gnome_overview_opening(v->gnome, &g, &pad);
+    }
+    shell_reposition_popup_window(GTK_TOGGLE_BUTTON(v->btn), v->overlay);
+    gtk_widget_show_all(v->overlay);
+    gtk_window_present(GTK_WINDOW(v->overlay));
+    if (v->live_id) { g_source_remove(v->live_id); v->live_id = 0; }
+    if (v->shell && v->shell->ws_view_live && gdk_screen_is_composited(gdk_screen_get_default()))
+        v->live_id = g_timeout_add(1000, wsview_live_tick, v);
+}
+
+/* Its button is not told: that would "close" a view that is half gone. */
+static void wsview_overlay_destroy(WsView *v) {
+    GtkWidget *o = v->overlay;
+    v->overlay = v->gnome = NULL;
+    if (!o) return;
+    g_object_set_data(G_OBJECT(o), "toggle-btn", NULL);
+    g_object_set_data(G_OBJECT(o), "own-anim", NULL);
+    gtk_widget_destroy(o);
+}
+/* Another style was chosen: the view is made anew. */
+static void wsview_match_style(WsView *v) {
+    if (v->overlay && (v->gnome != NULL) != wsview_wants_gnome(v->shell)) {
+        if (v->live_id) { g_source_remove(v->live_id); v->live_id = 0; }
+        if (v->refresh_id) { g_source_remove(v->refresh_id); v->refresh_id = 0; }
+        wsview_overlay_destroy(v);
+        v->overlay_bg = v->overlay_content = v->title_lbl = v->sub_lbl = NULL;
+        v->grid_flow = v->strip_box = v->strip_scroll = v->strip_add = v->strip_active = NULL;
+    }
+}
+
 static void wsview_overlay_open(WsView *v) {
     if (!v->btn) return;
     wsview_flyout_hide_now(v);
+    wsview_match_style(v);
+    if (wsview_wants_gnome(v->shell)) { wsview_gnome_open(v); return; }
 
     if (!v->overlay) {
         v->overlay = shell_create_popup_window(v->btn, 640, 480, FALSE);
@@ -2556,7 +2645,7 @@ static void wsview_overlay_open(WsView *v) {
     }
 
     GdkRectangle r;
-    wsview_compute_rect(v->shell, v->btn, &r);
+    wsview_compute_rect(v->shell, v->btn, FALSE, &r);
     /* Beside a dock that floats, the windows would show. The view reaches under it, to the edge of
        the screen; what is in the view keeps clear of the dock. */
     GtkBorder clear = { 0, 0, 0, 0 };
@@ -2618,12 +2707,113 @@ static void on_view_btn_toggled(GtkToggleButton *btn, WsView *v) {
 }
 
 /* ------------------------------------------------------------------ */
+/* the GNOME style                                                     */
+/* ------------------------------------------------------------------ */
+gboolean workspace_view_gnome_open(void) {
+    return g_wsview && g_wsview->gnome && g_wsview->overlay && shell_popup_is_open(g_wsview->overlay);
+}
+void workspace_view_leave(void) { wsview_close_from_selection(); }
+void workspace_view_hold(guint ms) { if (g_wsview) wsview_hold(g_wsview, ms); }
+void workspace_view_window_menu(WnckWindow *w, GdkEventButton *ev) { if (g_wsview) wsview_window_menu(g_wsview, w, ev); }
+void workspace_view_workspace_menu(WnckWorkspace *ws, GdkEventButton *ev) {
+    if (g_wsview && WNCK_IS_WORKSPACE(ws)) wsview_workspace_menu(g_wsview, ws, ev);
+}
+cairo_surface_t *workspace_view_wallpaper(gint ws_num, gint w, gint h, gint scale) {
+    return g_wsview ? wsview_wall_surface(g_wsview, ws_num, w, h, scale) : NULL;
+}
+
+static guint g_make_way_id = 0;
+static gboolean wsview_make_way_done(gpointer d) {
+    (void)d;
+    WsView *v = g_wsview;
+    if (v && v->overlay && start_menu_gnome_sliding()) {     /* it began late: a busy computer */
+        g_make_way_id = g_timeout_add(30, wsview_make_way_done, NULL);
+        return G_SOURCE_REMOVE;
+    }
+    g_make_way_id = 0;
+    if (!v || !v->overlay) return G_SOURCE_REMOVE;
+    shell_popup_hide_now(v->overlay);
+    g_object_set_data(G_OBJECT(v->overlay), "context-menu-open", NULL);
+    wsview_set_button_active(v, FALSE);
+    return G_SOURCE_REMOVE;
+}
+/* App Grid comes in on top, over the same background. This goes when that is done. */
+void workspace_view_make_way(void) {
+    WsView *v = g_wsview;
+    if (g_make_way_id || !workspace_view_gnome_open()) return;
+    g_object_set_data(G_OBJECT(v->overlay), "context-menu-open", GINT_TO_POINTER(1));
+    g_make_way_id = g_timeout_add(MAX(1, shell_anim_ms(START_MENU_SLIDE_MS)) + 60, wsview_make_way_done, NULL);
+}
+void workspace_view_paint_leaving(cairo_t *cr, gdouble t, gboolean fade) {
+    if (workspace_view_gnome_open()) gnome_overview_paint_leaving(g_wsview->gnome, cr, t, fade);
+}
+void workspace_view_to_launcher(const gchar *search) {
+    WsView *v = g_wsview;
+    if (!v || !v->shell) return;
+    if (!g_make_way_id) {
+        workspace_view_make_way();
+        if (v->shell->mode == LAYOUT_MACOS) start_menu_open_from_dock(v->shell, dock_window_launchpad_btn());
+        else start_menu_toggle_from_key(v->shell);          /* from the Start button */
+    }
+    if (search) start_menu_set_search(search);
+}
+/* The GNOME layout with the GNOME overview */
+gboolean workspace_view_is_gnome_layout(UltimateShell *shell) {
+    return g_wsview && shell && shell->mode == LAYOUT_MACOS && shell->gnome_style && wsview_wants_gnome(shell);
+}
+/* The click or key that got here took the focus away first, and that is what closed it. */
+static gboolean wsview_just_closed(GtkWidget *popup) {
+    const gint64 *last = popup ? g_object_get_data(G_OBJECT(popup), "last-focus-hide-us") : NULL;
+    return last && gtk_widget_get_visible(popup) && g_get_monotonic_time() - *last < 250000;
+}
+/* A click on the workspace indicator, GNOME's Activities button */
+gboolean workspace_view_activities(UltimateShell *shell) {
+    WsView *v = g_wsview;
+    if (!workspace_view_is_gnome_layout(shell)) return FALSE;
+    if (start_menu_launcher_open(shell)) start_menu_open_from_dock(shell, dock_window_launchpad_btn());    /* closes it */
+    else if (workspace_view_gnome_open()) workspace_view_leave();
+    else if (!wsview_just_closed(v->overlay) && !wsview_just_closed(start_menu_popup())) {
+        wsview_overlay_open(v);
+        wsview_set_button_active(v, TRUE);
+    }
+    return TRUE;
+}
+gboolean workspace_view_super(UltimateShell *shell) {
+    WsView *v = g_wsview;
+    if (!workspace_view_is_gnome_layout(shell)) return FALSE;
+    const gboolean up = workspace_view_gnome_open() || wsview_just_closed(v->overlay);
+    if (up) {
+        if (workspace_view_gnome_open()) workspace_view_to_launcher(NULL);
+        else { shell_popup_hide_now(v->overlay); start_menu_open_from_dock(shell, dock_window_launchpad_btn()); }
+    } else {
+        wsview_overlay_open(v);
+        wsview_set_button_active(v, TRUE);
+    }
+    return TRUE;
+}
+
+/* The front window, a moment after it got the focus: its picture for later */
+static gboolean wsview_remember(gpointer d) {
+    WsView *v = d;
+    v->remember_id = 0;
+    if (!(v->overlay && gtk_widget_get_visible(v->overlay)) && v->screen)
+        gnome_overview_remember(wnck_screen_get_active_window(v->screen));
+    return G_SOURCE_REMOVE;
+}
+static void on_wsview_active_window(WnckScreen *s, WnckWindow *prev, WsView *v) {
+    (void)s; (void)prev;
+    if (!wsview_wants_gnome(v->shell)) return;
+    if (v->remember_id) g_source_remove(v->remember_id);
+    v->remember_id = g_timeout_add(500, wsview_remember, v);
+}
+
+/* ------------------------------------------------------------------ */
 /* screen events                                                       */
 /* ------------------------------------------------------------------ */
 static void on_wsview_screen_2(WnckScreen *s, gpointer arg, WsView *v) {
     (void)arg;
     /* Pre-caching a picture costs an X round-trip; only worth it with the overview up. */
-    if (s && v->overlay && gtk_widget_get_visible(v->overlay)) {
+    if (s && !v->gnome && v->overlay && gtk_widget_get_visible(v->overlay)) {
         WnckWindow *aw = wnck_screen_get_active_window(s);
         if (WNCK_IS_WINDOW(aw) && !wnck_window_is_minimized(aw)) {
             GdkPixbuf *shot = wsview_capture(aw, 230, 128);
@@ -2659,7 +2849,7 @@ static void on_wsview_screen_1(WnckScreen *s, WsView *v) {
 
 gboolean workspace_view_open_rect(GdkRectangle *out) {
     GtkWidget *o = g_wsview ? g_wsview->overlay : NULL;
-    if (!o || !gtk_widget_get_mapped(o)) return FALSE;
+    if (!o || g_wsview->gnome || !gtk_widget_get_mapped(o)) return FALSE;
     gdk_window_get_origin(gtk_widget_get_window(o), &out->x, &out->y);
     out->width = gtk_widget_get_allocated_width(o);
     out->height = gtk_widget_get_allocated_height(o);
@@ -2670,7 +2860,7 @@ void workspace_view_toggle_from_key(UltimateShell *shell) {
     WsView *v = g_wsview;
     if (!v || !shell || v->shell != shell || !v->btn) return;
     if (!shell->ws_view_enabled) return;
-    gboolean open = (v->overlay && gtk_widget_get_visible(v->overlay));
+    gboolean open = v->overlay && shell_popup_is_open(v->overlay);
     if (open) {
         wsview_overlay_close(v);
         wsview_set_button_active(v, FALSE);
@@ -2720,6 +2910,7 @@ GtkWidget *workspace_view_button_new(UltimateShell *shell) {
         g_signal_connect(v->screen, "window-opened",          G_CALLBACK(on_wsview_screen_2), v);
         g_signal_connect(v->screen, "window-closed",          G_CALLBACK(on_wsview_screen_2), v);
         g_signal_connect(v->screen, "active-window-changed",  G_CALLBACK(on_wsview_screen_2), v);
+        g_signal_connect(v->screen, "active-window-changed",  G_CALLBACK(on_wsview_active_window), v);
         g_signal_connect(v->screen, "active-workspace-changed", G_CALLBACK(on_wsview_screen_2), v);
         g_signal_connect(v->screen, "active-workspace-changed", G_CALLBACK(on_wsview_ws_changed), NULL);
         g_signal_connect(v->screen, "workspace-created",      G_CALLBACK(on_wsview_screen_2), v);
@@ -2742,6 +2933,7 @@ void workspace_view_apply_settings(UltimateShell *shell) {
         GtkWidget *parent = gtk_widget_get_parent(v->btn);
         if (parent) gtk_widget_queue_resize(parent);
     }
+    wsview_match_style(v);
     if (!shell->ws_view_enabled) {
         wsview_flyout_hide_now(v);
         wsview_overlay_close(v);
@@ -2758,12 +2950,14 @@ void workspace_view_shutdown(void) {
     WsView *v = g_wsview;
     if (!v) return;
     if (g_rename_id) { g_source_remove(g_rename_id); g_rename_id = 0; }
-    if (v->hover_id) g_source_remove(v->hover_id);
-    if (v->leave_id) g_source_remove(v->leave_id);
-    if (v->refresh_id) g_source_remove(v->refresh_id);
-    if (v->live_id) g_source_remove(v->live_id);
+    if (v->hover_id) { g_source_remove(v->hover_id); v->hover_id = 0; }
+    if (v->leave_id) { g_source_remove(v->leave_id); v->leave_id = 0; }
+    if (v->refresh_id) { g_source_remove(v->refresh_id); v->refresh_id = 0; }
+    if (v->live_id) { g_source_remove(v->live_id); v->live_id = 0; }
+    if (v->remember_id) { g_source_remove(v->remember_id); v->remember_id = 0; }
+    if (g_make_way_id) { g_source_remove(g_make_way_id); g_make_way_id = 0; }
     if (v->flyout) gtk_widget_destroy(v->flyout);
-    if (v->overlay) gtk_widget_destroy(v->overlay);
+    wsview_overlay_destroy(v);
     if (v->screen) g_signal_handlers_disconnect_by_data(v->screen, v);
     if (g_drag_win) { g_object_unref(g_drag_win); g_drag_win = NULL; }
     if (g_wsview_desk_ch)

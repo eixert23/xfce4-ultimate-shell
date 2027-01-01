@@ -56,6 +56,7 @@ sources = [
   'src/systray.c',
   'src/workspace-indicator.c',
   'src/workspace-view.c',
+  'src/gnome-overview.c',
   'src/popup-blur.c',
   'src/live-blur.c',
   'src/ink.c',

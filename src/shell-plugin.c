@@ -672,6 +672,9 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ws_view_delay_ms", shell->ws_view_delay_ms);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_view_live", shell->ws_view_live);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/ws_view_super_tab", shell->ws_view_super_tab);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/gnome_ws_view_super_tab", shell->gnome_ws_view_super_tab);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/ws_view_style", shell->ws_view_style);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/gnome_ws_view_style", shell->gnome_ws_view_style);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/win_layout", shell->win_layout);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/titlebar_btn_side", shell->titlebar_btn_side);
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/winck_btn_pad", shell->winck_btn_pad);
@@ -933,6 +936,12 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
     shell->ws_view_live      = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_view_live", TRUE) : TRUE;
     shell->ws_view_super_tab = shell->channel
         ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/ws_view_super_tab", FALSE) : FALSE;
+    shell->gnome_ws_view_super_tab = shell->channel
+        ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/gnome_ws_view_super_tab", FALSE) : FALSE;
+    shell->ws_view_style = shell->channel
+        ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/ws_view_style", 0), 0, 1) : 0;
+    shell->gnome_ws_view_style = shell->channel
+        ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/gnome_ws_view_style", 1), 0, 1) : 1;
     /* first run: pick the layout that matches the old "Taskbar Alignment" choice */
     shell->win_layout = shell->channel
         ? xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/win_layout",
@@ -1527,7 +1536,11 @@ static void popup_slide_offset(GtkWidget *win, GtkWidget *anchor, gint *dx, gint
 /* Popup entrance: Fade = fade in; Slide = fade in while sliding out of the bar */
 static void on_popup_map_animate(GtkWidget *win, GtkWidget *anchor) {
     gint ms = shell_anim_ms(200);
-    if (ms <= 0 || !shell_compositing_active()) { gtk_widget_set_opacity(win, 1.0); return; }
+    if (ms <= 0 || !shell_compositing_active() || g_object_get_data(G_OBJECT(win), "own-anim") ||
+        g_object_get_data(G_OBJECT(win), "appear-at-once")) {
+        gtk_widget_set_opacity(win, 1.0);
+        return;
+    }
     PopupAnim *a = g_new0(PopupAnim, 1);
     a->win = win;
     popup_slide_offset(win, anchor, &a->dx, &a->dy);
@@ -1540,11 +1553,29 @@ static void on_popup_map_animate(GtkWidget *win, GtkWidget *anchor) {
 
 /* Close a shell popup: Fade = fade out; Slide = fade out while sliding back into the bar.
    Instant when animations are off or without compositing. */
+typedef gboolean (*PopupOwnAnim)(GtkWidget *win, gboolean closing);
+typedef void (*PopupHook)(GtkWidget *win, gboolean closing);      /* "closing-hook": it moves along with the fade */
+void shell_popup_hide_now(GtkWidget *win) {
+    if (!GTK_IS_WIDGET(win)) return;
+    g_object_set_data(G_OBJECT(win), "own-closing", NULL);
+    g_object_set_data(G_OBJECT(win), "popup-anim", NULL);
+    gtk_widget_hide(win);
+    gtk_widget_set_opacity(win, 1.0);
+}
 void shell_popup_hide(GtkWidget *win) {
     if (!GTK_IS_WIDGET(win) || !gtk_widget_get_visible(win)) return;
+    /* the GNOME overview closes in its own way, and then calls shell_popup_hide_now() */
+    PopupOwnAnim own = (PopupOwnAnim)g_object_get_data(G_OBJECT(win), "own-anim");
+    if (own) {
+        if (g_object_get_data(G_OBJECT(win), "own-closing")) return;
+        if (own(win, TRUE)) g_object_set_data(G_OBJECT(win), "own-closing", GINT_TO_POINTER(1));
+        else shell_popup_hide_now(win);
+        return;
+    }
     PopupAnim *cur = g_object_get_data(G_OBJECT(win), "popup-anim");
     if (cur && cur->closing) return;                      /* already on its way out */
-    gint ms = shell_anim_ms(160);
+    const gint own_ms = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(win), "close-ms"));
+    gint ms = shell_anim_ms(own_ms > 0 ? own_ms : 160);
     if (ms <= 0 || !shell_compositing_active() || !gtk_widget_get_mapped(win)) {
         g_object_set_data(G_OBJECT(win), "popup-anim", NULL);
         gtk_widget_hide(win);
@@ -1564,6 +1595,8 @@ void shell_popup_hide(GtkWidget *win) {
     a->dur_us = (gint64)ms * 1000;
     a->id = g_timeout_add(15, popup_anim_tick, a);
     g_object_set_data_full(G_OBJECT(win), "popup-anim", a, popup_anim_free);   /* replaces an opening one */
+    PopupHook hook = (PopupHook)g_object_get_data(G_OBJECT(win), "closing-hook");
+    if (hook) hook(win, TRUE);
 }
 
 /* Opening again while it is still closing: stop the close and show it fully */
@@ -1572,18 +1605,26 @@ void shell_popup_hide(GtkWidget *win) {
    open and flip it straight back on. Ask this instead. */
 gboolean shell_popup_is_open(GtkWidget *win) {
     if (!GTK_IS_WIDGET(win) || !gtk_widget_get_visible(win)) return FALSE;
+    if (g_object_get_data(G_OBJECT(win), "own-closing")) return FALSE;
     PopupAnim *cur = g_object_get_data(G_OBJECT(win), "popup-anim");
     return !(cur && cur->closing);
 }
 
 void shell_popup_cancel_close(GtkWidget *win) {
     if (!GTK_IS_WIDGET(win)) return;
+    if (g_object_get_data(G_OBJECT(win), "own-closing")) {
+        PopupOwnAnim own = (PopupOwnAnim)g_object_get_data(G_OBJECT(win), "own-anim");
+        g_object_set_data(G_OBJECT(win), "own-closing", NULL);
+        if (own) own(win, FALSE);
+    }
     PopupAnim *cur = g_object_get_data(G_OBJECT(win), "popup-anim");
     if (cur && cur->closing) {
         g_object_set_data(G_OBJECT(win), "popup-anim", NULL);
         gtk_widget_set_opacity(win, 1.0);
         const gchar *cc = g_object_get_data(G_OBJECT(win), "close-class");
         if (cc) gtk_style_context_remove_class(gtk_widget_get_style_context(win), cc);
+        PopupHook hook = (PopupHook)g_object_get_data(G_OBJECT(win), "closing-hook");
+        if (hook) hook(win, FALSE);
     }
 }
 
@@ -3187,6 +3228,7 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     start_menu_update_button_appearance(shell);
     taskbar_update_icon_sizes(shell);
     workspace_view_apply_settings(shell);
+    super_key_layout_changed(shell);
 
     /* Section model, Windows layouts only. With nothing stored yet we record
        what the code above just built - that becomes the preset for this
@@ -5600,7 +5642,7 @@ static void layout_builtin_write(UltimateShell *shell, ShellArrangement arr, con
 static gboolean layout_key_is_shared(const gchar *base) {
     static const gchar *const SHARED[] = {
         "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
-        "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab",
+        "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab", "gnome_ws_view_super_tab",
         "tb_orig_", "winck_saved_", "winbtn_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
         "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", "start_appgrid_cols_v7", "gtk4_", NULL
     };
@@ -8208,7 +8250,8 @@ static const gchar *const RESET_SOUND[]   = { "audio_", NULL };
 static const gchar *const RESET_SHOWDESK[] = { "show_desktop_width", NULL };
 static const gchar *const RESET_NOTIF[]   = { "show_notif_icon", "notif_", NULL };
 static const gchar *const RESET_WS[]      = { "ws_style", "ws_size", "ws_scroll", "ws_wrap", "ws_hide_single", NULL };
-static const gchar *const RESET_WSVIEW[]  = { "ws_view_hover", "ws_view_delay_ms", "ws_view_live", "ws_view_super_tab", NULL };
+static const gchar *const RESET_WSVIEW[]  = { "ws_view_hover", "ws_view_delay_ms", "ws_view_live", "ws_view_super_tab",
+                                              "ws_view_style", "gnome_ws_view_style", "gnome_ws_view_super_tab", NULL };
 
 /* Let the settings window get narrow: every page only scrolls up/down, so its widest widget used
    to set the window's minimum width. Long drop-down texts shrink with "…" (the open list still
@@ -8734,11 +8777,18 @@ static void fill_gmenu(GtkWidget *page, UltimateShell *shell) {
 static void after_wsview(gpointer p)        { workspace_view_apply_settings(p); save_settings_to_xfconf(p); }
 static void after_wsview_refill(gpointer p) { after_wsview(p); cards_refill(CP_WSVIEW, p); }
 static void fill_wsview(GtkWidget *page, UltimateShell *shell) {
-    GtkWidget *c = sc_card(page, _("Opening it"));
+    const gchar *looks[] = { _("Windows"), _("GNOME"), NULL };
+    GtkWidget *c = sc_card(page, _("Look"));
+    sc_choice(c, _("Style"), NULL, looks, NULL,
+              shell->mode == LAYOUT_MACOS && shell->gnome_style ? &shell->gnome_ws_view_style : &shell->ws_view_style,
+              after_wsview, shell);
+    c = sc_card(page, _("Opening it"));
     sc_switch(c, _("On hover"), _("Workspace cards appear without a click"), &shell->ws_view_hover, after_wsview_refill, shell);
     if (shell->ws_view_hover)
         sc_slider(c, _("Hover delay"), NULL, 100, 1500, 50, "ms", &shell->ws_view_delay_ms, after_save, shell);
-    sc_switch(c, _("Super+Tab opens it"), _("The window switcher keeps Alt+Tab"), &shell->ws_view_super_tab, after_super_key, shell);
+    sc_switch(c, _("Super+Tab opens it"), _("The window switcher keeps Alt+Tab"),
+              shell->mode == LAYOUT_MACOS && shell->gnome_style ? &shell->gnome_ws_view_super_tab : &shell->ws_view_super_tab,
+              after_super_key, shell);
     c = sc_card(page, _("Pictures"));
     sc_switch(c, _("Live window pictures"), _("Needs compositing; minimized windows show their icon"),
               &shell->ws_view_live, after_save, shell);

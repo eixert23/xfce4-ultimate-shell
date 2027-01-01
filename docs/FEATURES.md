@@ -12,7 +12,8 @@
 - Put every item where you want it
 - Right-click an item to change its style
 - Window buttons: macOS, left or right style
-- Workspace indicator and Workspace View
+- Workspace indicator
+- Workspace View in two styles: Windows, or a GNOME overview
 
 ## Look
 

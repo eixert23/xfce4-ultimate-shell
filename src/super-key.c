@@ -221,9 +221,14 @@ static gboolean sk_fire_start_menu(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
+/* The GNOME layout has its own choice, off to begin with: Super opens the overview there. */
+static gboolean sk_tab_wanted(UltimateShell *shell) {
+    return shell->mode == LAYOUT_MACOS && shell->gnome_style ? shell->gnome_ws_view_super_tab : shell->ws_view_super_tab;
+}
+
 static gboolean sk_fire_workspace_view(gpointer data) {
     (void)data;
-    if (g_sk && g_sk->shell && g_sk->shell->ws_view_super_tab)
+    if (g_sk && g_sk->shell && sk_tab_wanted(g_sk->shell))
         workspace_view_toggle_from_key(g_sk->shell);
     return G_SOURCE_REMOVE;
 }
@@ -550,8 +555,17 @@ void super_key_apply_settings(UltimateShell *shell) {
     if (sk->running) sk_super_take(sk);
     else             sk_super_restore(sk);
 
-    if (shell->ws_view_super_tab) sk_wmtab_take(sk);
+    if (sk_tab_wanted(shell)) sk_wmtab_take(sk);
     else sk_wmtab_restore(sk);
+}
+
+void super_key_layout_changed(UltimateShell *shell) {
+    SuperKey *sk = g_sk;
+    if (!sk || !shell) return;
+    const gboolean have = sk->tab_grabbed || sk->tab_retry_id;
+    if (sk_tab_wanted(shell) == have) return;
+    if (have) sk_wmtab_restore(sk);
+    else      sk_wmtab_take(sk);
 }
 
 gboolean super_key_watching(void) {

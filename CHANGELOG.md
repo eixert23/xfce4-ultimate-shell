@@ -3,6 +3,8 @@
 ## 0.8.0 — 2026-12-31
 
 **New**
+- GNOME overview: your windows spread out, with the workspaces beside them. The Super key opens it in the GNOME layout; press again for App Grid. A click on the workspace indicator opens and closes it there, as in GNOME.
+- Choose the Workspace View style: Windows or GNOME
 - Show only the windows of the current workspace. Turn off *Show windows from all workspaces* in the Taskbar page.
 - GNOME apps follow light and dark mode
 - Theme colours in GNOME apps. Turn it on in General ▸ System look.
@@ -13,6 +15,7 @@
 - Runs in Termux on Android (experimental)
 
 **Better**
+- App Grid slides up, and the workspaces shrink into their small maps, which now show pictures of the windows
 - No space at the panel ends by default, so the last pixel of the screen works too
 
 **Fixed**
