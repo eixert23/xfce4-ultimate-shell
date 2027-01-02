@@ -207,7 +207,6 @@ void shell_apply_theme(UltimateShell *shell) {
             ".ultimate-popup-win list.search-results row.app-grid-tile { transition: none; }"
             ".ultimate-popup-win list.search-results row.app-grid-tile:selected { background-color: @theme_selected_bg_color; }"
             ".ultimate-popup-win list.search-results row.app-grid-tile:selected label { color: @theme_selected_fg_color; }"
-            "#ultimate-search-btn.search-box-btn { border-radius: 16px; padding: 5px 12px; }"
             ".ultimate-popup-win flowboxchild { padding: 0px; margin: 0px; border: none; }"
             "row.app-grid-tile:focus, .ultimate-popup-win list row:focus, .ultimate-popup-win flowboxchild:focus { outline: none; box-shadow: none; -gtk-outline-radius: 10px; }"
             "#ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn { border-radius: 5px; border: 1px solid transparent; transition: all 140ms ease; }"
@@ -4973,12 +4972,11 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             ".taskbar-item-btn:not(:hover):not(:checked), #ultimate-start-btn:not(:hover):not(:checked),"
             " #ultimate-clock-btn:not(:hover):not(:checked), .ultimate-module-btn:not(:hover)"
             " { background-color: transparent; border-color: transparent; }"
-            "#ultimate-search-btn.search-box-btn:not(:hover) { background-color: alpha(%s, 0.08); border-color: alpha(%s, 0.16); }"
             /* no theme border / line along the panel edge */
             /* xfce4-panel draws its edge line itself, in the window's border-color: make it invisible */
             ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel, #ultimate-root-box"
             " { border: none; border-color: transparent; box-shadow: none; outline: none; }",
-            FG, FG, ACC, FG, FG, FG, FG, FG);
+            FG, FG, ACC, FG, FG, FG);
     }
     {
         const gint pa    = (gint)shell_arrangement(shell);
@@ -5068,6 +5066,17 @@ void shell_apply_appearance_css(UltimateShell *shell) {
     if (!shell->ui_popup_shadow)
         g_string_append_printf(css, "%s { box-shadow: none; }", POPUPS);
     g_string_append_printf(css, "%s { background-color: @ult_hover; background-image: none; border-color: transparent; }", HOVER);
+    /* The search box: a field, not a button. A pill, unless you chose the corners yourself. */
+    {
+        const gchar *BOX = "#ultimate-root-box #ultimate-search-btn.search-box-btn";
+        g_string_append_printf(css,
+            "%s, %s:hover, %s:active, %s:checked { border: 1px solid alpha(@theme_fg_color, 0.28); border-radius: %dpx; padding: 4px 13px;"
+            "   background-clip: border-box; font-weight: normal; background-color: alpha(@theme_fg_color, 0.07); }"
+            "%s:hover { background-color: alpha(@theme_fg_color, 0.13); }"
+            "%s label { color: alpha(@theme_fg_color, 0.7); font-weight: normal; }"
+            "%s:hover label { color: @theme_fg_color; }",
+            BOX, BOX, BOX, BOX, shell->ui_btn_radius >= 0 ? shell->ui_btn_radius : 100, BOX, BOX, BOX);
+    }
 
     /* ---- global menu / shell menu hover (revert: delete this block and put
        "menu.ultimate-themed-menu menuitem:hover" back at the end of HOVER) ----
