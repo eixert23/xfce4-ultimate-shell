@@ -84,9 +84,9 @@ jobs:
       - name: Build the package
         run: |
           mkdir -p out && chmod 777 out
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -e OUT_DIR=/out \
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" \
             termux/termux-docker:aarch64 bash -euc '
-              sh /src/packaging/build-termux.sh
+              OUT_DIR=/out sh /src/packaging/build-termux.sh      # set here: the container starts with a clean environment
               dpkg-deb -f /out/*.deb Package Version Architecture Depends
               pkg install -y /out/*.deb
               # every library and function it needs is really there
