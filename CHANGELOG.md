@@ -1,36 +1,31 @@
 # Changelog
 
-## 0.8.0 — 2026-12-31
+## 0.8.0 — 2027-01-02
 
 **New**
-- GNOME overview: your windows spread out, with the workspaces beside them. The Super key opens it in the GNOME layout; press again for App Grid. A click on the workspace indicator opens and closes it there, as in GNOME.
-- Choose the Workspace View style: Windows or GNOME
-- Search finds files and folders too, by name. Turn it off with *Find files* in the Start Menu page.
-- Search button in the Windows taskbar, as an icon or a search box. Already using the shell? Tick *Search* in the Panel page.
-- Search bar in the macOS layout: the magnifier by the clock, or Super+Space if you turn it on
-- Show only the windows of the current workspace. Turn off *Show windows from all workspaces* in the Taskbar page.
-- GNOME apps follow light and dark mode
-- Theme colours in GNOME apps. Turn it on in General ▸ System look.
-- Choose the space at the ends of the panel and the Ubuntu dock
-- Choose how wide Show Desktop is
+- GNOME overview. Press Super to open it, and again for App Grid.
+- Search finds your files and folders too
+- Search button or search box in the Windows taskbar
+- Search bar in the macOS layout
+- The taskbar can show only the windows of this workspace
+- GNOME apps follow dark and light mode, and can use your theme colours
+- Choose the space at the panel ends, and the width of Show Desktop
 - Brazilian Portuguese
-- Packages for 64-bit ARM (experimental)
-- Runs in Termux on Android (experimental)
+- ARM64 and Termux (experimental)
 
 **Better**
-- Workspace View in the Windows style looks and moves like Windows 11: cards take the shape of their windows, windows fly to them, and the strip slides up
-- Search results are in groups, and you can see which one the arrow keys have picked
-- App Grid slides up, and the workspaces shrink into their small maps, which now show pictures of the windows
-- No space at the panel ends by default, so the last pixel of the screen works too
+- Workspace View looks and moves like Windows 11
+- App Grid slides up
+- No empty space at the panel ends
 
 **Fixed**
-- The dock stayed on top of Workspace View when set to hide *When covered*
-- Super+Tab opened Workspace View, but did not close it
-- Workspace View and App Grid closed when you right-clicked a dock or taskbar icon
-- Dragging a window to another workspace in Workspace View did nothing
-- `&amp;` in the title of the removable drives popup
+- The macOS dock stayed on top of Workspace View
+- Super+Tab did not close Workspace View
+- Right-clicking the dock or taskbar closed Workspace View and App Grid
+- Dragging a window to another workspace did nothing
 
 **Good to know**
+- Updating? Tick *Search* in the Panel page to see the search button.
 - GNOME apps stay light on XFCE 4.18? See [Help](docs/HELP.md#problems-and-fixes).
 
 ## 0.7.0 — 2026-12-28
