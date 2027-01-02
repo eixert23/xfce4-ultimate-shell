@@ -6,6 +6,7 @@ void shell_save_layout_and_theme(UltimateShell *shell);
 #include "systray.h"
 #include "workspace-view.h"
 #include "gnome-overview.h"
+#include "file-search.h"
 #include "taskbar.h"
 #include "dock-window.h"
 #include <gio/gio.h>
@@ -85,6 +86,8 @@ typedef struct {
 
     /* search extras (calculator, web) and Recommended */
     GtkWidget     *search_extras, *calc_row, *calc_lbl, *web_btn;
+    GtkWidget     *apps_head, *files_head, *files_list, *none_lbl;      /* and the groups of results */
+    guint          files_id;
     GtkWidget     *rec_widget;
     gboolean       rebuild_pending;
     guint          rebuild_id, fade_id;
@@ -724,13 +727,18 @@ static gchar *calc_try(const gchar *q) {
     return g_strdup(buf);
 }
 
-static void on_search_web_clicked(GtkButton *b, StartMenuUI *ui) {
-    const gchar *q = ui->search_entry ? gtk_entry_get_text(GTK_ENTRY(ui->search_entry)) : "";
+static gboolean match_app_item(GObject *item, StartMenuUI *ui);
+void start_menu_search_web(const gchar *q) {
     if (!q || !q[0]) return;
     gchar *esc = g_uri_escape_string(q, NULL, TRUE);
     gchar *uri = g_strdup_printf("https://duckduckgo.com/?q=%s", esc);
     g_app_info_launch_default_for_uri(uri, NULL, NULL);
     g_free(uri); g_free(esc);
+}
+static void on_search_web_clicked(GtkButton *b, StartMenuUI *ui) {
+    const gchar *q = ui->search_entry ? gtk_entry_get_text(GTK_ENTRY(ui->search_entry)) : "";
+    if (!q || !q[0]) return;
+    start_menu_search_web(q);
     start_menu_close(ui);
 }
 
@@ -741,37 +749,146 @@ static void on_calc_copy_clicked(GtkButton *b, StartMenuUI *ui) {
     start_menu_close(ui);
 }
 
+/* ---- the groups: a sum, apps, files, the web ---- */
+#define SEARCH_FILES_MAX 8
+
+/* What the apps are found in: the grid of App Grid and Launchpad, the list of the menus */
+static GtkWidget *search_apps_box(StartMenuUI *ui) {
+    return ui->list_box && !sm_style_fullscreen(ui->shell) ? ui->list_box : ui->flow_box;
+}
+static gboolean search_any_app(StartMenuUI *ui) {
+    GtkWidget *box = search_apps_box(ui);
+    if (!box) return FALSE;
+    gboolean any = FALSE;
+    GList *kids = gtk_container_get_children(GTK_CONTAINER(box));
+    for (GList *l = kids; l && !any; l = l->next)
+        any = g_object_get_data(G_OBJECT(l->data), "app-info") && match_app_item(G_OBJECT(l->data), ui);
+    g_list_free(kids);
+    return any;
+}
+static const gchar *search_text(StartMenuUI *ui) {
+    const gchar *q = ui->search_entry ? gtk_entry_get_text(GTK_ENTRY(ui->search_entry)) : "";
+    return q ? q : "";
+}
+static GtkWidget *search_first_file(StartMenuUI *ui) {
+    if (!ui->files_list || !gtk_widget_get_visible(ui->files_list)) return NULL;
+    return GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(ui->files_list), 0));
+}
+
+/* The arrows went on from the apps to the files: one thing is marked, not two. */
+static void on_files_focus(GtkContainer *list, GtkWidget *row, StartMenuUI *ui) {
+    (void)list;
+    if (row && GTK_IS_FLOW_BOX(ui->flow_box)) gtk_flow_box_unselect_all(GTK_FLOW_BOX(ui->flow_box));
+}
+
+/* The list of apps ends: on to the files, then to the web. */
+static gboolean on_apps_keynav(GtkWidget *list, GtkDirectionType dir, StartMenuUI *ui) {
+    (void)list;
+    if (dir != GTK_DIR_DOWN || !search_text(ui)[0]) return FALSE;
+    GtkWidget *f = search_first_file(ui);
+    gtk_widget_grab_focus(f ? f : ui->web_btn);
+    return TRUE;
+}
+/* Up from the first file: back to the apps, or to the search box. */
+static gboolean on_files_keynav(GtkWidget *list, GtkDirectionType dir, StartMenuUI *ui) {
+    (void)list;
+    if (dir == GTK_DIR_DOWN) { gtk_widget_grab_focus(ui->web_btn); return TRUE; }
+    if (dir != GTK_DIR_UP) return FALSE;
+    GtkWidget *apps = search_apps_box(ui);
+    if (gtk_widget_get_visible(apps) && gtk_widget_child_focus(apps, GTK_DIR_UP)) {
+        GtkWidget *now = gtk_container_get_focus_child(GTK_CONTAINER(apps));
+        if (GTK_IS_FLOW_BOX_CHILD(now)) gtk_flow_box_select_child(GTK_FLOW_BOX(apps), GTK_FLOW_BOX_CHILD(now));
+    } else if (ui->search_entry) gtk_widget_grab_focus(ui->search_entry);
+    return TRUE;
+}
+
+static void search_sync_groups(StartMenuUI *ui) {
+    if (!ui->search_extras) return;
+    const gboolean has_q = search_text(ui)[0] != '\0', apps = has_q && search_any_app(ui);
+    const gboolean files = has_q && gtk_list_box_get_row_at_index(GTK_LIST_BOX(ui->files_list), 0) != NULL;
+    const gboolean sum = g_object_get_data(G_OBJECT(ui->search_extras), "calc-value") != NULL;
+    gtk_widget_set_visible(ui->calc_row, has_q && sum);
+    gtk_widget_set_visible(ui->apps_head, apps);
+    gtk_widget_set_visible(search_apps_box(ui), !has_q || apps);
+    gtk_widget_set_visible(ui->files_head, files);
+    gtk_widget_set_visible(ui->files_list, files);
+    gtk_widget_set_visible(ui->none_lbl, has_q && !apps && !files && !sum && !ui->files_id);
+    gtk_widget_set_visible(ui->web_btn, has_q);
+    if (ui->fs_dots_da) gtk_widget_set_opacity(ui->fs_dots_da, has_q ? 0.0 : 1.0);      /* there are no pages now */
+}
+
+static gboolean search_files_now(gpointer d) {
+    StartMenuUI *ui = d;
+    ui->files_id = 0;
+    if (!ui->files_list) return G_SOURCE_REMOVE;
+    const gchar *q = search_text(ui);
+    GPtrArray *hits = ui->shell->search_files && q[0] ? file_search_find(q, SEARCH_FILES_MAX) : NULL;
+    /* the same ones: leave them, and the keyboard focus, alone */
+    guint same = 0;
+    GList *rows = gtk_container_get_children(GTK_CONTAINER(ui->files_list));
+    for (GList *l = rows; l && hits && same < hits->len; l = l->next, same++)
+        if (g_strcmp0(g_object_get_data(G_OBJECT(l->data), "path"), ((FileHit *)hits->pdata[same])->path) != 0) break;
+    if (!hits || same != hits->len || g_list_length(rows) != same) {
+        for (GList *l = rows; l; l = l->next) gtk_widget_destroy(l->data);
+        for (guint i = 0; hits && i < hits->len; i++) gtk_container_add(GTK_CONTAINER(ui->files_list), file_search_row(hits->pdata[i]));
+    }
+    g_list_free(rows);
+    if (hits) g_ptr_array_unref(hits);
+    /* the names are still being read: there may be more */
+    if (ui->shell->search_files && g_utf8_strlen(q, -1) >= 2 && file_search_reading()) ui->files_id = g_timeout_add(300, search_files_now, ui);
+    search_sync_groups(ui);
+    return G_SOURCE_REMOVE;
+}
+
+static void on_search_file_row(GtkListBox *box, GtkListBoxRow *row, StartMenuUI *ui) {
+    (void)box;
+    gchar *path = g_strdup(g_object_get_data(G_OBJECT(row), "path"));
+    start_menu_close(ui);
+    if (path) file_search_open(path, NULL);
+    g_free(path);
+}
+
 static void update_search_extras(StartMenuUI *ui) {
     if (!ui->search_extras) return;
-    const gchar *q = ui->search_entry ? gtk_entry_get_text(GTK_ENTRY(ui->search_entry)) : "";
+    const gchar *q = search_text(ui);
     gchar *res = calc_try(q);
     if (res) {
         gchar *mk = g_markup_printf_escaped(_("<b>= %s</b>   <small>Enter copies the result</small>"), res);
         gtk_label_set_markup(GTK_LABEL(ui->calc_lbl), mk);
         g_free(mk);
-        g_object_set_data_full(G_OBJECT(ui->search_extras), "calc-value", res, g_free);
-    } else {
-        g_object_set_data(G_OBJECT(ui->search_extras), "calc-value", NULL);
     }
-    gtk_widget_set_visible(ui->calc_row, res != NULL);
-    gboolean has_q = q && q[0];
-    if (has_q) {
+    g_object_set_data_full(G_OBJECT(ui->search_extras), "calc-value", res, res ? g_free : NULL);
+    if (q[0]) {
         gchar *t = g_strdup_printf(_("Search the web for “%s”"), q);
         gtk_button_set_label(GTK_BUTTON(ui->web_btn), t);
         g_free(t);
+        GtkWidget *lbl = gtk_bin_get_child(GTK_BIN(ui->web_btn));
+        if (GTK_IS_LABEL(lbl)) gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
+        if (ui->shell->search_files) file_search_begin();
     }
-    gtk_widget_set_visible(ui->web_btn, has_q);
-    gtk_widget_set_visible(ui->search_extras, has_q);
+    if (ui->files_id) { g_source_remove(ui->files_id); ui->files_id = 0; }
+    if (q[0]) ui->files_id = g_timeout_add(90, search_files_now, ui);      /* not for every letter of a fast word */
+    else search_files_now(ui);
+    search_sync_groups(ui);
+}
+static void on_search_popup_unmap(GtkWidget *w, StartMenuUI *ui) {
+    (void)w;
+    if (ui->files_id) { g_source_remove(ui->files_id); ui->files_id = 0; }
+    file_search_end();
 }
 
 static void on_search_activate(GtkEntry *e, StartMenuUI *ui) {
+    (void)e;
     if (ui->search_extras && g_object_get_data(G_OBJECT(ui->search_extras), "calc-value")) {
         on_calc_copy_clicked(NULL, ui);
         return;
     }
     GtkWidget *w = first_search_result(ui);
     GAppInfo *app = w ? g_object_get_data(G_OBJECT(w), "app-info") : NULL;
-    if (app) launch_app_and_close(ui, app);
+    if (app) { launch_app_and_close(ui, app); return; }
+    if (ui->files_id) { g_source_remove(ui->files_id); search_files_now(ui); }      /* Enter came before the files did */
+    GtkWidget *f = search_text(ui)[0] ? search_first_file(ui) : NULL;
+    if (f) on_search_file_row(NULL, GTK_LIST_BOX_ROW(f), ui);
 }
 
 /* Down / Tab from the search box moves into the results */
@@ -788,6 +905,7 @@ static gboolean on_search_key(GtkWidget *w, GdkEventKey *ev, StartMenuUI *ui) {
         return FALSE;
     }
     GtkWidget *r = first_search_result(ui);
+    if (!r) r = search_first_file(ui);
     if (!r) return FALSE;
     if (GTK_IS_FLOW_BOX_CHILD(r)) {
         GtkWidget *fb = gtk_widget_get_parent(r);
@@ -797,10 +915,25 @@ static gboolean on_search_key(GtkWidget *w, GdkEventKey *ev, StartMenuUI *ui) {
     return TRUE;
 }
 
-/* place the calculator / web row right under the search box, whatever the style */
+static GtkWidget *search_head(const gchar *text) {
+    GtkWidget *l = gtk_label_new(NULL);
+    gchar *mk = g_markup_printf_escaped("<b><small>%s</small></b>", text);
+    gtk_label_set_markup(GTK_LABEL(l), mk);
+    g_free(mk);
+    gtk_label_set_xalign(GTK_LABEL(l), 0.0);
+    g_object_set(l, "margin-start", 10, "margin-top", 10, "margin-bottom", 4, NULL);
+    gtk_style_context_add_class(gtk_widget_get_style_context(l), "dim-label");
+    return l;
+}
+
+/* The groups go around the apps, in whatever they are in, so they scroll with them. */
 static void attach_search_extras(StartMenuUI *ui) {
-    ui->search_extras = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-    gtk_style_context_add_class(gtk_widget_get_style_context(ui->search_extras), "start-search-extras");
+    GtkWidget *apps = search_apps_box(ui), *parent = apps ? gtk_widget_get_parent(apps) : NULL;
+    if (!parent) return;
+    const gboolean full = sm_style_fullscreen(ui->shell);
+    GtkWidget *box = ui->search_extras = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(box), "start-search-extras");
+
     ui->calc_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *ci = gtk_image_new_from_icon_name("accessories-calculator-symbolic", GTK_ICON_SIZE_MENU);
     ui->calc_lbl = gtk_label_new("");
@@ -811,33 +944,47 @@ static void attach_search_extras(StartMenuUI *ui) {
     gtk_box_pack_start(GTK_BOX(ui->calc_row), ci, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(ui->calc_row), ui->calc_lbl, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(ui->calc_row), cb, FALSE, FALSE, 0);
+
+    ui->apps_head = search_head(_("Apps"));
+    ui->files_head = search_head(_("Files"));
+    ui->files_list = gtk_list_box_new();
+    g_signal_connect(ui->files_list, "set-focus-child", G_CALLBACK(on_files_focus), ui);
+    g_signal_connect(ui->files_list, "keynav-failed", G_CALLBACK(on_files_keynav), ui);
+    if (GTK_IS_LIST_BOX(search_apps_box(ui))) g_signal_connect(search_apps_box(ui), "keynav-failed", G_CALLBACK(on_apps_keynav), ui);
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->files_list), GTK_SELECTION_NONE);
+    g_signal_connect(ui->files_list, "row-activated", G_CALLBACK(on_search_file_row), ui);
+    ui->none_lbl = gtk_label_new(_("No results"));
+    g_object_set(ui->none_lbl, "margin-top", 24, "margin-bottom", 16, NULL);
+    gtk_style_context_add_class(gtk_widget_get_style_context(ui->none_lbl), "dim-label");
+
     ui->web_btn = gtk_button_new_with_label(_("Search the web"));
     gtk_button_set_relief(GTK_BUTTON(ui->web_btn), GTK_RELIEF_NONE);
     gtk_widget_set_halign(ui->web_btn, GTK_ALIGN_START);
+    gtk_widget_set_margin_top(ui->web_btn, 8);
     g_signal_connect(ui->web_btn, "clicked", G_CALLBACK(on_search_web_clicked), ui);
-    GtkWidget *lbl = gtk_bin_get_child(GTK_BIN(ui->web_btn));
-    if (GTK_IS_LABEL(lbl)) gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
-    gtk_box_pack_start(GTK_BOX(ui->search_extras), ui->calc_row, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(ui->search_extras), ui->web_btn, FALSE, FALSE, 0);
 
-    /* nearest vertical box above the search entry */
-    GtkWidget *child = ui->search_entry, *parent = gtk_widget_get_parent(child);
-    while (parent && !(GTK_IS_BOX(parent) &&
-           gtk_orientable_get_orientation(GTK_ORIENTABLE(parent)) == GTK_ORIENTATION_VERTICAL)) {
-        child = parent;
-        parent = gtk_widget_get_parent(parent);
+    g_object_ref(apps);
+    gtk_container_remove(GTK_CONTAINER(parent), apps);
+    GtkWidget *parts[] = { ui->calc_row, ui->apps_head, apps, ui->files_head, ui->files_list, ui->none_lbl, ui->web_btn };
+    for (guint i = 0; i < G_N_ELEMENTS(parts); i++) {
+        if (full && parts[i] != apps) {                    /* in the middle, as wide as people read */
+            gtk_widget_set_halign(parts[i], parts[i] == ui->none_lbl || parts[i] == ui->web_btn ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
+        }
+        gtk_box_pack_start(GTK_BOX(box), parts[i], FALSE, FALSE, 0);
     }
-    if (!parent) { gtk_widget_destroy(ui->search_extras); ui->search_extras = NULL; return; }
-    GValue pos = G_VALUE_INIT;
-    g_value_init(&pos, G_TYPE_INT);
-    gtk_container_child_get_property(GTK_CONTAINER(parent), child, "position", &pos);
-    gtk_box_pack_start(GTK_BOX(parent), ui->search_extras, FALSE, FALSE, 0);
-    gtk_box_reorder_child(GTK_BOX(parent), ui->search_extras, g_value_get_int(&pos) + 1);
-    g_value_unset(&pos);
-    gtk_widget_set_no_show_all(ui->search_extras, TRUE);
-    gtk_widget_show_all(ui->calc_row);
-    gtk_widget_show(ui->web_btn);
-    gtk_widget_hide(ui->search_extras);
+    g_object_unref(apps);
+    if (full) {
+        gtk_widget_set_halign(box, GTK_ALIGN_CENTER);
+        gtk_widget_set_size_request(ui->files_list, 640, -1);
+    }
+    gtk_container_add(GTK_CONTAINER(parent), box);
+    gtk_widget_show_all(box);
+    gtk_widget_set_no_show_all(box, TRUE);
+    if (!g_object_get_data(G_OBJECT(ui->popup_win), "search-unmap")) {
+        g_signal_connect(ui->popup_win, "unmap", G_CALLBACK(on_search_popup_unmap), ui);
+        g_object_set_data(G_OBJECT(ui->popup_win), "search-unmap", GINT_TO_POINTER(1));
+    }
+    search_sync_groups(ui);
 }
 
 /* =========================================================================
@@ -1183,6 +1330,52 @@ static void launch_app_and_close(StartMenuUI *ui, GAppInfo *app) {
     if (app) usage_record_launch(app);
     start_menu_close(ui);
     if (app) shell_launch_app_info(app);
+}
+
+gchar *start_menu_calc(const gchar *text) { return calc_try(text); }
+void start_menu_launch(GAppInfo *app) {
+    usage_record_launch(app);
+    shell_launch_app_info(app);
+}
+
+typedef struct { GAppInfo *app; gint rank, used; } FoundApp;
+static gint found_app_cmp(gconstpointer a, gconstpointer b) {
+    const FoundApp *x = a, *y = b;
+    return x->rank != y->rank ? x->rank - y->rank : y->used - x->used;
+}
+GList *start_menu_find_apps(const gchar *text, gint max) {
+    gchar *q = g_strstrip(file_search_fold(text));
+    GArray *hits = g_array_new(FALSE, FALSE, sizeof(FoundApp));
+    for (GList *l = q[0] && g_start_ui ? get_sorted_apps_cached(g_start_ui) : NULL; l; l = l->next) {
+        GAppInfo *app = l->data;
+        if (!g_app_info_should_show(app)) continue;
+        const gchar *name = g_app_info_get_display_name(app), *more = g_app_info_get_description(app);
+        GString *all = g_string_new(name);
+        g_string_append_printf(all, " %s\n%s %s", g_app_info_get_name(app), more ? more : "", g_app_info_get_executable(app));
+        const gchar *const *kw = G_IS_DESKTOP_APP_INFO(app) ? g_desktop_app_info_get_keywords(G_DESKTOP_APP_INFO(app)) : NULL;
+        for (gint i = 0; kw && kw[i]; i++) g_string_append_printf(all, " %s", kw[i]);
+        gchar *key = file_search_fold(all->str);
+        const gchar *at = strstr(key, q), *rest = strchr(key, '\n');
+        if (at) {
+            const gboolean in_name = !rest || at < rest;
+            gchar *word = g_strconcat(" ", q, NULL);
+            const gchar *w = strstr(key, word);
+            FoundApp f = { app, at == key ? 0 : !in_name ? 3 : w && (!rest || w < rest) ? 1 : 2, 0 };
+            const gchar *id = g_app_info_get_id(app);
+            if (id) f.used = g_key_file_get_integer(usage_kf(), "count", id, NULL);
+            g_array_append_val(hits, f);
+            g_free(word);
+        }
+        g_free(key);
+        g_string_free(all, TRUE);
+    }
+    g_array_sort(hits, found_app_cmp);                  /* stable: equal ones stay in the order of the alphabet */
+    GList *out = NULL;
+    for (guint i = 0; i < hits->len && (gint)i < max; i++)
+        out = g_list_prepend(out, g_object_ref(g_array_index(hits, FoundApp, i).app));
+    g_array_free(hits, TRUE);
+    g_free(q);
+    return g_list_reverse(out);
 }
 
 static void on_fav_menu_item_activated(GtkMenuItem *item, GAppInfo *app) {
@@ -4643,6 +4836,8 @@ void start_menu_rebuild_style(UltimateShell *shell) {
     ui->fs_dots_da = NULL;
     ui->fs_cat_scroll = NULL;
     ui->search_extras = ui->calc_row = ui->calc_lbl = ui->web_btn = NULL;
+    ui->apps_head = ui->files_head = ui->files_list = ui->none_lbl = NULL;
+    if (ui->files_id) { g_source_remove(ui->files_id); ui->files_id = 0; }
     ui->rec_widget = NULL;
     ui->win10_tiles_grid = ui->win10_tiles_pane = ui->win10_list_stack = ui->win10_list_scroll = NULL;
     ui->gnome_overview = ui->gnome_overview_scroll = NULL;

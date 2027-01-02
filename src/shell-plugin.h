@@ -221,6 +221,8 @@ typedef struct {
     gint                   blur_prev_pop, blur_prev_card;   /* opacities from before it was ticked, 0 = none */
     gboolean               start_hover_effect;
     gboolean               start_generic_names;
+    gint                   search_btn_style;        /* 0 icon, 1 search box (taskbar) */
+    gboolean               search_files;            /* searches find files in the home folder too */
     gboolean               start_show_recommended;   /* Recent & Recommended section (off by default) */
     gboolean               start_recommend_files;
     gboolean               start_whisker_grid;       /* Whisker: show apps as icons */
@@ -371,6 +373,7 @@ typedef struct {
     gboolean   ws_wrap;
     gboolean   ws_hide_single;
     /* Workspace View (Windows 11 Task View style button + overview) */
+    GtkWidget *search_btn;
     GtkWidget *workspace_view_btn;
 
     /* ---- Panel section model (0.6) --------------------------------------

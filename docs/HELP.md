@@ -161,7 +161,11 @@ For effects like Magic Lamp or wobbly windows, use another program with the shel
 
 ## Privacy
 
-Nothing leaves your computer. *Search the web* opens DuckDuckGo in your browser, only when you click it.
+Nothing leaves your computer. *Search the web* opens DuckDuckGo in your browser, only when you choose it.
+
+The search looks at the names of the files in your home folder, not inside them, and skips hidden
+ones. It keeps the names in memory for a few minutes and never saves them. Turn it off with
+*Find files* in the Start Menu settings.
 
 ## Full credits
 

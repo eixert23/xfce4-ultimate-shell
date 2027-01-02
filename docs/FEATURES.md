@@ -46,7 +46,8 @@
 
 - Default, Windows 7, Windows 10, Windows 11, Whisker, Launchpad and App Grid
 - Opens with the Super key
-- Search, calculator and web search
+- Search finds apps, files and folders, does sums and searches the web
+- Search button or search box in the Windows taskbar, search bar in the macOS layout
 - Favourites, new apps and recent files
 
 ## Top bar (macOS and GNOME)

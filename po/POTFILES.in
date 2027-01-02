@@ -4,6 +4,7 @@ src/dock-window.c
 src/global-menu.c
 src/net-speed.c
 src/notifications.c
+src/search-window.c
 src/settings-cards.c
 src/system-look.c
 src/shell-plugin.c

@@ -20,6 +20,12 @@ void     start_menu_popup_quick_menu(GtkWidget *anchor, GdkEventButton *ev);
 
 void     start_menu_clear_usage_history(void);
 
+/* Parts of the search, for the search bar */
+gchar   *start_menu_calc(const gchar *text);                       /* NULL: not a sum */
+GList   *start_menu_find_apps(const gchar *text, gint max);        /* GAppInfo, best first; free both */
+void     start_menu_launch(GAppInfo *app);
+void     start_menu_search_web(const gchar *text);
+
 /* App Grid or Launchpad: is it the chosen menu, and is it open (not on its way out)? */
 gboolean start_menu_is_launcher(UltimateShell *shell);
 gboolean start_menu_launcher_open(UltimateShell *shell);

@@ -57,6 +57,8 @@ sources = [
   'src/workspace-indicator.c',
   'src/workspace-view.c',
   'src/gnome-overview.c',
+  'src/file-search.c',
+  'src/search-window.c',
   'src/popup-blur.c',
   'src/live-blur.c',
   'src/ink.c',

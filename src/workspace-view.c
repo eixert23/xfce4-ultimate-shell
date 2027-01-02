@@ -48,7 +48,6 @@ typedef struct {
     gboolean       toggling;      /* we are changing the button ourselves */
     GdkRectangle   mon_geom;      /* full monitor geometry for pixel-aligned wallpaper */
     GdkRectangle   view_rect;     /* area the overview covers, from wsview_compute_rect */
-    gint           card_w, card_h;/* window card size chosen for this layout */
     gulong         kb_focus_xid;  /* window whose card had the focus, kept across rebuilds */
     gulong         open_focus_xid;/* window that was active when the overview opened */
     gint           grid_last_idx; /* card the grid cursor was on, for coming back from the strip */
@@ -749,6 +748,7 @@ static cairo_surface_t *wsview_wall_surface(WsView *v, gint ws_num, gint w, gint
     return surf;
 }
 
+#define WSVIEW_MAX_ZOOM 1.5                          /* a small window is not blown up further than this */
 /* A real picture of a window. Minimized windows and windows on inactive
    workspaces have no surface on X11 → NULL (the card falls back to its icon). */
 static GdkPixbuf *wsview_capture(WnckWindow *w, gint max_w, gint max_h) {
@@ -772,8 +772,8 @@ static GdkPixbuf *wsview_capture(WnckWindow *w, gint max_w, gint max_h) {
         gint ww = attr.width - l - r, wh = attr.height - t - b;
         if (ww < 9 || wh < 9) { ww = attr.width; wh = attr.height; l = t = 0; }
         gdouble scale = MIN((gdouble)max_w / ww, (gdouble)max_h / wh);
-        if (scale > 1.0) scale = 1.0;
-        gint tw = MAX(1, (gint)(ww * scale)), th = MAX(1, (gint)(wh * scale));
+        scale = MIN(scale, WSVIEW_MAX_ZOOM);
+        gint tw = CLAMP((gint)lround(ww * scale), 1, MAX(1, max_w)), th = CLAMP((gint)lround(wh * scale), 1, MAX(1, max_h));
 
         cairo_surface_t *src = cairo_xlib_surface_create(dpy, xid, attr.visual, attr.width, attr.height);
         cairo_surface_t *small = cairo_surface_create_similar(src, CAIRO_CONTENT_COLOR, tw, th);
@@ -1881,28 +1881,45 @@ static gboolean wsview_win_on(WnckWindow *w, WnckWorkspace *ws) {
            wnck_window_is_on_workspace(w, ws);
 }
 
-static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
-    gint cw = v->card_w > 0 ? v->card_w : 250;
-    gint ch = v->card_h > 0 ? v->card_h : 180;
-    gint tw = MAX(80, cw - 16);          /* room for the card's padding */
-    gint th = MAX(60, ch - 46);          /* room for the header row */
+/* The cards, as in Windows 11: a title bar, and right under it the picture. */
+#define WSCARD_HEAD   34
+#define WSCARD_LINE   1                                    /* the border */
+#define WSCARD_GAP    16
+#define WSCARD_ROUND  8.0
+#define WSCARD_MIN_W  150                                  /* of the picture: room for a title */
 
+/* Only the lower corners: the title bar is above. */
+static void wsview_round_foot(cairo_t *cr, gdouble x, gdouble y, gdouble w, gdouble h, gdouble r) {
+    cairo_new_path(cr);
+    cairo_move_to(cr, x, y);
+    cairo_line_to(cr, x + w, y);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, G_PI / 2);
+    cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
+    cairo_close_path(cr);
+}
+static gboolean on_card_picture_draw(GtkWidget *w, cairo_t *cr, gpointer d) {
+    (void)d;
+    wsview_round_foot(cr, 0, 0, gtk_widget_get_allocated_width(w), gtk_widget_get_allocated_height(w), WSCARD_ROUND);
+    cairo_clip(cr);                                        /* for what is drawn after this */
+    return FALSE;
+}
+
+/* tw, th: the picture */
+static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w, gint tw, gint th) {
     GtkWidget *btn = gtk_button_new();
     gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
-    /* The flow box moves its cursor to the GtkFlowBoxChild, so a focusable button
-       inside it would make every card two stops: one press to reach the child (no
-       focus ring, since the ring is on the child) and another to reach the button.
-       A button that cannot be focused still emits "clicked". */
-    gtk_widget_set_can_focus(btn, FALSE);
+    gtk_widget_set_focus_on_click(btn, FALSE);
     gtk_style_context_add_class(gtk_widget_get_style_context(btn), "wsview-window-card");
-    gtk_widget_set_size_request(btn, cw, ch);
+    gtk_widget_set_size_request(btn, tw + 2 * WSCARD_LINE, th + WSCARD_HEAD + 2 * WSCARD_LINE);
     g_object_set_data_full(G_OBJECT(btn), "wnck-window", g_object_ref(w), g_object_unref);
 
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-    gtk_container_set_border_width(GTK_CONTAINER(box), 7);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 
     /* header: icon + title */
-    GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 7);
+    gtk_widget_set_size_request(hdr, -1, WSCARD_HEAD);
+    gtk_widget_set_margin_start(hdr, 9);
+    gtk_widget_set_margin_end(hdr, 9);
     GdkPixbuf *mini = wnck_window_get_mini_icon(w);
     if (mini) {
         GdkPixbuf *sc = gdk_pixbuf_scale_simple(mini, 18, 18, GDK_INTERP_BILINEAR);
@@ -1912,7 +1929,6 @@ static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
     GtkWidget *lbl = gtk_label_new(title ? title : _("Window"));
     gtk_label_set_xalign(GTK_LABEL(lbl), 0.0);
     gtk_label_set_ellipsize(GTK_LABEL(lbl), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(lbl), 28);
     gtk_box_pack_start(GTK_BOX(hdr), lbl, TRUE, TRUE, 0);
     g_object_set_data(G_OBJECT(btn), "title-label", lbl);
 
@@ -1922,7 +1938,11 @@ static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
         g_object_set_data_full(G_OBJECT(w), "wsview-last-shot", g_object_ref(shot), g_object_unref);
     } else {
         GdkPixbuf *cached = g_object_get_data(G_OBJECT(w), "wsview-last-shot");
-        if (GDK_IS_PIXBUF(cached)) shot = g_object_ref(cached);
+        if (GDK_IS_PIXBUF(cached)) {
+            const gint pw = gdk_pixbuf_get_width(cached), ph = gdk_pixbuf_get_height(cached);
+            const gdouble k = MIN((gdouble)tw / pw, (gdouble)th / ph);
+            shot = gdk_pixbuf_scale_simple(cached, CLAMP((gint)lround(pw * k), 1, tw), CLAMP((gint)lround(ph * k), 1, th), GDK_INTERP_BILINEAR);
+        }
     }
     GtkWidget *body;
     GtkWidget *img = NULL;
@@ -1950,6 +1970,7 @@ static GtkWidget *wsview_make_window_card(WsView *v, WnckWindow *w) {
     if (img) {
         g_object_set_data(G_OBJECT(btn), "thumb-image", img);
         g_signal_connect(img, "draw", G_CALLBACK(on_fly_thumb_draw), NULL);
+        g_signal_connect(img, "draw", G_CALLBACK(on_card_picture_draw), NULL);
         g_object_set_data(G_OBJECT(btn), "thumb-w", GINT_TO_POINTER(tw));
         g_object_set_data(G_OBJECT(btn), "thumb-h", GINT_TO_POINTER(th));
     }
@@ -1984,15 +2005,6 @@ static GList *wsview_grid_windows(WsView *v) {
     return out;
 }
 
-/* The card widget inside a flow box child, or the child itself if it is bare. */
-static GtkWidget *wsview_card_of(GtkWidget *child) {
-    if (GTK_IS_FLOW_BOX_CHILD(child)) {
-        GtkWidget *inner = gtk_bin_get_child(GTK_BIN(child));
-        if (GTK_IS_WIDGET(inner)) return inner;
-    }
-    return child;
-}
-
 /* TRUE when the grid already holds exactly these windows, in this order. */
 static gboolean wsview_grid_matches(WsView *v, GList *want) {
     GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
@@ -2000,7 +2012,7 @@ static gboolean wsview_grid_matches(WsView *v, GList *want) {
     gboolean same = TRUE;
     for (; same && (k || l); k = k ? k->next : NULL, l = l ? l->next : NULL) {
         if (!k || !l) { same = FALSE; break; }
-        GtkWidget *card = wsview_card_of(GTK_WIDGET(k->data));
+        GtkWidget *card = GTK_WIDGET(k->data);
         if (g_object_get_data(G_OBJECT(card), "wnck-window") != l->data) same = FALSE;
     }
     g_list_free(kids);
@@ -2011,7 +2023,7 @@ static gboolean wsview_grid_matches(WsView *v, GList *want) {
 static void wsview_grid_refresh_titles(WsView *v) {
     GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
     for (GList *k = kids; k; k = k->next) {
-        GtkWidget *card = wsview_card_of(GTK_WIDGET(k->data));
+        GtkWidget *card = GTK_WIDGET(k->data);
         GtkWidget *lbl = g_object_get_data(G_OBJECT(card), "title-label");
         WnckWindow *w = g_object_get_data(G_OBJECT(card), "wnck-window");
         if (!GTK_IS_LABEL(lbl) || !WNCK_IS_WINDOW(w)) continue;
@@ -2023,44 +2035,72 @@ static void wsview_grid_refresh_titles(WsView *v) {
     g_list_free(kids);
 }
 
-/* Columns and card size from the area the overview actually covers and how many
-   windows there are, so few windows give big cards and a large screen is used. */
-static void wsview_pick_card_size(WsView *v, gint n) {
-    gint rw = v->view_rect.width  > 0 ? v->view_rect.width  : 1280;
-    gint rh = v->view_rect.height > 0 ? v->view_rect.height : 720;
-    /* The grid scrolls vertically, and on a theme without overlay scrollbars the bar
-       takes real width. Without this allowance a row can come out a couple of pixels
-       too wide, the flow box quietly drops to one column fewer, and the extra row it
-       needs then does not fit the height either. */
-    gint avail_w = MAX(320, rw - 48 - 20);             /* content border + scrollbar */
-    gint avail_h = MAX(200, rh - 48 - 62 - 150);       /* title row + workspace strip */
-    if (n < 1) n = 1;
-
-    gint best_cols = 0, best_w = 0, best_h = 0;
-    for (gint cols = 1; cols <= MIN(n, 6); cols++) {
-        gint rows = (n + cols - 1) / cols;
-        gint cw = (avail_w - (cols - 1) * 12) / cols;
-        gint chh = (avail_h - (rows - 1) * 12) / rows;
-        if (cw < 170 || chh < 130) continue;
-        /* keep the card near 7:5 whichever dimension is the tighter one */
-        gint w = MIN(cw, (gint)(chh * 1.45));
-        gint h = MIN(chh, (gint)(cw / 1.45));
-        if (w * h > best_w * best_h) { best_w = w; best_h = h; best_cols = cols; }
+/* ---- where the cards go ---- */
+/* Width against height of what the card shows. */
+static gdouble wsview_aspect(WnckWindow *w) {
+    GdkRectangle whole, client, r;
+    gnome_overview_geometry(w, &whole.x, &whole.y, &whole.width, &whole.height);
+    wnck_window_get_client_window_geometry(w, &client.x, &client.y, &client.width, &client.height);
+    if (!gdk_rectangle_intersect(&whole, &client, &r) || r.width < 9 || r.height < 9) r = whole;
+    return CLAMP((gdouble)r.width / MAX(1, r.height), 0.1, 10.0);
+}
+static gint wsview_picture_w(gdouble aspect, gint th, gint avail_w) {
+    return CLAMP((gint)lround(aspect * th), WSCARD_MIN_W, avail_w - 2 * WSCARD_LINE);
+}
+/* One after the other, a new row when the next does not fit in limit. Returns the rows. */
+static gint wsview_fill_rows(const gdouble *aspect, gint n, gint th, gint avail_w, gint limit, gint *row_of) {
+    gint row = 0, x = 0;
+    for (gint i = 0; i < n; i++) {
+        const gint w = wsview_picture_w(aspect[i], th, avail_w) + 2 * WSCARD_LINE;
+        if (x > 0 && x + WSCARD_GAP + w > limit) { row++; x = 0; }
+        x += (x > 0 ? WSCARD_GAP : 0) + w;
+        if (row_of) row_of[i] = row;
     }
-    if (best_cols == 0) {                              /* more windows than fit: scroll */
-        best_cols = MIN(n, 6);
-        best_w = 200;
-        best_h = 150;
+    return row + 1;
+}
+
+/* As in Windows 11: every picture as high as the others and as wide as its window asks for, as
+   large as the screen allows, in centred rows. Few windows give big cards. */
+static void wsview_place_cards(WsView *v, GList *wins, gint n) {
+    const gint rw = v->view_rect.width  > 0 ? v->view_rect.width  : 1280;
+    const gint rh = v->view_rect.height > 0 ? v->view_rect.height : 720;
+    const gint avail_w = MAX(320, rw - 48 - 26);         /* content border, scrollbar, focus ring */
+    const gint avail_h = MAX(160, rh - 48 - 62 - 156);   /* and title row, workspace strip */
+    const gint extra = WSCARD_HEAD + 2 * WSCARD_LINE;
+    gdouble *aspect = g_new(gdouble, n);
+    gint *row_of = g_new0(gint, n), i = 0, th;
+    for (GList *l = wins; l; l = l->next) aspect[i++] = wsview_aspect(l->data);
+
+    for (th = MIN(380, avail_h - extra); th > 84; th -= 2) {
+        const gint r = wsview_fill_rows(aspect, n, th, avail_w, avail_w, NULL);
+        if (r * (th + extra) + (r - 1) * WSCARD_GAP <= avail_h) break;
     }
-    v->card_w = CLAMP(best_w, 170, 520);
-    v->card_h = CLAMP(best_h, 130, 380);
+    if (th <= 84) th = 110;                                            /* more windows than fit: scroll */
+    const gint rows = wsview_fill_rows(aspect, n, th, avail_w, avail_w, row_of);
+    /* not a full row and then a lonely card: the narrowest rows that still are as many */
+    gint lo = WSCARD_MIN_W, hi = avail_w;
+    while (rows > 1 && lo < hi) {
+        const gint mid = (lo + hi) / 2;
+        if (wsview_fill_rows(aspect, n, th, avail_w, mid, NULL) <= rows) hi = mid;
+        else lo = mid + 1;
+    }
+    if (rows > 1) wsview_fill_rows(aspect, n, th, avail_w, hi, row_of);
 
-    /* The clamp above must never push a row past the width we have, or the column
-       count we just chose is not the one the flow box will use. */
-    gint fits = (avail_w - (best_cols - 1) * 12) / MAX(1, best_cols);
-    if (v->card_w > fits) v->card_w = MAX(120, fits);
-
-    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(v->grid_flow), MAX(1, best_cols));
+    gint *width = g_new0(gint, n + 1), widest = 0;
+    for (i = 0; i < n; i++)
+        width[row_of[i]] += wsview_picture_w(aspect[i], th, avail_w) + 2 * WSCARD_LINE + (i > 0 && row_of[i] == row_of[i - 1] ? WSCARD_GAP : 0);
+    for (i = 0; i < n; i++) widest = MAX(widest, width[i]);
+    gint x = 0;
+    i = 0;
+    for (GList *l = wins; l; l = l->next, i++) {
+        const gint w = wsview_picture_w(aspect[i], th, avail_w);
+        if (i == 0 || row_of[i] != row_of[i - 1]) x = (widest - width[row_of[i]]) / 2;
+        gtk_fixed_put(GTK_FIXED(v->grid_flow), wsview_make_window_card(v, l->data, w, th), x, row_of[i] * (th + extra + WSCARD_GAP));
+        x += w + 2 * WSCARD_LINE + WSCARD_GAP;
+    }
+    g_free(width);
+    g_free(row_of);
+    g_free(aspect);
 }
 
 /* The window whose card holds the keyboard focus, so a rebuild can hand it back. */
@@ -2069,7 +2109,7 @@ static void wsview_remember_focus(WsView *v) {
     gint idx = 0;
     for (GList *k = kids; k; k = k->next, idx++) {
         if (!gtk_widget_has_focus(GTK_WIDGET(k->data))) continue;
-        WnckWindow *w = g_object_get_data(G_OBJECT(wsview_card_of(GTK_WIDGET(k->data))), "wnck-window");
+        WnckWindow *w = g_object_get_data(G_OBJECT(GTK_WIDGET(k->data)), "wnck-window");
         if (WNCK_IS_WINDOW(w)) v->kb_focus_xid = wnck_window_get_xid(w);
         v->grid_last_idx = idx;
         break;
@@ -2095,10 +2135,7 @@ static void wsview_rebuild_grid(WsView *v) {
 
     wsview_remember_focus(v);
     wsview_clear_box(v->grid_flow);
-    wsview_pick_card_size(v, n);
-
-    for (GList *l = wins; l; l = l->next)
-        gtk_flow_box_insert(GTK_FLOW_BOX(v->grid_flow), wsview_make_window_card(v, l->data), -1);
+    if (n > 0) wsview_place_cards(v, wins, n);
     g_list_free(wins);
 
     if (n == 0) {
@@ -2109,7 +2146,7 @@ static void wsview_rebuild_grid(WsView *v) {
         wsview_white(lb, 0.85);
         gtk_box_pack_start(GTK_BOX(empty), ic, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(empty), lb, FALSE, FALSE, 0);
-        gtk_flow_box_insert(GTK_FLOW_BOX(v->grid_flow), empty, -1);
+        gtk_fixed_put(GTK_FIXED(v->grid_flow), empty, 0, 0);
     }
 
     if (v->sub_lbl) {
@@ -2197,7 +2234,6 @@ static gboolean wsview_live_tick(gpointer data) {
     GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
     for (GList *l = kids; l; l = l->next) {
         GtkWidget *card = GTK_WIDGET(l->data);
-        if (GTK_IS_FLOW_BOX_CHILD(card)) card = gtk_bin_get_child(GTK_BIN(card));
         if (!GTK_IS_WIDGET(card)) continue;
         GtkWidget *img = g_object_get_data(G_OBJECT(card), "thumb-image");
         WnckWindow *w = g_object_get_data(G_OBJECT(card), "wnck-window");
@@ -2229,30 +2265,29 @@ static WnckWindow *wsview_window_by_xid(WsView *v, gulong xid) {
     return NULL;
 }
 
-/* The flow box child holding a widget - the other way round from wsview_card_of. */
+/* The window card holding a widget. */
 static GtkWidget *wsview_child_of(GtkWidget *w) {
-    while (GTK_IS_WIDGET(w) && !GTK_IS_FLOW_BOX_CHILD(w)) w = gtk_widget_get_parent(w);
-    return (w && GTK_IS_FLOW_BOX_CHILD(w)) ? w : NULL;
+    while (GTK_IS_WIDGET(w) && !g_object_get_data(G_OBJECT(w), "wnck-window")) w = gtk_widget_get_parent(w);
+    return GTK_IS_WIDGET(w) ? w : NULL;
 }
 
 static GList *wsview_grid_children(WsView *v) {
     return v->grid_flow ? gtk_container_get_children(GTK_CONTAINER(v->grid_flow)) : NULL;
 }
 
-/* Cards on the first row, read from the real allocations rather than from the
-   column count we asked for, which the flow box is free to undershoot. */
-static gint wsview_grid_cols(GList *kids) {
-    if (!kids) return 1;
-    GtkAllocation a0;
-    gtk_widget_get_allocation(GTK_WIDGET(kids->data), &a0);
-    gint cols = 0;
-    for (GList *k = kids; k; k = k->next) {
-        GtkAllocation a;
+/* The card in the row above or below that is nearest to straight up or down. -1: no such row. */
+static gint wsview_grid_beside(GList *kids, gint idx, gint dy) {
+    GtkAllocation from, a;
+    gtk_widget_get_allocation(GTK_WIDGET(g_list_nth_data(kids, idx)), &from);
+    const gint cx = from.x + from.width / 2;
+    gint row = 0, best = -1, off = 0, i = 0;
+    for (GList *k = kids; k; k = k->next, i++) {
         gtk_widget_get_allocation(GTK_WIDGET(k->data), &a);
-        if (a.y != a0.y) break;
-        cols++;
+        if ((a.y - from.y) * dy <= 0) continue;
+        const gint d = ABS(a.x + a.width / 2 - cx);
+        if (best < 0 || (a.y - row) * dy < 0 || (a.y == row && d < off)) { best = i; row = a.y; off = d; }
     }
-    return MAX(1, cols);
+    return best;
 }
 
 static gboolean wsview_focus_grid_index(WsView *v, gint idx) {
@@ -2267,8 +2302,7 @@ static gboolean wsview_focus_grid_index(WsView *v, gint idx) {
     return n > 0;
 }
 
-/* Move the grid cursor. GtkFlowBox's own arrows stop at the end of a row and then
-   hand the focus out of the grid entirely, which is why this does it by index.
+/* Move the grid cursor.
    Returns FALSE only when a downward step runs off the last row - the caller
    turns that into a move to the workspace strip. */
 static gboolean wsview_grid_move(WsView *v, gint dx, gint dy) {
@@ -2276,7 +2310,6 @@ static gboolean wsview_grid_move(WsView *v, gint dx, gint dy) {
     gint n = (gint)g_list_length(kids);
     if (n < 1) { g_list_free(kids); return TRUE; }
 
-    gint cols = wsview_grid_cols(kids);
     GtkWidget *cur = wsview_child_of(wsview_focus_widget(v));
     gint idx = cur ? g_list_index(kids, cur) : -1;
     if (idx < 0) idx = CLAMP(v->grid_last_idx, 0, n - 1);
@@ -2286,10 +2319,11 @@ static gboolean wsview_grid_move(WsView *v, gint dx, gint dy) {
     if (dx) {
         tgt = idx + dx;                         /* runs on into the next row, as a list */
     } else if (dy > 0) {
-        if (idx / cols >= (n - 1) / cols) ok = FALSE;   /* already on the last row */
-        else tgt = MIN(idx + cols, n - 1);      /* a short last row still catches it */
+        tgt = wsview_grid_beside(kids, idx, 1);
+        if (tgt < 0) ok = FALSE;                /* already on the last row */
     } else if (dy < 0) {
-        tgt = idx - cols;
+        tgt = wsview_grid_beside(kids, idx, -1);
+        if (tgt < 0) tgt = idx;
     }
 
     if (ok) {
@@ -2307,7 +2341,7 @@ static gboolean wsview_focus_window_card(WsView *v, WnckWindow *target) {
     GList *kids = wsview_grid_children(v);
     gint idx = 0, first = -1, want = -1;
     for (GList *k = kids; k; k = k->next, idx++) {
-        WnckWindow *w = g_object_get_data(G_OBJECT(wsview_card_of(GTK_WIDGET(k->data))), "wnck-window");
+        WnckWindow *w = g_object_get_data(G_OBJECT(GTK_WIDGET(k->data)), "wnck-window");
         if (!WNCK_IS_WINDOW(w)) continue;
         if (first < 0) first = idx;
         if (target && w == target) { want = idx; break; }
@@ -2388,13 +2422,13 @@ static void wsview_strip_activate(WsView *v) {
 static WnckWindow *wsview_focused_window(WsView *v) {
     GtkWidget *child = wsview_child_of(wsview_focus_widget(v));
     if (!child) return NULL;
-    WnckWindow *w = g_object_get_data(G_OBJECT(wsview_card_of(child)), "wnck-window");
+    WnckWindow *w = g_object_get_data(G_OBJECT(child), "wnck-window");
     return WNCK_IS_WINDOW(w) ? w : NULL;
 }
 
 /* Connected before the window's default handler, so the keys taken here never
    reach GtkWindow's own Tab and arrow focus bindings. Everything else is passed
-   on, which leaves the flow box's arrow navigation and the popup's Escape alone. */
+   on, which leaves the popup's Escape alone. */
 static gboolean on_wsview_key_press(GtkWidget *win, GdkEventKey *ev, WsView *v) {
     (void)win;
     if (v->gnome) return gnome_overview_key(v->gnome, ev);
@@ -2542,7 +2576,7 @@ static void fly_prepare(WsView *v) {
     GHashTable *cards = g_hash_table_new(NULL, NULL);
     GList *kids = gtk_container_get_children(GTK_CONTAINER(v->grid_flow));
     for (GList *l = kids; l; l = l->next) {
-        GtkWidget *card = wsview_card_of(l->data);
+        GtkWidget *card = l->data;
         gpointer w = g_object_get_data(G_OBJECT(card), "wnck-window"), img = g_object_get_data(G_OBJECT(card), "thumb-image");
         if (!w || !img) continue;
         g_object_set_data(G_OBJECT(img), "flying", NULL);
@@ -2625,7 +2659,7 @@ static void fly_paint(WsView *v, cairo_t *cr) {
             cairo_restore(cr);
         }
         cairo_save(cr);
-        cairo_rectangle(cr, x, y, w, h);
+        wsview_round_foot(cr, x, y, w, h, MAX(0.01, WSCARD_ROUND * e));
         cairo_clip(cr);
         gnome_overview_draw_picture(cr, f->w, fx, fy, fw, fh, scale, 1.0);
         cairo_restore(cr);
@@ -2731,13 +2765,8 @@ static void wsview_content_build(WsView *v) {
     gtk_box_pack_start(GTK_BOX(content), top, FALSE, FALSE, 0);
 
     /* window grid */
-    v->grid_flow = gtk_flow_box_new();
-    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(v->grid_flow), GTK_SELECTION_NONE);
-    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(v->grid_flow), TRUE);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(v->grid_flow), 12);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(v->grid_flow), 12);
-    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(v->grid_flow), 1);
-    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(v->grid_flow), 6);
+    v->grid_flow = gtk_fixed_new();
+    g_object_set(v->grid_flow, "margin", 3, NULL);                     /* for the ring around the focused card */
     gtk_widget_set_halign(v->grid_flow, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(v->grid_flow, GTK_ALIGN_CENTER);
 

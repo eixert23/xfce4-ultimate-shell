@@ -18,6 +18,8 @@
 #include "global-menu.h"
 #include "systray.h"
 #include "super-key.h"
+#include "file-search.h"
+#include "search-window.h"
 #include "win-fill.h"
 #include "workspace-indicator.h"
 #include "workspace-view.h"
@@ -194,12 +196,18 @@ void shell_apply_theme(UltimateShell *shell) {
             ".app-grid-tile.app-tile-hovered, .app-grid-tile:hover { background-color: alpha(@theme_selected_bg_color, 0.25); border-color: @theme_selected_bg_color; border-radius: 10px; }"
             "row.app-grid-tile, .ultimate-popup-win list row.app-grid-tile { background-color: transparent; border-radius: 10px; border: 1px solid transparent; margin: 2px 4px; padding: 2px 4px; transition: all 140ms ease; }"
             "row.app-grid-tile:hover, row.app-grid-tile.app-tile-hovered, .ultimate-popup-win list row.app-grid-tile:hover, .ultimate-popup-win list row.app-grid-tile.app-tile-hovered { background-color: alpha(@theme_selected_bg_color, 0.25); border-color: @theme_selected_bg_color; border-radius: 10px; }"
-            ".wsview-window-card { background-color: alpha(@theme_bg_color, 0.72); background-image: none; border: 1px solid alpha(@theme_fg_color, 0.18); border-radius: 10px; padding: 2px; }"
+            ".wsview-window-card { background-color: alpha(@theme_bg_color, 0.72); background-image: none; border: 1px solid alpha(@theme_fg_color, 0.18); border-radius: 9px; padding: 0; min-width: 0; min-height: 0; outline-style: none; }"
             ".wsview-window-card:hover { background-color: alpha(@theme_bg_color, 0.92); border-color: @theme_selected_bg_color; }"
             ".ultimate-popup-win flowboxchild:focus { outline-style: none; }"
-            ".ultimate-popup-win flowboxchild:focus .wsview-window-card { background-color: alpha(@theme_bg_color, 0.92); border-color: @theme_selected_bg_color;"
-            "  box-shadow: inset 0 0 0 2px @theme_selected_bg_color; }"
+            ".wsview-window-card:focus { background-color: alpha(@theme_bg_color, 0.92); border-color: @theme_selected_bg_color; box-shadow: 0 0 0 2px @theme_selected_bg_color; }"
             "entry.win11-search-pill { border-radius: 20px; padding: 6px 14px; }"
+            "entry.search-bar-entry { font-size: 15pt; min-height: 40px; padding: 2px 10px; border-color: transparent; box-shadow: none; }"
+            "list.search-results { background: transparent; }"
+            ".ultimate-popup-win list row.app-grid-tile:focus, .ultimate-popup-win flowboxchild:focus .app-grid-tile { background-color: alpha(@theme_selected_bg_color, 0.35); border-color: @theme_selected_bg_color; }"
+            ".ultimate-popup-win list.search-results row.app-grid-tile { transition: none; }"
+            ".ultimate-popup-win list.search-results row.app-grid-tile:selected { background-color: @theme_selected_bg_color; }"
+            ".ultimate-popup-win list.search-results row.app-grid-tile:selected label { color: @theme_selected_fg_color; }"
+            "#ultimate-search-btn.search-box-btn { border-radius: 16px; padding: 5px 12px; }"
             ".ultimate-popup-win flowboxchild { padding: 0px; margin: 0px; border: none; }"
             "row.app-grid-tile:focus, .ultimate-popup-win list row:focus, .ultimate-popup-win flowboxchild:focus { outline: none; box-shadow: none; -gtk-outline-radius: 10px; }"
             "#ultimate-start-btn, #ultimate-clock-btn, .ultimate-module-btn { border-radius: 5px; border: 1px solid transparent; transition: all 140ms ease; }"
@@ -696,6 +704,8 @@ static void save_settings_to_xfconf(UltimateShell *shell) {
     xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/blur_prev_card", shell->blur_prev_card);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", shell->start_hover_effect);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", shell->start_generic_names);
+    xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/search_files", shell->search_files);
+    xfconf_channel_set_int(shell->channel, "/plugins/ultimateshell/search_btn_style", shell->search_btn_style);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_show_recommended", shell->start_show_recommended);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_recommend_files", shell->start_recommend_files);
     xfconf_channel_set_bool(shell->channel, "/plugins/ultimateshell/start_whisker_grid", shell->start_whisker_grid);
@@ -981,6 +991,8 @@ static void load_settings_from_xfconf(UltimateShell *shell) {
         popup_blur_set_enabled(shell->popup_blur);
     }
     shell->start_hover_effect = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_hover_effect", TRUE) : TRUE;
+    shell->search_files = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/search_files", TRUE) : TRUE;
+    shell->search_btn_style = shell->channel ? CLAMP(xfconf_channel_get_int(shell->channel, "/plugins/ultimateshell/search_btn_style", 0), 0, 1) : 0;
     shell->start_generic_names = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_generic_names", FALSE) : FALSE;
     shell->start_show_recommended = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_show_recommended", FALSE) : FALSE;
     shell->start_recommend_files = shell->channel ? xfconf_channel_get_bool(shell->channel, "/plugins/ultimateshell/start_recommend_files", TRUE) : TRUE;
@@ -1341,6 +1353,8 @@ void shell_popup_menu_at_button(GtkMenu *menu, GtkWidget *btn, const GdkEvent *e
 
 void shell_reposition_popup_window(GtkToggleButton *btn, GtkWidget *popup_win) {
     if (!popup_win) return;
+    void (*own)(GtkWidget *) = (void (*)(GtkWidget *))g_object_get_data(G_OBJECT(popup_win), "place-self");
+    if (own) { own(popup_win); return; }                     /* not next to its button */
     if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(popup_win), "is-fullscreen-start")) == 1) {
         gint fs_x = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(popup_win), "fs-x"));
         gint fs_y = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(popup_win), "fs-y"));
@@ -1516,6 +1530,7 @@ static void popup_slide_offset(GtkWidget *win, GtkWidget *anchor, gint *dx, gint
     *dx = *dy = 0;
     if (!g_anim_shell || g_anim_shell->anim_mode != 2) return;
     if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(win), "is-fullscreen-start")) == 1) return;
+    if (g_object_get_data(G_OBJECT(win), "place-self")) return;
     GtkWidget *dock_btn = g_object_get_data(G_OBJECT(win), "dock-anchor-btn");
     if (GTK_IS_WIDGET(dock_btn)) anchor = dock_btn;
     if (!GTK_IS_WIDGET(anchor) || !gtk_widget_get_window(anchor)) return;
@@ -2242,6 +2257,7 @@ static const ShellSlot shell_slots[] = {
     { "app-title",     N_("Application Title"),       SHELL_SLOT(app_title_widget),     SLOT_ALL },
     { "taskbar",       N_("Taskbar"),                 SHELL_SLOT(taskbar_box),          SLOT_WIN },
     { "ws-indicator",  N_("Workspace Indicator"),     SHELL_SLOT(ws_widget),            SLOT_ALL },
+    { "search",        N_("Search"),                  SHELL_SLOT(search_btn),           SLOT_WIN | SLOT_MAC },
     { "ws-view",       N_("Workspace View Button"),   SHELL_SLOT(workspace_view_btn),   SLOT_WIN },
     { "show-desktop",  N_("Show Desktop"),            SHELL_SLOT(show_desktop_btn),     SLOT_ALL },
     { "net-speed",     N_("Network Speed"),           SHELL_SLOT(net_speed_widget),     SLOT_ALL },
@@ -2665,6 +2681,7 @@ void shell_layout_capture(UltimateShell *shell) {
                 const gchar *host_mod = (slot == NULL) ? plugin_host_module_of(w) : NULL;
                 if (slot == NULL && host_mod == NULL) continue;    /* spacers and the like */
                 if (slot != NULL && (slot->modes & shell_mode_bit(shell)) == 0) continue;
+                if (slot != NULL && w == shell->search_btn) continue;     /* newer than any arrangement read back here */
                 gboolean expand = FALSE, fill = FALSE;
                 guint pad = 0;
                 GtkPackType pt = GTK_PACK_START;
@@ -3228,6 +3245,7 @@ void shell_apply_layout(UltimateShell *shell, ShellLayoutMode new_mode) {
     start_menu_update_button_appearance(shell);
     taskbar_update_icon_sizes(shell);
     workspace_view_apply_settings(shell);
+    search_button_apply_settings(shell);
     super_key_layout_changed(shell);
 
     /* Section model, Windows layouts only. With nothing stored yet we record
@@ -3289,6 +3307,10 @@ static gint shell_layout_combo_index(UltimateShell *shell) {
 static gboolean on_plugin_remote_event(XfcePanelPlugin *plugin, const gchar *name, const GValue *value, UltimateShell *shell) {
     if (g_strcmp0(name, "workspace-view") == 0) {
         workspace_view_toggle_from_key(shell);
+        return TRUE;
+    }
+    if (g_strcmp0(name, "search") == 0) {
+        search_window_toggle_from_key(shell);
         return TRUE;
     }
     if (g_strcmp0(name, "settings") == 0) {              /* from the launcher of the settings window */
@@ -4403,6 +4425,8 @@ static void start_cards_fill(UltimateShell *shell) {
 
     /* ---- one value shared by all the menus ---- */
     c = sc_card(page, _("In every menu"));
+    sc_switch(c, _("Find files"), _("Searches also find files and folders in your home folder, by name"),
+              &shell->search_files, after_start_opt, shell);
     sc_switch(c, _("Generic app names"), _("“Web Browser” instead of “Firefox”"),
               &shell->start_generic_names, after_start_opt, shell);
     sc_switch(c, _("Hover effect"), _("Icons grow a little under the pointer"),
@@ -4949,11 +4973,12 @@ void shell_apply_appearance_css(UltimateShell *shell) {
             ".taskbar-item-btn:not(:hover):not(:checked), #ultimate-start-btn:not(:hover):not(:checked),"
             " #ultimate-clock-btn:not(:hover):not(:checked), .ultimate-module-btn:not(:hover)"
             " { background-color: transparent; border-color: transparent; }"
+            "#ultimate-search-btn.search-box-btn:not(:hover) { background-color: alpha(%s, 0.08); border-color: alpha(%s, 0.16); }"
             /* no theme border / line along the panel edge */
             /* xfce4-panel draws its edge line itself, in the window's border-color: make it invisible */
             ".xfce4-panel, .xfce4-panel.background, XfcePanelWindow, window.xfce4-panel, #ultimate-root-box"
             " { border: none; border-color: transparent; box-shadow: none; outline: none; }",
-            FG, FG, ACC, FG, FG, FG);
+            FG, FG, ACC, FG, FG, FG, FG, FG);
     }
     {
         const gint pa    = (gint)shell_arrangement(shell);
@@ -5581,7 +5606,7 @@ static const LayoutValue LAYOUT_WIN[] = {
     { "tray_icon_size", "i:16" }, { "tray_icon_spacing", "i:8" }, { "tray_request_symbolic", "b:true" },
     { "win_panel_size", "i:48" }, { "win_panel_gap", "i:0" },
     { "tb_icon_size", "i:30" }, { "tb_icon_spacing", "i:0" }, { "tb_icon_padding", "i:8" },
-    { "layout_win_left",   "s:start:0:0;ws-view:0:2" },
+    { "layout_win_left",   "s:start:0:0;search:0:2;ws-view:0:2" },
     { "layout_win_center", "s:taskbar:0:0" },
     { "layout_win_right",  "s:systray:0:4;clock:0:2;show-desktop:0:0" },
     { NULL, NULL }
@@ -5594,7 +5619,7 @@ static const LayoutValue LAYOUT_MAC[] = {
     { "mac_panel_size", "i:30" },
     { "layout_mac_left",   "s:start:0:0;global-menu:0:4" },
     { "layout_mac_center", "s:" },
-    { "layout_mac_right",  "s:systray:0:4;clock:0:2" },
+    { "layout_mac_right",  "s:systray:0:4;search:0:2;clock:0:2" },
     { "dock_style", "i:0" }, { "dock_pos", "i:0" }, { "dock_full_width", "b:false" }, { "dock_edge_dist", "i:6" },
     { "dock_autohide", "i:1" },                                                  /* when covered */
     { "dock_sec_left", "s:" }, { "dock_sec_right", "s:" },
@@ -5642,7 +5667,7 @@ static void layout_builtin_write(UltimateShell *shell, ShellArrangement arr, con
 static gboolean layout_key_is_shared(const gchar *base) {
     static const gchar *const SHARED[] = {
         "prefs_", "active_shell_name", "layout_base_", "ui_language", "pinned_apps", "start_favorites", "win10_tile_",
-        "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "ws_view_super_tab", "gnome_ws_view_super_tab",
+        "win10_groups", "tray_", "audio_", "anim_", "bright_", "notif_", "super_", "search_files", "ws_view_super_tab", "gnome_ws_view_super_tab",
         "tb_orig_", "winck_saved_", "winbtn_", "saved_layouts", "start_gnome_defaults_set", "start_win10_defaults_set",
         "shell_theme_", "desktop_label", "dock_sizes_v7", "start_classic_h_v7", "start_sheet_auto_v7", "start_appgrid_cols_v7", "gtk4_", NULL
     };
@@ -6530,6 +6555,7 @@ static const gchar *ssui_page_for_slot_m(UltimateShell *shell, const gchar *id) 
     if (g_strcmp0(id, "taskbar")       == 0) return "taskbar";
     if (g_strcmp0(id, "ws-indicator")  == 0) return "workspaces";
     if (g_strcmp0(id, "ws-view")       == 0) return "wsview";
+    if (g_strcmp0(id, "search")        == 0) return "search";
     if (g_strcmp0(id, "show-desktop")  == 0) return "showdesk";
     if (g_strcmp0(id, "winck")         == 0) return "winck";
     if (g_strcmp0(id, "global-menu")   == 0) return "globalmenu";
@@ -8247,6 +8273,7 @@ static const gchar *const RESET_TASKBAR[] = { "tb_icon_", "tb_middle_click_close
 static const gchar *const RESET_CLOCK[]   = { "clock_", "cal_", NULL };
 static const gchar *const RESET_TRAY[]    = { "tray_", NULL };
 static const gchar *const RESET_SOUND[]   = { "audio_", NULL };
+static const gchar *const RESET_SEARCH[]  = { "search_btn_style", "search_files", NULL };
 static const gchar *const RESET_SHOWDESK[] = { "show_desktop_width", NULL };
 static const gchar *const RESET_NOTIF[]   = { "show_notif_icon", "notif_", NULL };
 static const gchar *const RESET_WS[]      = { "ws_style", "ws_size", "ws_scroll", "ws_wrap", "ws_hide_single", NULL };
@@ -8303,7 +8330,7 @@ static gboolean settings_shrink_later(gpointer stack) {
  * make sense, the page is filled again. Sliders never do that: they would vanish under the hand.
  * ========================================================================= */
 typedef enum { CP_LOOK, CP_EFFECTS, CP_PANELGRP, CP_PANELWIN, CP_TASKBAR, CP_APPLE, CP_WINCK, CP_GMENU, CP_WSVIEW,
-               CP_WS, CP_CLOCK, CP_NETSPEED, CP_TRAY, CP_NOTIF, CP_SHOWDESK, CP_COUNT } CardsPageId;
+               CP_WS, CP_CLOCK, CP_NETSPEED, CP_TRAY, CP_NOTIF, CP_SHOWDESK, CP_SEARCH, CP_COUNT } CardsPageId;
 typedef void (*CardsFill)(GtkWidget *page, UltimateShell *shell);
 static struct { GtkWidget *box; CardsFill fill; } g_cards[CP_COUNT];      /* box is NULL while closed */
 static guint g_cards_dirty = 0, g_cards_idle = 0;
@@ -8875,6 +8902,26 @@ static void fill_netspeed(GtkWidget *page, UltimateShell *shell) {
     sc_switch(c, _("Show network speed"), _("Download and upload, on the panel"), &shell->net_speed_show, after_net_speed, shell);
 }
 
+/* ---- Search ---- */
+static gboolean g_pick_super_space;
+static void after_search(gpointer p) { search_button_apply_settings(p); save_settings_to_xfconf(p); }
+static void after_search_files(gpointer p) { save_settings_to_xfconf(p); start_cards_refill(p); }
+static void after_super_space(gpointer p) {
+    if (!search_shortcut_set(g_pick_super_space)) cards_refill(CP_SEARCH, p);      /* taken: back to off */
+}
+static void fill_search(GtkWidget *page, UltimateShell *shell) {
+    GtkWidget *c = sc_card(page, NULL);
+    if (shell->mode != LAYOUT_MACOS) {
+        const gchar *looks[] = { _("Icon"), _("Search box"), NULL };
+        sc_choice(c, _("Look"), _("On a side panel it is always an icon"), looks, NULL, &shell->search_btn_style, after_search, shell);
+    } else {
+        g_pick_super_space = search_shortcut_on();
+        sc_switch(c, _("Super+Space opens it"), _("Only if no other program uses these keys"), &g_pick_super_space, after_super_space, shell);
+    }
+    sc_switch(c, _("Find files"), _("Searches also find files and folders in your home folder, by name"),
+              &shell->search_files, after_search_files, shell);
+}
+
 /* ---- Show Desktop ---- */
 static void after_showdesk(gpointer p) { shell_dock_items_align(p); save_settings_to_xfconf(p); }
 static void fill_showdesk(GtkWidget *page, UltimateShell *shell) {
@@ -9099,6 +9146,7 @@ static void on_configure_plugin(XfcePanelPlugin *plugin, UltimateShell *shell) {
     settings_add_page(GTK_STACK(stack), cards_page(CP_NETSPEED, fill_netspeed, shell), "netspeed", _("Network Speed"), PAGE_ANY, shell, NULL);
     settings_add_page(GTK_STACK(stack), vbox_tray,    "tray",    _("System Tray"),      PAGE_ANY,      shell, RESET_TRAY);
     settings_add_page(GTK_STACK(stack), systray_build_audio_settings(shell), "sound",   _("Sound"),            PAGE_ANY,      shell, RESET_SOUND);
+    settings_add_page(GTK_STACK(stack), cards_page(CP_SEARCH, fill_search, shell), "search", _("Search"), PAGE_ANY, shell, RESET_SEARCH);
     settings_add_page(GTK_STACK(stack), cards_page(CP_SHOWDESK, fill_showdesk, shell), "showdesk", _("Show Desktop"), PAGE_ANY, shell, RESET_SHOWDESK);
     settings_add_page(GTK_STACK(stack), cards_page(CP_NOTIF, fill_notif, shell), "notif",   _("Notifications"),    PAGE_ANY,      shell, RESET_NOTIF);
     settings_add_page(GTK_STACK(stack), build_about_page(shell), "about",   _("About"),            PAGE_ANY,      shell, NULL);
@@ -9233,6 +9281,8 @@ static void on_plugin_free_data(XfcePanelPlugin *plugin, UltimateShell *shell) {
                                              G_CALLBACK(on_gtk_theme_name_changed), shell);
     dock_window_shutdown();
     workspace_view_shutdown();
+    search_window_shutdown();
+    file_search_shutdown();
     g_menu_shell = NULL;
     popup_blur_shutdown();
     ink_shutdown();
@@ -9644,6 +9694,10 @@ static void ultimate_shell_construct(XfcePanelPlugin *plugin) {
     /* Workspace View button (placed by shell_apply_layout) */
     shell->workspace_view_btn = workspace_view_button_new(shell);
     gtk_box_pack_start(GTK_BOX(shell->left_box), shell->workspace_view_btn, FALSE, FALSE, 0);
+
+    /* Search button (shown where the arrangement has it) */
+    shell->search_btn = search_button_new(shell);
+    gtk_box_pack_start(GTK_BOX(shell->left_box), shell->search_btn, FALSE, FALSE, 0);
 
     /* 3. Live Grouped & Custom Taskbar Widget */
     shell->taskbar_box = taskbar_widget_new(shell);
