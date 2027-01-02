@@ -10,6 +10,12 @@ Make XFCE look and work like **macOS**, **Windows** or **GNOME**. Switch any tim
 |---|---|
 | ![GNOME layout with Quick Settings](docs/gnome.png) | ![Full-screen App Grid on the blurred wallpaper](docs/appgrid.png) |
 
+**Workspace View, in two styles:**
+
+| Windows | GNOME |
+|---|---|
+| ![Workspace View in the Windows style, dark](docs/workspace-view-windows.png) | ![Workspace View in the GNOME style, light](docs/workspace-view-gnome.png) |
+
 **Light or dark, with one button:**
 
 | macOS, dark | Windows, light |
@@ -23,6 +29,8 @@ Make XFCE look and work like **macOS**, **Windows** or **GNOME**. Switch any tim
 - Three ready layouts, or save your own
 - Dock and taskbar
 - Seven start menus
+- Workspace View in two styles
+- Search for apps and files
 - Quick Settings
 - Calendar and notifications
 - App menus in the top bar
